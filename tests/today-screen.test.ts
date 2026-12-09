@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JSDOM } from 'jsdom';
+
+const html = readFileSync(join(process.cwd(), 'public/index.html'), 'utf8');
+const script = readFileSync(join(process.cwd(), 'dist/browser/today.js'), 'utf8');
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function makeScreen(overview: unknown, options: { session?: unknown; sessionId?: string; active?: unknown; total?: number; failOverview?: boolean; htmlResponse?: boolean } = {}) {
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  if (options.sessionId) dom.window.localStorage.setItem('filippo.cloze.session', options.sessionId);
+  (dom.window as any).fetch = async (path: string) => {
+    if (path === '/api/today') return { ok: !options.failOverview, status: 503, headers: { get: () => options.htmlResponse ? 'text/html' : 'application/json' }, json: async () => { if (options.htmlResponse) throw new SyntaxError('The string did not match the expected pattern.'); return { ...overview as object, activeSession: options.active ?? null, vocabularyCount: options.total ?? 0 }; } };
+    if (path.startsWith('/api/cloze/sessions/')) return { ok: true, json: async () => options.session };
+    if (path === '/api/lexical-senses?page=1') return { ok: true, json: async () => ({ total: options.total ?? 0 }) };
+    throw new Error(`Unexpected request: ${path}`);
+  };
+  dom.window.eval(script);
+  return dom;
+}
+
+test('today offers continuation before due reviews and new material', async () => {
+  const dom = makeScreen({ dueCount: 2, reinforcementCount: 1, newCount: 4, nextDueAt: null }, { sessionId: 'session', session: { status: 'ready', finished: false } });
+  try {
+    await tick();
+    assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
+    assert.equal(dom.window.document.getElementById('today-due')!.textContent, '2');
+    assert.equal(dom.window.document.getElementById('today-reinforcement')!.textContent, '1');
+    assert.equal(dom.window.document.getElementById('today-new')!.textContent, '4');
+    assert.equal(dom.window.document.querySelectorAll('#today-actions a:not([hidden])').length, 1);
+    assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /resume=session/);
+  } finally { dom.window.close(); }
+});
+
+test('today explains an outdated server that returns HTML instead of API data', async () => {
+  const dom = makeScreen({}, { htmlResponse: true });
+  try {
+    await tick();
+    assert.match(dom.window.document.getElementById('today-error')!.textContent!, /uruchom ponownie serwer/i);
+    assert.doesNotMatch(dom.window.document.getElementById('today-error')!.textContent!, /pattern/i);
+    assert.equal(dom.window.document.getElementById('today-due')!.textContent, '—');
+  } finally { dom.window.close(); }
+});
+
+test('today offers a server session after local state is lost', async () => {
+  const dom = makeScreen({ dueCount: 1, reinforcementCount: 0, newCount: 0 }, { active: { id: 'server-session', status: 'ready' } });
+  try {
+    await tick();
+    assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
+    assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /resume=server-session/);
+  } finally { dom.window.close(); }
+});
+
+test('today distinguishes reviews, new material, empty vocabulary and a future review', async () => {
+  for (const [overview, options, expected, addVisible] of [
+    [{ dueCount: 1, reinforcementCount: 0, newCount: 3, nextDueAt: null }, {}, 'Powtórz teraz', false],
+    [{ dueCount: 0, reinforcementCount: 0, newCount: 3, nextDueAt: null }, {}, 'Ucz się nowych', false],
+    [{ dueCount: 0, reinforcementCount: 0, newCount: 0, nextDueAt: null }, { total: 0 }, '', true],
+    [{ dueCount: 0, reinforcementCount: 0, newCount: 0, nextDueAt: '2026-12-10T12:00:00.000Z' }, {}, '', false],
+  ] as const) {
+    const dom = makeScreen(overview, options);
+    try {
+      await tick();
+      assert.equal(dom.window.document.getElementById('today-primary')!.hidden, !expected);
+      if (expected) assert.equal(dom.window.document.getElementById('today-primary')!.textContent, expected);
+      if (expected === 'Powtórz teraz') assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /start=review/);
+      assert.equal(dom.window.document.getElementById('today-add')!.hidden, !addVisible);
+      if (overview.nextDueAt) assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Następna powtórka/);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('today displays an error instead of empty counters and supports retry', async () => {
+  const dom = makeScreen({}, { failOverview: true });
+  try {
+    await tick();
+    assert.equal(dom.window.document.getElementById('today-error')!.hidden, false);
+    assert.equal(dom.window.document.getElementById('today-retry')!.hidden, false);
+    assert.equal(dom.window.document.getElementById('today-due')!.textContent, '—');
+  } finally { dom.window.close(); }
+});

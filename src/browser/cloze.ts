@@ -19,19 +19,20 @@ const error = document.getElementById('cloze-error')!;
 const newButton = document.getElementById('cloze-new') as HTMLButtonElement;
 const generationRetry = document.getElementById('cloze-generation-retry') as HTMLButtonElement;
 const retry = document.getElementById('cloze-retry') as HTMLButtonElement;
+const completion = document.getElementById('cloze-completion')!;
+const returnHome = document.getElementById('cloze-return')!;
+const discardPending = document.getElementById('cloze-discard-pending') as HTMLButtonElement;
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
 const rating = document.getElementById('cloze-rating')!;
 const ratings = document.getElementById('cloze-ratings')!;
-const jobTabs = document.getElementById('cloze-job-tabs')!;
-const jobs = document.getElementById('cloze-jobs')!;
-const historyRefresh = document.getElementById('cloze-history-refresh') as HTMLButtonElement;
 const sessionKey = 'filippo.cloze.session';
 const pendingKey = 'filippo.cloze.pending';
 const feedbackKey = 'filippo.cloze.feedback';
 const draftKey = 'filippo.cloze.draft';
 let draft: any = null;
 try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { localStorage.removeItem(draftKey); }
+if (typeof draft?.sessionId === 'string' && !localStorage.getItem(`${draftKey}.${draft.sessionId}`)) localStorage.setItem(`${draftKey}.${draft.sessionId}`, JSON.stringify(draft));
 let sessionId = localStorage.getItem(sessionKey);
 let pending: any = null;
 try { pending = JSON.parse(localStorage.getItem(pendingKey) || 'null'); } catch { localStorage.removeItem(pendingKey); }
@@ -41,17 +42,13 @@ let busy = false;
 let generationPending = false;
 let timer: number | undefined;
 let current: any = null;
-let allSessions: any[] = [];
-let selectedHistoryStatus = 'all';
-let historyBusy = false;
-let historyRefreshRequested = false;
 let overviewRequest = 0;
 let availableReview = false;
 let availableNew = false;
 
 function setError(message: string) { error.textContent = message; error.hidden = !message; }
 function setStatus(message: string) { status.textContent = message; }
-function setBusy(value: boolean) { busy = value; submit.disabled = value || !!pending; retry.hidden = !pending; retry.disabled = value; newButton.disabled = value || !!pending || generationPending; newButton.textContent = generationPending ? 'Poczekaj' : 'Nowa sesja'; generationRetry.disabled = value; reviewStart.disabled = value || !availableReview; startSubmit.disabled = value || !availableNew; }
+function setBusy(value: boolean) { busy = value; submit.disabled = value || !!pending; for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = value || !!pending || draft?.stage === 'rating'; retry.hidden = !pending || !pending.sessionId || pending.sessionId !== sessionId; retry.disabled = value; discardPending.hidden = !pending || (!!pending.sessionId && pending.sessionId === sessionId); discardPending.disabled = value; newButton.disabled = value || !!pending || generationPending; newButton.textContent = generationPending ? 'Poczekaj' : 'Nowa sesja'; generationRetry.disabled = value; reviewStart.disabled = value || !!pending || generationPending || !availableReview; startSubmit.disabled = value || !!pending || generationPending || !availableNew; }
 async function loadOverview() {
   const requestNumber = ++overviewRequest;
   try {
@@ -140,7 +137,11 @@ function originalResponses(exercise: any, display: any, values: Record<string, s
   }
   return result;
 }
-function saveDraft() { localStorage.setItem(draftKey, JSON.stringify(draft)); }
+function saveDraft() {
+  const value = JSON.stringify(draft);
+  localStorage.setItem(draftKey, value);
+  if (draft?.sessionId) localStorage.setItem(`${draftKey}.${draft.sessionId}`, value);
+}
 function gapIds(exercise: any): string[] { return exercise.prompt.filter((p: any) => p.gap_id).map((p: any) => p.gap_id); }
 function keys(exercise: any): any[] { return Object.values(exercise.answer_keys || {}); }
 function redAt(exercise: any, values: Record<string, string>): number {
@@ -182,6 +183,7 @@ function renderExercise(exercise: any) {
       input.autocomplete = 'off'; input.spellcheck = false; input.dataset.gap = part.gap_id;
       input.setAttribute('aria-label', `Luka ${part.gap_id}`); const wrap = document.createElement('span'); wrap.className = 'cloze-gap-wrap'; const typed = document.createElement('span'); typed.className = 'cloze-typed'; typed.setAttribute('aria-hidden', 'true'); wrap.append(input, typed); prompt.append(wrap);
       input.value = draft?.responses?.[part.gap_id] || '';
+      input.disabled = busy || !!pending || draft?.stage === 'rating';
       input.style.width = `${Math.max(9, Array.from(input.value).length + 2)}ch`;
       input.addEventListener('focus', () => input.setSelectionRange(input.value.length, input.value.length));
       input.addEventListener('click', () => input.setSelectionRange(input.value.length, input.value.length));
@@ -210,85 +212,49 @@ function renderExercise(exercise: any) {
   card.hidden = false;
   paint(exercise);
 }
-function renderHistory() {
-  jobTabs.replaceChildren(); jobs.replaceChildren();
-  const statuses = ['all', 'running', 'queued', 'ready', 'failed'];
-  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', ready: 'Gotowe', failed: 'Przerwane' };
-  for (const state of statuses) {
-    const button = document.createElement('button'); button.type = 'button';
-    const amount = state === 'all' ? allSessions.length : allSessions.filter((item) => item.status === state).length;
-    button.textContent = `${labels[state]} (${amount})`;
-    button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(state === selectedHistoryStatus));
-    button.addEventListener('click', () => { selectedHistoryStatus = state; renderHistory(); });
-    jobTabs.append(button);
-  }
-  const table = document.createElement('table'); table.className = 'job-table';
-  table.innerHTML = '<thead><tr><th>Utworzono</th><th>Stan</th><th>Postęp</th><th>Informacja</th></tr></thead>';
-  const body = document.createElement('tbody');
-  const visible = allSessions.filter((item) => selectedHistoryStatus === 'all' || item.status === selectedHistoryStatus);
-  for (const item of visible) {
-    const row = document.createElement('tr');
-    const created = document.createElement('td'); created.textContent = new Date(item.createdAt).toLocaleString('pl-PL');
-    const state = document.createElement('td'); state.textContent = labels[item.status] || item.status;
-    const progressCell = document.createElement('td'); progressCell.textContent = generationProgress(item);
-    const note = document.createElement('td'); note.className = 'cloze-job-note';
-    const failures = Object.entries(item.failures || {}) as Array<[string, string]>;
-    const failedMeanings = new Set(failures.map(([key]) => key.split(':')[0]));
-    const failedLabels = [...failedMeanings].map((id) => item.failureLabels?.[id] || id);
-    note.textContent = failures.length ? `Brak ćwiczeń dla ${failedMeanings.size} ${failedMeanings.size === 1 ? 'znaczenia' : 'znaczeń'}: ${failedLabels.join(', ')}. ${failures[0][1]}` : item.status === 'failed' ? 'Generowanie zostało przerwane.' : '';
-    row.append(created, state, progressCell, note); body.append(row);
-  }
-  if (!visible.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Brak zleceń w tym stanie.'; row.append(cell); body.append(row); }
-  table.append(body); jobs.append(table);
-}
-async function loadHistory(manual = false) {
-  if (historyBusy) {
-    if (manual) { historyRefreshRequested = true; historyRefresh.disabled = true; historyRefresh.textContent = 'Odświeżanie…'; }
-    return;
-  }
-  historyBusy = true;
-  if (manual) { historyRefresh.disabled = true; historyRefresh.textContent = 'Odświeżanie…'; }
-  try { allSessions = await request('/api/cloze/sessions'); renderHistory(); }
-  catch (cause: any) {
-    jobs.textContent = `Nie udało się odczytać stanu generowania: ${cause.message}`;
-  }
-  finally {
-    historyBusy = false;
-    if (manual) { historyRefresh.disabled = false; historyRefresh.textContent = 'Odśwież stan'; }
-    if (historyRefreshRequested) { historyRefreshRequested = false; void loadHistory(true); }
-  }
-}
 function render(data: any) {
   if (timer) { clearTimeout(timer); timer = undefined; }
+  if (document.title === 'Filippo · Opcje nauki') {
+    document.title = 'Filippo · Nauka cloze';
+    const emphasis = document.createElement('em'); emphasis.textContent = 'cloze';
+    document.getElementById('cloze-page-title')!.replaceChildren(document.createTextNode('Nauka '), emphasis);
+    document.getElementById('cloze-page-description')!.textContent = 'Uzupełnij luki na podstawie polskiego zdania. Znaczenia do nauki wybiera kolejka FSRS.';
+  }
   startPanel.hidden = true; sessionPanel.hidden = false;
   generationPending = data.status === 'queued' || data.status === 'running';
   generationRetry.hidden = generationPending || !['ready', 'failed'].includes(data.status) || !data.missingCount || data.completedCount > 0;
   setBusy(busy);
   progress.textContent = '';
+  completion.hidden = true; returnHome.hidden = true;
   showFailures(data.failures || {}, data.failureLabels || {});
   card.hidden = true;
   feedbackPanel.hidden = true; submit.hidden = false;
   current = data.current;
-  void loadHistory();
   if (data.status === 'ready') void loadOverview();
   if (data.status === 'queued' || data.status === 'running') {
     progress.textContent = 'Przygotowywanie ćwiczeń…';
-    generation.textContent = '';
+    generation.textContent = generationProgress(data);
     timer = window.setTimeout(load, 2500);
     return;
   }
   if (data.status === 'failed') {
     progress.textContent = 'Przygotowywanie przerwane';
     generation.textContent = Object.keys(data.failures || {}).length ? '' : 'Nie udało się przygotować ćwiczeń.';
+    returnHome.hidden = false;
     return;
   }
   generation.textContent = data.missingCount && data.completedCount ? 'Brakujące znaczenia wrócą w kolejnej sesji.' : '';
   if (data.finished || !current) {
     progress.textContent = data.missingCount ? 'Nie udało się przygotować wszystkich ćwiczeń' : 'Sesja zakończona';
     setStatus(data.missingCount ? 'Część ćwiczeń nie powstała.' : 'Sesja zakończona.');
+    completion.textContent = `Przećwiczone znaczenia: ${data.completedCount} z ${data.requestedCount}.` + (data.missingCount ? ` Brak ćwiczeń dla ${data.missingCount} znaczeń.` : '');
+    completion.hidden = false; returnHome.hidden = false;
     return;
   }
   progress.textContent = current.kind === 'reinforcement' ? 'Utrwalenie' : `Ćwiczenie ${Math.min(data.completedCount + 1, data.requestedCount)} z ${data.requestedCount}`;
+  if (draft?.sessionId !== sessionId) {
+    try { draft = JSON.parse(localStorage.getItem(`${draftKey}.${sessionId}`) || 'null'); } catch { draft = null; }
+  }
   if (!draft || draft.sessionId !== sessionId || draft.position !== current.position) { draft = { sessionId, position: current.position, responses: {}, mistakes: 0, stage: 'typing' }; saveDraft(); }
   const display = displayExercise(current.exercise);
   for (const group of display.groups) {
@@ -323,43 +289,45 @@ function showRating() {
 }
 function chooseRating(value: number) {
   if (!current || !draft || busy || pending || draft.stage !== 'rating') return;
-  pending = { eventId: crypto.randomUUID(), position: current.position, responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value, mistakeCount: draft.mistakes };
+  pending = { sessionId, eventId: crypto.randomUUID(), position: current.position, responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value, mistakeCount: draft.mistakes };
   localStorage.setItem(pendingKey, JSON.stringify(pending)); void sendPending();
 }
-async function load() {
+async function load(preserveError = false) {
   if (!sessionId || busy) return;
-  try { const data = await request(`/api/cloze/sessions/${encodeURIComponent(sessionId)}`); setError(''); render(data); }
+  try { const data = await request(`/api/cloze/sessions/${encodeURIComponent(sessionId)}`); if (!preserveError) setError(''); render(data); return data; }
   catch (cause: any) {
     if (cause.status === 404) {
-      sessionId = null; pending = null; feedback = null;
-      localStorage.removeItem(sessionKey); localStorage.removeItem(pendingKey); localStorage.removeItem(feedbackKey);
+      sessionId = null; feedback = null;
+      localStorage.removeItem(sessionKey); localStorage.removeItem(feedbackKey);
       if (timer) clearTimeout(timer);
       sessionPanel.hidden = true; startPanel.hidden = false;
-      setError(''); setStatus('Poprzednia sesja nie jest już dostępna. Rozpocznij nową.');
+      setBusy(false);
+      setError(pending ? 'Zachowano oczekującą odpowiedź, ale jej sesja nie jest dostępna.' : ''); setStatus('Poprzednia sesja nie jest już dostępna. Rozpocznij nową.');
     } else setError(cause.message);
   }
 }
 async function sendPending() {
   if (!pending || busy || !sessionId) return;
+  if (!pending.sessionId || pending.sessionId !== sessionId) { setError('Zachowano oczekującą odpowiedź bez zgodnego identyfikatora sesji. Nie można wysłać jej automatycznie.'); setBusy(false); return; }
   try {
     setBusy(true);
     setStatus('Zapisywanie odpowiedzi…');
     const data = await request(`/api/cloze/sessions/${encodeURIComponent(sessionId)}/answers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pending) });
     pending = null; localStorage.removeItem(pendingKey); setError('');
-    draft = null; localStorage.removeItem(draftKey); feedback = null; localStorage.removeItem(feedbackKey);
+    draft = null; localStorage.removeItem(draftKey); localStorage.removeItem(`${draftKey}.${sessionId}`); feedback = null; localStorage.removeItem(feedbackKey);
     render(data);
   } catch (cause: any) {
     if (cause.status === 409 || cause.status === 400 || cause.status === 404) {
       pending = null; localStorage.removeItem(pendingKey);
       setError(cause.message);
       setBusy(false);
-      await load();
+      await load(true);
     } else setError(`${cause.message} Odpowiedź pozostaje do ponowienia.`);
   }
   finally { setBusy(false); }
 }
 async function startSession(body: { count?: number; mode: 'new' | 'review' }) {
-  if (busy) return;
+  if (busy || pending || generationPending) return;
   try {
     setBusy(true); setError(''); setStatus('Tworzenie sesji…');
     const data = await request('/api/cloze/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -380,6 +348,11 @@ answerForm.addEventListener('submit', (event) => {
 ratings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
 document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
 retry.addEventListener('click', () => { void sendPending(); });
+discardPending.addEventListener('click', () => {
+  if (!pending || busy || !window.confirm('Odrzucić niezapisaną odpowiedź? Tej operacji nie można cofnąć.')) return;
+  pending = null; localStorage.removeItem(pendingKey); setError(''); setBusy(false);
+  if (resumeRequested && sessionId !== resumeRequested) { sessionId = resumeRequested; localStorage.setItem(sessionKey, sessionId); void load(); }
+});
 generationRetry.addEventListener('click', async () => {
   if (!sessionId || busy || generationPending) return;
   try {
@@ -394,10 +367,43 @@ newButton.addEventListener('click', () => {
   sessionId = null; feedback = null; draft = null; localStorage.removeItem(sessionKey); localStorage.removeItem(feedbackKey); localStorage.removeItem(draftKey);
   if (timer) clearTimeout(timer);
   sessionPanel.hidden = true; startPanel.hidden = false; setError(''); setStatus('');
-  void loadHistory();
 });
-historyRefresh.addEventListener('click', () => { void loadHistory(true); });
-if (sessionId) { startPanel.hidden = true; sessionPanel.hidden = false; void load().then(() => { if (pending) void sendPending(); }); }
-void loadHistory();
-void loadOverview();
+const startReviewRequested = new URLSearchParams(window.location.search).get('start') === 'review';
+const resumeRequested = new URLSearchParams(window.location.search).get('resume');
+const optionsRequested = new URLSearchParams(window.location.search).get('view') === 'options';
+if (startReviewRequested || resumeRequested) window.history.replaceState(null, '', window.location.pathname);
+if (resumeRequested && sessionId !== resumeRequested && (!pending || pending.sessionId === resumeRequested)) {
+  sessionId = resumeRequested; localStorage.setItem(sessionKey, sessionId);
+}
+if (pending && (!pending.sessionId || (resumeRequested && pending.sessionId !== resumeRequested) || (sessionId && pending.sessionId !== sessionId))) setError('Zachowano oczekującą odpowiedź bez zgodnego identyfikatora sesji. Nie można wysłać jej automatycznie.');
+if (pending) setBusy(false);
+if (optionsRequested) {
+  // Keep the session and its draft intact while the learner considers other actions.
+  document.title = 'Filippo · Opcje nauki';
+  document.getElementById('cloze-page-title')!.textContent = 'Opcje nauki';
+  document.getElementById('cloze-page-description')!.textContent = 'Wybierz powtórki albo określ liczbę nowych znaczeń.';
+  document.getElementById('cloze-start-heading')!.textContent = 'Wybierz naukę';
+  draft = null;
+  if (pending) setError('Masz oczekującą odpowiedź. Wróć do bieżącej sesji, aby ponowić jej zapis przed rozpoczęciem nowej.');
+  setBusy(true);
+  void request('/api/today').then((today) => {
+    if (!today || typeof today !== 'object' || !('activeSession' in today)) throw new Error('Niepoprawny stan sesji.');
+    const active = today.activeSession;
+    generationPending = active?.status === 'queued' || active?.status === 'running';
+    if (generationPending) setStatus('Przygotowywanie ćwiczeń trwa. Wróć do bieżącej sesji, aby sprawdzić postęp.');
+  }).catch(() => {
+    generationPending = true;
+    setError('Nie udało się sprawdzić stanu przygotowania sesji. Odśwież stronę lub wróć do bieżącej sesji.');
+  }).finally(() => setBusy(false));
+}
+if (sessionId && !optionsRequested) { startPanel.hidden = true; sessionPanel.hidden = false; void load().then(async (data) => {
+  if (pending) void sendPending();
+  else if (startReviewRequested && data?.status === 'ready' && data.finished && !data.missingCount) {
+    await loadOverview();
+    if (availableReview && !pending) { sessionId = null; localStorage.removeItem(sessionKey); void startSession({ mode: 'review' }); }
+  } else if (resumeRequested) setStatus('Wznowiono zapisaną sesję. Niezapisany tekst może nie być dostępny.');
+}); }
+void loadOverview().then(() => {
+  if (!optionsRequested && startReviewRequested && !sessionId && !pending && availableReview) void startSession({ mode: 'review' });
+});
 })();

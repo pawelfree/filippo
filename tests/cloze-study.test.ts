@@ -26,6 +26,45 @@ function exercise(id: string, position: number) {
   };
 }
 
+test('active session and concurrent formal assignments preserve FSRS and grammar history', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'filippo-resume-'));
+  const oldUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  let prisma: PrismaClient | undefined;
+  try {
+    const root = join(process.cwd(), 'prisma', 'migrations');
+    for (const migration of (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
+      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
+      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
+    }
+    prisma = new PrismaClient();
+    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
+    await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+    const fsrs = new FsrsService(prisma as never);
+    const service = new ClozeService(prisma as never, {} as never, fsrs, new StudyService(prisma as never, fsrs));
+    const first = await service.createSession(1, 'new');
+    const second = await service.createSession(1, 'new');
+    await prisma.clozeSession.update({ where: { id: second.id }, data: { updatedAt: new Date(Date.now() + 1000) } });
+    assert.equal((await service.activeSession())?.id, second.id);
+    const answer = { eventId: randomUUID(), position: 0, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 };
+    await service.answer(second.id, answer);
+    await service.answer(second.id, answer);
+    // Event identity, not clock resolution or a backdated timestamp, determines freshness.
+    await prisma.fsrsReview.updateMany({ data: { createdAt: new Date('2000-01-01T00:00:00Z') } });
+    await assert.rejects(() => service.answer(first.id, { ...answer, eventId: randomUUID() }), (error: any) => error.status === 409);
+    assert.equal(await prisma.fsrsReview.count(), 1);
+    assert.equal(await prisma.clozeAttempt.count(), 1);
+    assert.equal((await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT count(*) as count FROM GrammarObservation`)[0].count, 1n);
+    assert.equal(await prisma.clozeSession.count(), 2);
+    const failed = await prisma.clozeSession.create({ data: { selectedIdsJson: JSON.stringify([sense.id]), status: 'failed', updatedAt: new Date(Date.now() + 2000) } });
+    assert.equal((await service.activeSession())?.id, failed.id, 'newest failed preparation should not be hidden by an older active session');
+  } finally {
+    await prisma?.$disconnect();
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('generation taxonomy includes every grammar target without editorial metadata', () => {
   const source = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/grammar_taxonomy/taxonomy.json'), 'utf8'));
   const projected = projectTaxonomyForGeneration(source, 'test-hash');

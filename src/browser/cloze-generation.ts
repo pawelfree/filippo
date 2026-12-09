@@ -1,0 +1,67 @@
+(() => {
+const jobTabs = document.getElementById("cloze-job-tabs")!;
+const jobs = document.getElementById("cloze-jobs")!;
+const historyRefresh = document.getElementById("cloze-history-refresh") as HTMLButtonElement;
+let allSessions: any[] = [];
+let selectedHistoryStatus = "all";
+let historyBusy = false;
+let historyRefreshRequested = false;
+async function request(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Błąd ${response.status}`);
+  return response.json();
+}
+function generationProgress(data: any) {
+  return data.generation?.processed == null || data.generation?.total == null ? 'Brak zapisanego postępu' : `${data.generation.processed} z ${data.generation.total} znaczeń wymagających ćwiczeń`;
+}
+function renderHistory() {
+  jobTabs.replaceChildren(); jobs.replaceChildren();
+  const statuses = ['all', 'running', 'queued', 'ready', 'failed'];
+  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', ready: 'Gotowe', failed: 'Przerwane' };
+  for (const state of statuses) {
+    const button = document.createElement('button'); button.type = 'button';
+    const amount = state === 'all' ? allSessions.length : allSessions.filter((item) => item.status === state).length;
+    button.textContent = `${labels[state]} (${amount})`;
+    button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(state === selectedHistoryStatus));
+    button.addEventListener('click', () => { selectedHistoryStatus = state; renderHistory(); });
+    jobTabs.append(button);
+  }
+  const table = document.createElement('table'); table.className = 'job-table';
+  table.innerHTML = '<thead><tr><th>Utworzono</th><th>Stan</th><th>Postęp</th><th>Informacja</th></tr></thead>';
+  const body = document.createElement('tbody');
+  const visible = allSessions.filter((item) => selectedHistoryStatus === 'all' || item.status === selectedHistoryStatus);
+  for (const item of visible) {
+    const row = document.createElement('tr');
+    const created = document.createElement('td'); created.textContent = new Date(item.createdAt).toLocaleString('pl-PL');
+    const state = document.createElement('td'); state.textContent = labels[item.status] || item.status;
+    const progressCell = document.createElement('td'); progressCell.textContent = generationProgress(item);
+    const note = document.createElement('td'); note.className = 'cloze-job-note';
+    const failures = Object.entries(item.failures || {}) as Array<[string, string]>;
+    const failedMeanings = new Set(failures.map(([key]) => key.split(':')[0]));
+    const failedLabels = [...failedMeanings].map((id) => item.failureLabels?.[id] || id);
+    note.textContent = failures.length ? `Brak ćwiczeń dla ${failedMeanings.size} ${failedMeanings.size === 1 ? 'znaczenia' : 'znaczeń'}: ${failedLabels.join(', ')}. ${failures[0][1]}` : item.status === 'failed' ? 'Generowanie zostało przerwane.' : '';
+    row.append(created, state, progressCell, note); body.append(row);
+  }
+  if (!visible.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Brak zleceń w tym stanie.'; row.append(cell); body.append(row); }
+  table.append(body); jobs.append(table);
+}
+async function loadHistory(manual = false) {
+  if (historyBusy) {
+    if (manual) { historyRefreshRequested = true; historyRefresh.disabled = true; historyRefresh.textContent = 'Odświeżanie…'; }
+    return;
+  }
+  historyBusy = true;
+  if (manual) { historyRefresh.disabled = true; historyRefresh.textContent = 'Odświeżanie…'; }
+  try { allSessions = await request('/api/cloze/sessions'); renderHistory(); }
+  catch (cause: any) {
+    jobs.textContent = `Nie udało się odczytać stanu generowania: ${cause.message}`;
+  }
+  finally {
+    historyBusy = false;
+    if (manual) { historyRefresh.disabled = false; historyRefresh.textContent = 'Odśwież stan'; }
+    if (historyRefreshRequested) { historyRefreshRequested = false; void loadHistory(true); }
+  }
+}
+historyRefresh.addEventListener("click", () => { void loadHistory(true); });
+void loadHistory();
+})();

@@ -69,14 +69,19 @@ function evidenceFailures(record: SenseRecord): string[] {
   return failures;
 }
 
-function parseStored(record: LexicalSense): SenseRecord | null {
+function readStoredDetails(record: LexicalSense): Record<string, unknown> | null {
   if (!record.detailsJson) return null;
   try {
     const data: unknown = JSON.parse(record.detailsJson);
-    return validateSense(data) ? data : null;
+    return data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
   } catch {
     return null;
   }
+}
+
+function parseStored(record: LexicalSense): SenseRecord | null {
+  const data = readStoredDetails(record);
+  return validateSense(data) ? data : null;
 }
 
 function publicSense(record: LexicalSense): Record<string, unknown> {
@@ -295,7 +300,7 @@ export class LexicalSensesService implements OnModuleInit, OnModuleDestroy {
       const byId = await this.prisma.lexicalSense.findMany({ where: { id: { in: ids.map((item) => item.id) } } });
       const recordsById = new Map(byId.map((record) => [record.id, record]));
       const records = ids.map(({ id }) => recordsById.get(id)).filter((record): record is LexicalSense => !!record);
-      return { items: records.map((record) => ({ ...publicSense(record), createdAt: record.createdAt, editable: !!parseStored(record) })), page, pageSize, total, totalPages };
+      return { items: records.map((record) => ({ ...publicSense(record), details: readStoredDetails(record), createdAt: record.createdAt, editable: !!parseStored(record) })), page, pageSize, total, totalPages };
     } catch { throw new ServiceUnavailableException('Baza danych jest chwilowo niedostępna. Spróbuj ponownie.'); }
   }
 

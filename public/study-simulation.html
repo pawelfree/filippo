@@ -11,16 +11,12 @@
     <link rel="stylesheet" href="/study-simulation.css" />
     <script src="/assets/study-simulation.js" defer></script>
   <script type="module" src="/assets/govuk-init.js"></script>
+    <script src="/assets/navigation.js" defer></script>
   </head>
   <body>
     <header class="topbar">
       <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ nauka</small></span></div>
-      <nav class="page-nav" aria-label="Nawigacja główna">
-        <a href="/">Taksonomia</a><a href="/profile.html">Profil kompetencyjny</a>
-        <details class="lexical-menu"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details>
-        <a href="/study.html">Nauka</a><a href="/cloze.html">Nauka cloze</a>
-        <details class="lexical-menu statistics-menu"><summary class="current">Statystyki</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a class="current" href="/study-simulation.html" aria-current="page">Symulacja powtórek</a></div></details>
-      </nav>
+      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Dzisiaj</a><details class="lexical-menu" name="main-navigation"><summary>Nauka</summary><div class="lexical-menu-items"><a href="/cloze.html">Nauka cloze</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Przegląd znaczeń</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary class="current">Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><a href="/cloze-generation.html">Administracja</a></nav>
     </header>
     <main class="shell lexical-shell statistics-shell simulation-shell">
       <section class="intro"><div><p class="eyebrow">Włoskie słownictwo</p><h1>Symulacja <em>powtórek</em></h1><p>Możliwy przebieg najbliższych 30 dni przy założonych przyszłych ocenach.</p></div><a class="statistics-back" href="/study-statistics.html">← Statystyki nauki</a></section>

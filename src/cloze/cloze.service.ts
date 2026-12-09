@@ -1,63 +1,19 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { BadGatewayException, BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import Ajv2020 from 'ajv/dist/2020';
 import { Rating } from 'ts-fsrs';
 import { PrismaService } from '../database/prisma.service';
 import { ExerciseGenerationInputService } from '../exercise-generation-input/exercise-generation-input.service';
 import { FsrsService } from '../fsrs/fsrs.service';
 import { StudyService, dayKey } from '../study/study.service';
-import { projectTaxonomyForGeneration } from './taxonomy-generation-input';
-import { readGrammarProfile, recordGrammarObservation } from '../profile/grammar-observations';
-import type { CompetenceProfile } from '../profile/profile.types';
+import { ExerciseGenerator, parseJson, validContent } from './exercise-generator';
+import type { Exercise, GenerationResult } from './exercise-generator';
+import { recordGrammarObservation } from '../profile/grammar-observations';
 
-type Part = { text: string } | { gap_id: string };
-type Exercise = {
-  exercise_id: string; lexical_sense_id: string; task_type: 'fill_blank';
-  prompt: Part[]; sentence_pl: string; hints: string[]; intent: string; difficulty: string;
-  gaps: string[]; answer_keys: Record<string, { fragments: Record<string, string> }>;
-  success_checks_by_answer_key: Record<string, Array<{ taxonomy_node_id: string; evidence_class: string }>>;
-  primary_grammar_target: { taxonomy_node_id: string };
-};
-type Slot = { position: number; exercise?: Exercise; failure?: { attempts: number; reason: string } };
-type GenerationResult = { results: Array<{ lexical_sense_id: string; slots: Slot[] }> };
-
-const root = join(process.cwd(), '.ai/docs/generate-lexical-exercises');
-const reference = (name: string) => readFileSync(join(root, 'references', name), 'utf8');
-const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
-ajv.addSchema(JSON.parse(reference('exercise.schema.json')), 'exercise.schema.json');
-const validateExercise = ajv.getSchema<Exercise>('exercise.schema.json')!;
-const validateResult = ajv.compile<GenerationResult>(JSON.parse(reference('generation_result.schema.json')));
-const taxonomyText = readFileSync(join(process.cwd(), '.ai/docs/grammar_taxonomy/taxonomy.json'));
-const taxonomy = JSON.parse(taxonomyText.toString()) as Record<string, any>;
-const profile = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/competence_profile/profile.json'), 'utf8')) as Record<string, any>;
-const taxonomyHash = createHash('sha256').update(taxonomyText).digest('hex');
-const model = process.env.OPENAI_EXERCISE_MODEL || process.env.OPENAI_MODEL || 'gpt-5';
 const maxCount = 20;
 
-function parseJson<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T; } catch { return fallback; } }
 function hasMultipleAnswers(contentJson: string): boolean {
   const content = parseJson<{ answer_keys?: unknown }>(contentJson, {});
   return !!content.answer_keys && typeof content.answer_keys === 'object' && !Array.isArray(content.answer_keys) && Object.keys(content.answer_keys).length > 1;
-}
-function openAiGenerationFailure(status: number, body: unknown): Error {
-  const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
-  const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
-  if (status === 401) return new UnauthorizedException('OpenAI odrzuciło klucz API. Sprawdź aktywną wartość OPENAI_API_KEY na serwerze.');
-  if (status === 429) {
-    const messages: Record<string, string> = {
-      credit_balance_exhausted: 'Wyczerpano środki API OpenAI. Dodaj kredyty w ustawieniach rozliczeń.',
-      insufficient_quota: 'Wyczerpano środki lub limit użycia API OpenAI. Sprawdź rozliczenia i limity projektu.',
-      organization_spend_limit_exceeded: 'Osiągnięto limit wydatków organizacji OpenAI.',
-      project_spend_limit_exceeded: 'Osiągnięto limit wydatków projektu OpenAI.',
-      organization_usage_limit_exceeded: 'Osiągnięto miesięczny limit użycia organizacji OpenAI.',
-      rate_limit_exceeded: 'OpenAI chwilowo ogranicza liczbę żądań. Spróbuj ponownie później.',
-    };
-    return new HttpException(messages[code || ''] || 'OpenAI odrzuciło żądanie z powodu limitu. Sprawdź rozliczenia i limity projektu.', HttpStatus.TOO_MANY_REQUESTS);
-  }
-  return new BadGatewayException(`OpenAI zwróciło błąd HTTP ${status}.`);
 }
 function publicExercise(exercise: Exercise) {
   const { success_checks_by_answer_key: _checks, ...visible } = exercise;
@@ -68,20 +24,6 @@ function correctSentence(exercise: Exercise, responses: Record<string, string>):
     ?? Object.values(exercise.answer_keys)[0];
   return exercise.prompt.map((part) => 'text' in part ? part.text : key.fragments[part.gap_id]).join('');
 }
-function validContent(exercise: Exercise, id: string, position: number): boolean {
-  if (!validateExercise(exercise) || exercise.lexical_sense_id !== id || !exercise.sentence_pl.trim()) return false;
-  const seen = exercise.prompt.filter((part): part is { gap_id: string } => 'gap_id' in part).map((part) => part.gap_id);
-  if (seen.length !== exercise.gaps.length || new Set(seen).size !== seen.length || seen.some((gap) => !exercise.gaps.includes(gap))) return false;
-  if (Object.keys(exercise.answer_keys).length !== Object.keys(exercise.success_checks_by_answer_key).length) return false;
-  for (const [key, answer] of Object.entries(exercise.answer_keys)) {
-    if (!exercise.success_checks_by_answer_key[key] || Object.keys(answer.fragments).length !== seen.length || seen.some((gap) => !answer.fragments[gap])) return false;
-    if (exercise.success_checks_by_answer_key[key].some((check) => !taxonomy.variants.some((variant: any) => variant.id === check.taxonomy_node_id))) return false;
-  }
-  return position >= 1 && position <= 4
-    && taxonomy.variants.some((variant: any) => variant.id === exercise.primary_grammar_target.taxonomy_node_id)
-    && profile.competencies.some((competency: any) => competency.taxonomy_node_id === exercise.primary_grammar_target.taxonomy_node_id);
-}
-
 @Injectable()
 export class ClozeService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
@@ -107,10 +49,14 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     const mode = modeInput as 'all' | 'review' | 'new';
     const count = mode === 'review' ? maxCount : Number(countInput);
     if (!Number.isInteger(count) || count < 1 || count > maxCount) throw new BadRequestException(`Podaj liczbę znaczeń od 1 do ${maxCount}.`);
+    // Capture review identities before selection so an intervening review cannot
+    // silently become the baseline of an already chosen assignment.
+    const baseline = await this.prisma.fsrsReview.findMany({ select: { reviewEventId: true, lexicalSenseId: true } });
     const plan = await this.study.selectForCloze(count, mode);
     if (!plan.length) throw new BadRequestException(mode === 'review' ? 'Nie ma teraz znaczeń do powtórki.' : mode === 'new' ? 'Nie ma teraz nowych znaczeń.' : 'Na dziś nie ma znaczeń do nauki według FSRS.');
     const selected = plan.map((item) => item.lexicalSenseId);
-    const kinds = Object.fromEntries(plan.map((item) => [item.lexicalSenseId, item.kind]));
+    const kinds = Object.fromEntries(plan.map((item) => [item.lexicalSenseId, item.kind])) as Record<string, any>;
+    kinds.__review_snapshot__ = Object.fromEntries(selected.map((id) => [id, baseline.filter((review) => review.lexicalSenseId === id).map((review) => review.reviewEventId)]));
     const selectionAt = new Date();
     const sessionDay = dayKey(selectionAt);
     const [existing, usage, previousAttempts, todayAttempts] = await Promise.all([
@@ -180,6 +126,18 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
       }
     }));
     return summaries.filter((summary) => summary !== null);
+  }
+
+  async activeSession() {
+    const rows = await this.prisma.clozeSession.findMany({ orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, updatedAt: true, status: true, selectedIdsJson: true, exerciseIdsJson: true, cursor: true } });
+    for (const row of rows) {
+      let ids: unknown; let assignments: unknown;
+      try { ids = JSON.parse(row.selectedIdsJson); assignments = JSON.parse(row.exerciseIdsJson); } catch { throw new ConflictException('Zapisana sesja ma nieczytelne dane.'); }
+      if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string') || !assignments || typeof assignments !== 'object' || Array.isArray(assignments) || row.cursor < 0 || row.cursor > ids.length || !['queued', 'running', 'ready', 'failed'].includes(row.status)) throw new ConflictException('Zapisana sesja ma niepoprawne dane.');
+      const state = await this.session(row.id);
+      if (state.status !== 'ready' || !state.finished || state.missingCount > 0) return { id: row.id, status: state.status, updatedAt: row.updatedAt };
+    }
+    return null;
   }
 
   async session(id: string) {
@@ -268,6 +226,18 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           const previous = await tx.clozeAttempt.findFirst({ where: { sessionId: id, lexicalSenseId: ids[current] }, select: { eventId: true } });
           const kind = previous ? 'reinforcement' : kinds[ids[current]] ?? 'new';
           const formal = kind !== 'reinforcement';
+          if (formal) {
+            const snapshot = (kinds as Record<string, any>).__review_snapshot__?.[ids[current]];
+            let later: unknown;
+            if (Array.isArray(snapshot) && snapshot.every((item) => typeof item === 'string')) {
+              const known = new Set(snapshot);
+              const reviews = await tx.fsrsReview.findMany({ where: { lexicalSenseId: ids[current] }, select: { reviewEventId: true } });
+              later = reviews.some((review) => !known.has(review.reviewEventId));
+            } else {
+              later = await tx.fsrsReview.findFirst({ where: { lexicalSenseId: ids[current], createdAt: { gte: session.createdAt } }, select: { reviewEventId: true } });
+            }
+            if (later) throw new ConflictException('Przydział tej sesji jest nieaktualny: to znaczenie zostało już ocenione. Wróć do Dzisiaj i rozpocznij aktualną kolejkę.');
+          }
           const reviewId = formal ? `cloze:${eventId}` : null;
           if (reviewId) await this.fsrs.applyReviewInTransaction(tx, { reviewEventId: reviewId, lexicalSenseId: ids[current], rating, reviewedAt });
           if (formal && body.mistakeCount !== undefined) await recordGrammarObservation(tx, { eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: body.mistakeCount as number, observedAt: reviewedAt });
@@ -360,65 +330,6 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async generate(ids: string[]): Promise<GenerationResult> {
-    if (!process.env.OPENAI_API_KEY) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
-    const activeProfile = await readGrammarProfile(this.prisma, profile as CompetenceProfile);
-    if (activeProfile.taxonomy?.sha256 !== taxonomyHash || activeProfile.taxonomy?.schema_version !== taxonomy.schema_version) throw new ConflictException('Profil i taksonomia mają różne wersje.');
-    const lexical = (await this.input.prepare(ids)).lexical_senses;
-    const context = {
-      lexical_senses: lexical,
-      taxonomy: projectTaxonomyForGeneration(taxonomy, taxonomyHash),
-      competence_profile: {
-        taxonomy: activeProfile.taxonomy, estimated_user_level: activeProfile.estimated_user_level,
-        competencies: activeProfile.competencies,
-      },
-    };
-    const instructions = `${readFileSync(join(root, 'SKILL.md'), 'utf8')}\n\n${reference('generation_rules.md')}\n\nExercise schema:\n${reference('exercise.schema.json')}\n\nBatch schema:\n${reference('generation_result.schema.json')}\n\nThe server has already validated the complete profile and taxonomy files, including their schema versions and SHA-256. The input contains every taxonomy category, construction, variant and relation plus every learner competency, projected to fields needed for exercise selection. The original file hash is supplied for consistency; do not hash this projection or reject it for omitting editorial metadata. Apply the skill rules to these candidates. Return the batch JSON object only. Every successful exercise requires a full Polish sentence_pl. A failure slot must state attempts (0–3) and reason.`;
-    const url = process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses';
-    const headers = { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' };
-    const request = async (endpoint: string, options: RequestInit): Promise<any> => {
-      let response: Response;
-      try { response = await fetch(endpoint, options); }
-      catch (error) {
-        const name = error instanceof Error ? error.name : 'UnknownError';
-        const cause = error instanceof Error && error.cause && typeof error.cause === 'object' && 'code' in error.cause ? String(error.cause.code) : undefined;
-        console.error('[Cloze generation connection failure]', { name, cause });
-        throw new BadGatewayException(name === 'TimeoutError' || name === 'AbortError' ? 'Upłynął limit czasu połączenia z OpenAI.' : 'Nie udało się połączyć z OpenAI.');
-      }
-      let body: any;
-      try { body = await response.json(); } catch { throw new BadGatewayException('OpenAI zwróciło nieczytelną odpowiedź.'); }
-      if (!response.ok) {
-        const code = typeof body?.error?.code === 'string' ? body.error.code : undefined;
-        console.error('[Cloze generation API failure]', { lexicalSenseIds: ids, status: response.status, code });
-        throw openAiGenerationFailure(response.status, body);
-      }
-      return body;
-    };
-    let raw = await request(url, {
-      method: 'POST', headers,
-      body: JSON.stringify({ model, instructions, input: JSON.stringify(context), max_output_tokens: 12000 + (ids.length - 1) * 5000, background: true }),
-      signal: AbortSignal.timeout(60_000),
-    }) as { id?: string; status?: string; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
-    const deadline = Date.now() + 15 * 60_000;
-    let pollFailures = 0;
-    while (raw.status === 'queued' || raw.status === 'in_progress') {
-      if (!raw.id) throw new BadGatewayException('OpenAI nie podało identyfikatora generowania.');
-      if (Date.now() >= deadline) throw new BadGatewayException('OpenAI nie zakończyło generowania w ciągu 15 minut.');
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      try {
-        raw = await request(`${url}/${encodeURIComponent(raw.id)}`, { headers, signal: AbortSignal.timeout(30_000) });
-        pollFailures = 0;
-      } catch (error) {
-        if (!(error instanceof BadGatewayException) || ++pollFailures >= 3) throw error;
-      }
-    }
-    if (raw.status === 'incomplete') throw new BadGatewayException(raw.incomplete_details?.reason === 'max_output_tokens' ? 'OpenAI przerwało generowanie po osiągnięciu limitu długości odpowiedzi.' : 'OpenAI zwróciło niepełną odpowiedź.');
-    if (raw.status !== 'completed') throw new BadGatewayException(`OpenAI zakończyło generowanie stanem: ${raw.status || 'nieznany'}.`);
-    console.info('[Cloze generation response]', { lexicalSenseIds: ids, status: raw.status, response: raw });
-    const text = raw.output_text || raw.output?.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text).join('');
-    const generated = parseJson<GenerationResult>(text || '', {} as GenerationResult);
-    if (!validateResult(generated) || generated.results.length !== ids.length || new Set(generated.results.map((result) => result.lexical_sense_id)).size !== ids.length || generated.results.some((result) => !ids.includes(result.lexical_sense_id))) throw new BadGatewayException('OpenAI zwróciło niepoprawną serię ćwiczeń.');
-    const exerciseIds = generated.results.flatMap((result) => result.slots.flatMap((slot) => slot.exercise ? [slot.exercise.exercise_id] : []));
-    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4 || result.slots.some((slot) => slot.exercise && !validContent(slot.exercise, result.lexical_sense_id, slot.position)))) throw new BadGatewayException('OpenAI zwróciło niespójne ćwiczenia.');
-    return generated;
+    return new ExerciseGenerator(this.prisma, this.input).generate(ids);
   }
 }

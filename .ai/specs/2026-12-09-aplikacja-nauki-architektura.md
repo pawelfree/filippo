@@ -40,7 +40,7 @@ Obecne dane są istotne: `LexicalSense` ma własną tożsamość; ćwiczenie i s
 | Obszar | Zadanie użytkownika | Istniejące punkty wejścia / zachowanie |
 | --- | --- | --- |
 | **Dzisiaj** | Wiedzieć, co można zrobić teraz; kontynuować lub rozpocząć naukę. | Nowy ekran oparty na licznikach `/api/study/overview` i odczycie niezakończonej sesji. |
-| **Nauka** | Wykonać powtórki, utrwalenia lub wybraną liczbę nowych znaczeń przez cloze. | `cloze.html`, bieżąca sesja i istniejące reguły. Obecny ekran `study.html` pozostaje dostępny przez bezpośredni adres jako istniejący alternatywny widok, nie jest automatycznie usuwany ani resetowany. |
+| **Nauka** | Wykonać powtórki, utrwalenia lub wybraną liczbę nowych znaczeń przez cloze. | `cloze.html`, bieżąca sesja i istniejące reguły. Zgodnie z późniejszą decyzją użytkownika `study.html` jest [przeglądem znaczeń](2026-12-09-przeglad-znaczen-administracja.md), bez alternatywnego oceniania. |
 | **Słownictwo** | Dodać, zatwierdzić, przeszukać i edytować znaczenia. | `lexical-senses.html`, `generation-proposals.html`, `stored-lexical-senses.html`; propozycje i stan AI pozostają widoczne. |
 | **Postępy** | Obejrzeć statystyki FSRS i profil gramatyczny. | `study-statistics.html`, `profile.html`; symulacja oraz taksonomia pozostają dostępne jako szczegółowe widoki. |
 
@@ -92,15 +92,15 @@ Istniejące równoległe sesje mogą zawierać to samo znaczenie. Aktualna kontr
 
 ## Kryteria akceptacji
 
-- [ ] Na „Dzisiaj” użytkownik rozpoznaje dostępne powtórki, utrwalenia i nowe znaczenia oraz widzi właściwą główną akcję dla każdego stanu.
+- [x] Na „Dzisiaj” użytkownik rozpoznaje dostępne powtórki, utrwalenia i nowe znaczenia oraz widzi właściwą główną akcję dla każdego stanu.
 - [ ] Po przerwaniu wraca do tej samej sesji bez ponownego naliczania ocen; utraconego lokalnego wpisu aplikacja nie udaje odzyskanego.
-- [ ] Powtórki i nowe znaczenia pozostają oddzielnymi akcjami, a rozpoczęcie nowych nie usuwa oczekujących powtórek.
-- [ ] Formalna próba, FSRS i profil gramatyczny zachowują obecne wagi, transakcyjność i idempotencję; powtórne Again przy utrwaleniu wraca w tej samej sesji bez kolejnej oceny FSRS lub gramatyki.
+- [x] Powtórki i nowe znaczenia pozostają oddzielnymi akcjami, a rozpoczęcie nowych nie usuwa oczekujących powtórek.
+- [x] Formalna próba, FSRS i profil gramatyczny zachowują obecne wagi, transakcyjność i idempotencję; powtórne Again przy utrwaleniu wraca w tej samej sesji bez kolejnej oceny FSRS lub gramatyki.
 - [ ] Użytkownik może dodać znaczenie, odczytać istniejące propozycje, wykonać sesję i obejrzeć postępy; obecne dane i dotychczasowe adresy dostępne.
 - [ ] Stan pusty, generowanie, awaria AI, częściowy brak zadań, utrata sieci i równoległa karta są opisane i pokryte testami właściwych etapów.
-- [ ] Dwie różne sesje z tym samym formalnym przydziałem nie naliczają go dwukrotnie po wznowieniu starszej; użytkownik widzi konflikt, a historia i obie sesje pozostają zachowane.
-- [ ] Ponawiana odpowiedź po utracie sieci jest związana z pierwotną sesją i pozycją; stary lokalny zapis bez ID nie trafia do innej sesji.
-- [ ] Pusta baza i brak materiału należnego obecnie są rozróżniane; przy przyszłej powtórce pokazuje się jej termin. Przerwane generowanie ma czytelne i rzeczywiście dostępne akcje.
+- [x] Dwie różne sesje z tym samym formalnym przydziałem nie naliczają go dwukrotnie po wznowieniu starszej; użytkownik widzi konflikt, a historia i obie sesje pozostają zachowane.
+- [x] Ponawiana odpowiedź po utracie sieci jest związana z pierwotną sesją i pozycją; stary lokalny zapis bez ID nie trafia do innej sesji.
+- [x] Pusta baza i brak materiału należnego obecnie są rozróżniane; przy przyszłej powtórce pokazuje się jej termin. Przerwane generowanie ma czytelne i rzeczywiście dostępne akcje.
 - [ ] Granice i odpowiedzialności modułów są egzekwowane przez ich interfejsy i testy; zmiana wewnętrznej implementacji jednego modułu nie wymaga zmiany innych ekranów.
 - [ ] Widoki działają na telefonie i komputerze z klawiaturą i czytnikiem; po wdrożeniu GOV.UK stosowane są jego dostępne komponenty z identyfikacją Filippo.
 

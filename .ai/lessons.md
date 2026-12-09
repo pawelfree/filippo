@@ -1,5 +1,23 @@
 # Lessons learned
 
+- Przekształcenie ekranu w przegląd nie upoważnia do ograniczenia danych: porównaj wszystkie wcześniej wyświetlane pola, w tym pochodzenie przykładów i zakres źródeł. Starsze częściowe rekordy nadal mogą zawierać użyteczne informacje mimo niezgodności z aktualnym schematem. Zobacz [przywrócenie danych znaczeń](runs/2026-12-09-pelne-dane-znaczen.md).
+
+- Sąsiednie menu `<details>` w nawigacji potrzebują wspólnej obsługi zamykania; w przeciwnym razie rozwijane panele mogą pozostać otwarte i nakładać się. Sprawdzaj przełączanie oraz zamknięcie klawiszem Escape w rzeczywistej przeglądarce. Zobacz [naprawę nawigacji](runs/2026-12-09-menu-nawigacji.md).
+
+- Endpoint Nest zwracający `null` może przesłać odpowiedź HTTP 200 bez treści, której `response.json()` nie odczyta. Przypadek braku aktywnej sesji sprawdzaj testem z rzeczywistym serwerem, nie wyłącznie mockiem zwracającym JSON `null`. Zobacz [naprawę opcji nauki](runs/2026-12-09-blad-braku-aktywnej-sesji.md).
+
+- Historia technicznych zleceń nie należy do ekranu wykonywania ćwiczeń; po jej przeniesieniu do administracji zachowaj na ekranie sesji osobny postęp bieżącego przygotowania i możliwość reakcji na błąd. Zobacz [przeniesienie historii](runs/2026-12-09-historia-generowania-administracja.md).
+
+- Gdy dwa przejścia korzystają ze wspólnej strony, zweryfikuj je również w rzeczywistej przeglądarce i rozróżnij widoki widocznym tytułem oraz treścią; same różne adresy i testy atrybutu `hidden` nie dowodzą, że użytkownik rozpoznaje różnicę. Zobacz [rozróżnienie opcji nauki](runs/2026-12-09-rozroznienie-opcji-nauki.md).
+
+- Dwie akcje na ekranie startowym wymagają testu całego przejścia, a nie tylko obecności linków: zwykły adres widoku cloze automatycznie wznawia zapisany identyfikator sesji. Wybór nowej nauki musi jawnie otworzyć formularz, zachowując starą sesję i szkic. Zobacz [naprawę opcji nauki](runs/2026-12-09-opcje-nauki.md).
+
+- Po zmianie endpointów sprawdzaj działający proces serwera, nie tylko świeży build: stary backend może zwrócić stronę HTML z kodem 200 dla nowego adresu API. Frontend powinien rozpoznać niezgodny typ odpowiedzi i wyjaśnić konieczność restartu; zobacz [naprawę ekranu Dzisiaj](runs/2026-12-09-blad-ekranu-dzisiaj.md).
+
+- W mobilnej nawigacji nie umieszczaj rozwijanych menu w kontenerze z `overflow-x: auto`: przeglądarka może przyciąć także zawartość w pionie. Pozwól pozycjom zawijać się, a wysuwane menu wyrównuj do krawędzi dostępnej przestrzeni. Dotyczy [aplikacji nauki](runs/2026-12-09-aplikacja-lokalnie.md).
+
+- Przy równoległych przydziałach tej samej jednostki zapisuj migawkę identyfikatorów wcześniejszych ocen i porównuj ją w transakcji zapisu; sam czas może mieć niewystarczającą rozdzielczość. Starsze sesje bez migawki wymagają zachowawczego sprawdzenia czasu. Dotyczy [wznawiania sesji](specs/2026-12-09-wznowienie-i-moduly.md).
+
 - Po dodaniu biblioteki UI sprawdź nie tylko jej instalację, ale też rzeczywiste serwowanie plików i specyficzność istniejących reguł: style `.lexical-panel button` i pól nadpisywałyby komponenty GOV.UK. Zobacz [podłączenie](runs/2026-12-09-connect-govuk-frontend.md).
 
 - W ocenie gramatyki cloze zapisuj obserwację jednocześnie z próbą i oceną FSRS, a profil odtwarzaj z trwałego dziennika na podstawie początkowej migawki. Wcześniejsze próby bez licznika pomyłek nie pozwalają odtworzyć oceny bez zgadywania. Dotyczy [jednej odpowiedzi i profilu](runs/2026-12-09-single-answer-grammar-profile.md).

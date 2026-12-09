@@ -81,6 +81,7 @@ test('paginates stored senses and applies search before pagination', async () =>
     assert.equal(secondPage.totalPages, 3);
     assert.equal(secondPage.items.length, 10);
     assert.equal(secondPage.items[0].id, 'sense-10');
+    assert.deepEqual((secondPage.items[0].details as typeof details).examples, details.examples);
     const filtered = await service.list('3', 'ponte');
     assert.equal(filtered.total, 12);
     assert.equal(filtered.page, 2);
@@ -89,6 +90,10 @@ test('paginates stored senses and applies search before pagination', async () =>
     const polish = await service.list('1', 'dom 22');
     assert.equal(polish.total, 1);
     assert.equal(polish.items[0].id, 'sense-22');
+    await prisma.lexicalSense.create({ data: { id: 'older', lexicalItem: 'legacy', definition: 'old', detailsJson: JSON.stringify({ definition_pl: 'stary wpis', language: 'it', glosses_pl: ['stary'] }) } });
+    const legacy = await service.list('1', 'legacy');
+    assert.deepEqual(legacy.items[0].details, { definition_pl: 'stary wpis', language: 'it', glosses_pl: ['stary'] });
+    assert.equal(legacy.items[0].editable, false);
     await assert.rejects(service.list('0'), /Numer strony/);
   } finally {
     await prisma?.$disconnect();

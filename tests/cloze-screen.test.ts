@@ -5,6 +5,187 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 
+test('study options open the selection form without reopening or changing the saved session', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  for (const pending of [false, true]) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
+    try {
+      const saved = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
+      dom.window.localStorage.setItem('filippo.cloze.session', 'old');
+      dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(saved));
+      if (pending) dom.window.localStorage.setItem('filippo.cloze.pending', JSON.stringify({ sessionId: 'old', eventId: randomUUID(), position: 0 }));
+      const calls: string[] = [];
+      (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+        calls.push(`${options?.method || 'GET'} ${path}`);
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
+        if (path === '/api/today') return { ok: true, json: async () => ({ activeSession: null }) };
+        return { ok: true, json: async () => [] };
+      };
+      dom.window.eval(script);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(dom.window.document.getElementById('cloze-start')!.hidden, false);
+      assert.equal(dom.window.document.getElementById('cloze-session')!.hidden, true);
+      assert.equal(dom.window.document.title, 'Filippo · Opcje nauki');
+      assert.equal(dom.window.document.getElementById('cloze-start-heading')!.textContent, 'Wybierz naukę');
+      assert.equal(dom.window.localStorage.getItem('filippo.cloze.session'), 'old');
+      assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.draft')!), saved);
+      assert.equal(calls.some((call) => call.startsWith('POST ')), false);
+      assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, pending);
+      if (pending) assert.match(dom.window.document.getElementById('cloze-error')!.textContent!, /oczekuj.*odpowiedź/i);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('study options start the selected new session while preserving the previous draft', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
+  try {
+    const saved = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
+    dom.window.localStorage.setItem('filippo.cloze.session', 'old');
+    dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(saved));
+    const posts: unknown[] = [];
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
+      if (path === '/api/today') return { ok: true, json: async () => ({ activeSession: { id: 'old', status: 'ready' } }) };
+      if (options?.method === 'POST') { posts.push(JSON.parse(String(options.body))); return { ok: true, json: async () => ({ id: 'new', status: 'ready', requestedCount: 1, completedCount: 1, missingCount: 0, failures: {}, current: null, finished: true }) }; }
+      return { ok: true, json: async () => [] };
+    };
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(posts, [{ count: 5, mode: 'new' }]);
+    assert.equal(dom.window.localStorage.getItem('filippo.cloze.session'), 'new');
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.draft.old')!), saved);
+    assert.equal(dom.window.document.title, 'Filippo · Nauka cloze');
+  } finally { dom.window.close(); }
+});
+
+test('study options prevent a second session while preparation is running', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
+  try {
+    let posts = 0;
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (options?.method === 'POST') posts++;
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
+      if (path === '/api/today') return { ok: true, json: async () => ({ activeSession: { id: 'old', status: 'running' } }) };
+      return { ok: true, json: async () => [] };
+    };
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, true);
+    (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(posts, 0);
+    assert.match(dom.window.document.getElementById('cloze-status')!.textContent!, /Przygotowywanie ćwiczeń trwa/);
+  } finally { dom.window.close(); }
+});
+
+test('study options stay blocked when the session state cannot be checked', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async (path: string) => {
+      if (path === '/api/today') throw new Error('offline');
+      return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 3 }) };
+    };
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, true);
+    assert.match(dom.window.document.getElementById('cloze-error')!.textContent!, /Nie udało się sprawdzić stanu/);
+  } finally { dom.window.close(); }
+});
+
+test('legacy and foreign pending answers are preserved and never sent to a different session', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  for (const originalSession of [undefined, 'other']) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?resume=active', runScripts: 'outside-only' });
+    try {
+      const saved = { eventId: randomUUID(), position: 0, responses: { word: 'x' }, ...(originalSession ? { sessionId: originalSession } : {}) };
+      dom.window.localStorage.setItem('filippo.cloze.pending', JSON.stringify(saved));
+      let posts = 0;
+      (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+        if (options?.method === 'POST') posts++;
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
+        return { ok: true, json: async () => [] };
+      };
+      dom.window.eval(script);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(posts, 0);
+      assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.pending')!), saved);
+      assert.equal(dom.window.document.getElementById('cloze-discard-pending')!.hidden, false);
+      assert.match(dom.window.document.getElementById('cloze-error')!.textContent!, /Zachowano oczekującą odpowiedź/);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('switching sessions preserves the old local draft', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?resume=new', runScripts: 'outside-only' });
+  try {
+    const old = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 1, stage: 'typing' };
+    dom.window.localStorage.setItem('filippo.cloze.session', 'old');
+    dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(old));
+    const current = { position: 0, kind: 'new', exercise: { sentence_pl: 'Przerwa.', answer_keys: { a: { fragments: { word: 'tregua' } } }, prompt: [{ gap_id: 'word' }] } };
+    (dom.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview'
+      ? { dueCount: 0, reinforcementCount: 0, newCount: 1 }
+      : path === '/api/cloze/sessions' ? [] : { id: 'new', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current, finished: false } });
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.draft.old')!), old);
+    assert.equal(dom.window.localStorage.getItem('filippo.cloze.session'), 'new');
+  } finally { dom.window.close(); }
+});
+
+test('review shortcut starts only when there is no saved session', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  for (const saved of [false, true]) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
+    try {
+      const posts: unknown[] = [];
+      if (saved) dom.window.localStorage.setItem('filippo.cloze.session', 'existing');
+      (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
+        if (options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
+        if (path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [] };
+        return { ok: true, json: async () => ({ id: 'existing', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: null, finished: !saved }) };
+      };
+      dom.window.eval(script);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(posts.length, saved ? 0 : 1);
+      if (!saved) assert.deepEqual(posts[0], { mode: 'review' });
+      assert.equal(dom.window.location.search, '');
+    } finally { dom.window.close(); }
+  }
+});
+
+test('review shortcut starts after a locally saved session has finished', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
+  try {
+    dom.window.localStorage.setItem('filippo.cloze.session', 'finished');
+    const posts: unknown[] = [];
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
+      if (path === '/api/cloze/sessions' && options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
+      if (path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [] };
+      return { ok: true, json: async () => ({ id: 'finished', status: 'ready', requestedCount: 1, completedCount: 1, missingCount: 0, failures: {}, current: null, finished: true }) };
+    };
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(posts, [{ mode: 'review' }]);
+  } finally { dom.window.close(); }
+});
+
 test('cloze reinforcement offers Again and OK and confirms the default with Enter', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
@@ -240,39 +421,20 @@ test('queued cloze session shows generation progress separately from study progr
   try {
     const { window } = dom;
     const running = { id: 'session-1', status: 'running', requestedCount: 5, completedCount: 0, generation: { processed: 2, total: 5 }, failures: {}, current: null, finished: false };
-    let historyReads = 0;
     (window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 2, reinforcementCount: 1, newCount: 3 }) };
-      if (path === '/api/cloze/sessions' && !options?.method) historyReads += 1;
       return { ok: true, json: async () => path === '/api/cloze/sessions' && !options?.method ? [{ ...running, createdAt: '2026-11-03T10:00:00.000Z' }] : running };
     };
     window.eval(script);
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Przygotowywanie ćwiczeń…');
-    assert.equal(window.document.getElementById('cloze-generation')!.textContent, '');
+    assert.equal(window.document.getElementById('cloze-generation')!.textContent, '2 z 5 znaczeń wymagających ćwiczeń');
     assert.equal((window.document.getElementById('cloze-new') as HTMLButtonElement).disabled, true);
     assert.equal(window.document.getElementById('cloze-new')!.textContent, 'Poczekaj');
-    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /Generowanie.*2 z 5 znaczeń wymagających ćwiczeń/);
-    assert.equal(window.document.querySelectorAll('#cloze-job-tabs button').length, 5);
-    assert.equal(window.document.getElementById('cloze-overview-due')!.textContent, '2');
-    assert.equal(window.document.getElementById('cloze-session-reinforcement')!.textContent, '1');
-    const queuedTab = [...window.document.querySelectorAll<HTMLButtonElement>('#cloze-job-tabs button')].find((button) => button.textContent?.startsWith('W kolejce'))!;
-    queuedTab.click();
-    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /Brak zleceń w tym stanie/);
-    const allTab = [...window.document.querySelectorAll<HTMLButtonElement>('#cloze-job-tabs button')].find((button) => button.textContent?.startsWith('Wszystkie'))!;
-    allTab.click();
-    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /2 z 5 znaczeń wymagających ćwiczeń/);
-    assert.equal(window.document.querySelectorAll('#cloze-jobs button').length, 0);
-    const refresh = window.document.getElementById('cloze-history-refresh') as HTMLButtonElement;
-    assert.equal(refresh.disabled, false);
-    assert.equal(refresh.classList.contains('secondary'), false, 'refresh should not look disabled');
-    const beforeRefresh = historyReads;
-    refresh.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(historyReads, beforeRefresh + 1);
-    assert.equal(refresh.textContent, 'Odśwież stan');
-    assert.equal(window.document.getElementById('cloze-history-status'), null);
+    assert.equal(window.document.getElementById("cloze-history"), null);
+    assert.equal(window.document.getElementById("cloze-overview-due")!.textContent, "2");
+    assert.equal(window.document.getElementById("cloze-session-reinforcement")!.textContent, "1");
   } finally { dom.window.close(); }
 });
 
@@ -299,8 +461,6 @@ test('generation failure is shown once per meaning and offers a retry', async ()
     assert.equal(dom.window.document.getElementById('cloze-failures')!.textContent!.includes('sense:1:1'), false);
     assert.match(dom.window.document.getElementById('cloze-failures')!.textContent!, /pagnotta — utrzymanie/);
     assert.doesNotMatch(dom.window.document.getElementById('cloze-failures')!.textContent!, /Znaczenie 1/);
-    assert.match(dom.window.document.getElementById('cloze-jobs')!.textContent!, /1 z 5 znaczeń wymagających ćwiczeń/);
-    assert.match(dom.window.document.getElementById('cloze-jobs')!.textContent!, /Brak ćwiczeń dla 1 znaczenia: pagnotta — utrzymanie/);
     assert.equal(dom.window.document.getElementById('cloze-progress')!.textContent, 'Przygotowywanie przerwane');
     assert.equal(dom.window.document.getElementById('cloze-generation')!.textContent, '');
     const retryButton = dom.window.document.getElementById('cloze-generation-retry') as HTMLButtonElement;
@@ -310,47 +470,6 @@ test('generation failure is shown once per meaning and offers a retry', async ()
     assert.equal(retried, 1);
     assert.equal((dom.window.document.getElementById('cloze-new') as HTMLButtonElement).disabled, true);
     assert.equal(dom.window.document.getElementById('cloze-new')!.textContent, 'Poczekaj');
-  } finally { dom.window.close(); }
-});
-
-test('history never substitutes session size for a missing generation total', async () => {
-  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
-  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
-  try {
-    (dom.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview'
-      ? { dueCount: 0, reinforcementCount: 0, newCount: 0 }
-      : [{ id: 'older', createdAt: '2026-11-03T10:00:00.000Z', status: 'failed', requestedCount: 10, generation: { processed: 2 }, failures: {} }] });
-    dom.window.eval(script);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.match(dom.window.document.getElementById('cloze-jobs')!.textContent!, /Brak zapisanego postępu/);
-    assert.doesNotMatch(dom.window.document.getElementById('cloze-jobs')!.textContent!, /2 z 10/);
-  } finally { dom.window.close(); }
-});
-
-test('refresh requested during a history read starts another read', async () => {
-  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
-  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
-  try {
-    let release!: () => void;
-    const first = new Promise<void>((resolve) => { release = resolve; });
-    let reads = 0;
-    (dom.window as any).fetch = async (path: string) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 0 }) };
-      reads += 1;
-      if (reads === 1) await first;
-      return { ok: true, json: async () => [] };
-    };
-    dom.window.eval(script);
-    const refresh = dom.window.document.getElementById('cloze-history-refresh') as HTMLButtonElement;
-    refresh.click();
-    assert.equal(refresh.textContent, 'Odświeżanie…');
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(reads, 2);
-    assert.equal(refresh.disabled, false);
-    assert.equal(refresh.textContent, 'Odśwież stan');
   } finally { dom.window.close(); }
 });
 

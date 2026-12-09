@@ -3,45 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Filippo · Taksonomia gramatyki</title>
+    <title>Filippo · Dzisiaj</title>
     <link rel="stylesheet" href="/assets/govuk.css" />
     <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/profile.css" />
-    <script src="/assets/app.js" defer></script>
-  <script type="module" src="/assets/govuk-init.js"></script>
+    <link rel="stylesheet" href="/lexical-senses.css" />
+    <link rel="stylesheet" href="/today.css" />
+    <script src="/assets/today.js" defer></script>
+    <script type="module" src="/assets/govuk-init.js"></script>
+    <script src="/assets/navigation.js" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ gramatyka</small></span></div>
+      <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ nauka włoskiego</small></span></div>
       <nav class="page-nav" aria-label="Nawigacja główna">
-        <a class="current" href="/">Taksonomia</a>
-        <a href="/profile.html">Profil kompetencyjny</a>
-        <details class="lexical-menu"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details>
-        <a href="/study.html">Nauka</a><a href="/cloze.html">Nauka cloze</a><details class="lexical-menu statistics-menu"><summary>Statystyki</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/study-simulation.html">Symulacja powtórek</a></div></details>
-      </nav>
+        <a class="current" href="/" aria-current="page">Dzisiaj</a>
+        <details class="lexical-menu" name="main-navigation"><summary>Nauka</summary><div class="lexical-menu-items"><a href="/cloze.html">Nauka cloze</a></div></details>
+        <details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Przegląd znaczeń</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details>
+        <details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details>
+      <a href="/cloze-generation.html">Administracja</a></nav>
     </header>
-    <main class="shell">
-      <section class="intro">
-        <div>
-          <p class="eyebrow">Atlas gramatyczny</p>
-          <h1>Taksonomia <em>włoska</em></h1>
-          <p>Przeglądaj kategorie, konstrukcje i konkretne użycia. Wybierz wariant, aby zobaczyć opis, poziom CEFR i powiązania.</p>
+    <main class="shell lexical-shell today-shell">
+      <section class="intro"><div><p class="eyebrow">Twoja nauka</p><h1>Co robimy <em>dzisiaj?</em></h1><p>Wracaj do słów i wyrażeń, które chcesz zapamiętać.</p></div></section>
+      <div id="today-error" class="error" role="alert" hidden></div>
+      <section class="lexical-panel" aria-labelledby="today-heading">
+        <div class="section-heading"><span>Plan na dziś</span><h2 id="today-heading">Twoja nauka</h2></div>
+        <p id="today-status" role="status" aria-live="polite">Sprawdzanie stanu nauki…</p>
+        <div class="today-counts" aria-label="Stan nauki">
+          <div class="today-count"><strong id="today-due">—</strong><span>Do powtórki</span></div>
+          <div class="today-count"><strong id="today-reinforcement">—</strong><span>Do utrwalenia</span></div>
+          <div class="today-count"><strong id="today-new">—</strong><span>Nowe znaczenia</span></div>
         </div>
-        <div class="stats" id="stats" aria-label="Liczba elementów taksonomii"></div>
-      </section>
-      <div id="error" class="error" role="alert" hidden></div>
-      <section id="browser" class="browser" aria-label="Przeglądarka taksonomii" hidden>
-        <aside class="panel categories">
-          <div class="panel-heading"><span>01 / Kategorie</span><span id="category-count"></span></div>
-          <nav id="categories" aria-label="Kategorie"></nav>
-        </aside>
-        <section class="panel middle">
-          <div class="panel-heading"><span>02 / Konstrukcje i warianty</span><span id="variant-count"></span></div>
-          <label class="search-label" for="search">Szukaj w kategorii</label>
-          <input id="search" type="search" placeholder="Nazwa, definicja lub ID…" autocomplete="off" />
-          <div id="list" class="list"></div>
-        </section>
-        <article class="panel detail" id="detail" aria-live="polite"></article>
+        <div id="today-actions" class="today-actions" hidden>
+          <a id="today-primary" class="govuk-button" href="/cloze.html" hidden></a>
+          <a id="today-add" href="/lexical-senses.html" hidden>Dodaj słowa i wyrażenia</a>
+        </div>
+        <button id="today-retry" class="govuk-button govuk-button--secondary" type="button" hidden>Spróbuj ponownie</button>
       </section>
     </main>
   </body>

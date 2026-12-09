@@ -3,53 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Filippo · Nauka</title>
+    <title>Filippo · Przegląd znaczeń</title>
     <link rel="stylesheet" href="/assets/govuk.css" />
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/lexical-senses.css" />
     <link rel="stylesheet" href="/study.css" />
     <script src="/assets/study.js" defer></script>
   <script type="module" src="/assets/govuk-init.js"></script>
+    <script src="/assets/navigation.js" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ nauka</small></span></div>
-      <nav class="page-nav" aria-label="Nawigacja główna">
-        <a href="/">Taksonomia</a>
-        <a href="/profile.html">Profil kompetencyjny</a>
-        <details class="lexical-menu"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details>
-        <a class="current" href="/study.html" aria-current="page">Nauka</a><a href="/cloze.html">Nauka cloze</a>
-        <details class="lexical-menu statistics-menu"><summary>Statystyki</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/study-simulation.html">Symulacja powtórek</a></div></details>
-      </nav>
+      <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ przegląd znaczeń</small></span></div>
+      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Dzisiaj</a><details class="lexical-menu" name="main-navigation"><summary>Nauka</summary><div class="lexical-menu-items"><a href="/cloze.html">Nauka cloze</a></div></details><details class="lexical-menu" name="main-navigation"><summary class="current">Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Przegląd znaczeń</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><a href="/cloze-generation.html">Administracja</a></nav>
     </header>
     <main class="shell lexical-shell">
-      <section class="intro"><div><p class="eyebrow">Włoskie słownictwo</p><h1>Nauka <em>słownictwa</em></h1><p>Powtarzaj należne znaczenia, utrwalaj te zapamiętane z trudem i poznawaj nowe.</p></div></section>
+      <section class="intro"><div><p class="eyebrow">Włoskie słownictwo</p><h1>Przegląd <em>znaczeń</em></h1><p>Przeglądaj zapisane słowa i wyrażenia oraz ich znaczenia.</p></div></section>
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <div id="error" class="error" role="alert" hidden></div>
-      <section id="overview" class="lexical-panel" aria-labelledby="overview-heading">
-        <div class="section-heading"><span>Przegląd</span><h2 id="overview-heading">Dziś do nauki</h2></div>
-        <div class="study-counters" aria-live="polite">
-          <div class="study-counter"><strong id="overview-due">—</strong><span>Do powtórki teraz</span></div>
-          <div class="study-counter"><strong id="overview-new">—</strong><span>Nowe znaczenia</span></div>
-        </div>
-        <div class="actions"><button id="start" type="button" disabled>Rozpocznij</button><button id="retry" class="secondary" type="button" hidden>Ponów zapis oceny</button><button class="secondary study-reset" data-reset-study type="button">Wyczyść postęp nauki</button><button class="secondary study-reset" data-reset-cloze-usage type="button">Wyczyść użycie ćwiczeń cloze</button></div>
-        <p id="overview-note" class="hint"></p>
-      </section>
-      <section id="session" class="lexical-panel" aria-labelledby="session-heading" hidden>
-        <div class="section-heading"><span>Sesja</span><h2 id="session-heading">Bieżące znaczenie</h2></div>
-        <div class="study-counters study-counters-session" aria-live="polite">
-          <div class="study-counter"><strong id="session-due">—</strong><span>Do powtórki</span></div>
-          <div class="study-counter"><strong id="session-reinforcement">—</strong><span>Do utrwalenia</span></div>
-          <div class="study-counter"><strong id="session-new">—</strong><span>Nowe znaczenia</span></div>
-        </div>
-        <article id="study-sense" class="sense-card study-sense"></article>
-        <div id="ratings" class="study-ratings" aria-label="Oceń zapamiętanie">
-          <button type="button" data-rating="1">Nie pamiętam <small>Again</small></button>
-          <button type="button" data-rating="2">Pamiętam z trudem <small>Hard</small></button>
-          <button type="button" data-rating="3">Pamiętam <small>Good</small></button>
-          <button type="button" data-rating="4">Łatwe <small>Easy</small></button>
-        </div>
-        <div class="actions"><button id="pause" class="secondary" type="button">Przerwij</button><button id="retry-session" class="secondary" type="button" hidden>Ponów zapis oceny</button><button class="secondary study-reset" data-reset-study type="button">Wyczyść postęp nauki</button><button class="secondary study-reset" data-reset-cloze-usage type="button">Wyczyść użycie ćwiczeń cloze</button></div>
+      <section class="lexical-panel" aria-labelledby="browse-heading">
+        <div class="section-heading"><span>Słownictwo</span><h2 id="browse-heading">Zapisane znaczenia</h2></div>
+        <label for="sense-search">Szukaj hasła lub wyjaśnienia</label>
+        <input id="sense-search" class="stored-search" type="search" autocomplete="off" maxlength="150" />
+        <div id="sense-list" aria-live="polite"></div>
+        <nav class="stored-pagination" aria-label="Strony znaczeń">
+          <button id="sense-prev" class="secondary" type="button">Poprzednia</button>
+          <span id="sense-page" aria-live="polite"></span>
+          <button id="sense-next" class="secondary" type="button">Następna</button>
+        </nav>
       </section>
     </main>
   </body>

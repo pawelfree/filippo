@@ -1,6 +1,6 @@
 # Filippo
 
-Przeglądarka włoskiej taksonomii gramatycznej i profilu kompetencyjnego oraz strona tworzenia znaczeń leksykalnych.
+Aplikacja do nauki włoskich słów i wyrażeń z ćwiczeniami cloze, powtórkami FSRS i profilem gramatycznym.
 
 ## Uruchomienie
 
@@ -11,7 +11,7 @@ npm install
 npm run start:dev
 ```
 
-Otwórz `http://localhost:3000/`, aby przeglądać taksonomię, lub `http://localhost:3000/profile.html`, aby zobaczyć profil. Domyślny port to `3000`; zmienisz go przez `PORT`. Serwer nasłuchuje na wszystkich interfejsach (`0.0.0.0`).
+Otwórz `http://localhost:3000/`, aby zobaczyć plan nauki i kontynuować sesję. Taksonomia jest dostępna pod `http://localhost:3000/taxonomy.html`, a profil pod `http://localhost:3000/profile.html`. Domyślny port to `3000`; zmienisz go przez `PORT`. Serwer nasłuchuje na wszystkich interfejsach (`0.0.0.0`).
 
 Strona `http://localhost:3000/lexical-senses.html` pozwala sprawdzić istniejące znaczenia, wygenerować propozycje i zapisać wybrane `LexicalSense`. Generowanie wymaga `OPENAI_API_KEY` w `.env`; opcjonalne `OPENAI_MODEL` domyślnie wskazuje `gpt-5`. Klucz pozostaje na serwerze. Odpowiedź OpenAI korzysta ze skilla `create-lexical-senses`, Structured Outputs i wyszukiwania w sieci.
 

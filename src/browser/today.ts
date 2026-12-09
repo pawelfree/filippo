@@ -1,0 +1,77 @@
+(() => {
+  const status = document.getElementById('today-status')!;
+  const error = document.getElementById('today-error')!;
+  const retry = document.getElementById('today-retry') as HTMLButtonElement;
+  const actions = document.getElementById('today-actions')!;
+  const primary = document.getElementById('today-primary') as HTMLAnchorElement;
+  const add = document.getElementById('today-add') as HTMLAnchorElement;
+  const counters = {
+    due: document.getElementById('today-due')!,
+    reinforcement: document.getElementById('today-reinforcement')!,
+    fresh: document.getElementById('today-new')!,
+  };
+
+  async function get(url: string) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      const failure = new Error(`Odczyt nie powiódł się (${response.status}).`) as Error & { status?: number };
+      failure.status = response.status;
+      throw failure;
+    }
+    if (url === '/api/today' && !response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+      throw new Error('Serwer działa w starszej wersji. Uruchom ponownie serwer aplikacji i odśwież stronę.');
+    }
+    return response.json();
+  }
+
+  async function load() {
+    status.textContent = 'Sprawdzanie stanu nauki…';
+    error.hidden = true; retry.hidden = true; actions.hidden = true;
+    for (const counter of Object.values(counters)) counter.textContent = '—';
+    try {
+      const overview = await get('/api/today');
+      if (![overview.dueCount, overview.reinforcementCount, overview.newCount].every((n) => Number.isInteger(n) && n >= 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
+      let id = localStorage.getItem('filippo.cloze.session');
+      let resumable = false;
+      let staleSession = false;
+      if (id) {
+        try {
+          const session = await get(`/api/cloze/sessions/${encodeURIComponent(id)}`);
+          resumable = ['queued', 'running', 'failed'].includes(session.status) || (session.status === 'ready' && !session.finished);
+        } catch (cause: any) {
+          if (cause.status === 404) staleSession = true; else throw cause;
+        }
+      }
+      const active = overview.activeSession;
+      if (active && typeof active.id === 'string') { id = active.id; resumable = true; }
+      const availableReview = overview.dueCount + overview.reinforcementCount > 0;
+      const availableNew = overview.newCount > 0;
+      let empty = false;
+      if (!resumable && !availableReview && !availableNew && !overview.nextDueAt) {
+        if (!Number.isInteger(overview.vocabularyCount) || overview.vocabularyCount < 0) throw new Error('Otrzymano nieprawidłową liczbę znaczeń.');
+        empty = overview.vocabularyCount === 0;
+      }
+      counters.due.textContent = String(overview.dueCount);
+      counters.reinforcement.textContent = String(overview.reinforcementCount);
+      counters.fresh.textContent = String(overview.newCount);
+      primary.hidden = !resumable && !availableReview && !availableNew;
+      primary.textContent = resumable ? 'Kontynuuj naukę' : availableReview ? 'Powtórz teraz' : 'Ucz się nowych';
+      primary.href = resumable && id ? `/cloze.html?resume=${encodeURIComponent(id)}` : availableReview ? '/cloze.html?start=review' : '/cloze.html?view=options';
+      add.hidden = !empty;
+      if (resumable) status.textContent = 'Masz sesję, do której możesz wrócić.';
+      else if (availableReview) status.textContent = 'Czekają na Ciebie powtórki.';
+      else if (availableNew) status.textContent = 'Możesz rozpocząć naukę nowych znaczeń.';
+      else if (empty) status.textContent = 'Dodaj pierwsze słowa i wyrażenia, aby rozpocząć naukę.';
+      else status.textContent = overview.nextDueAt ? `Na teraz wszystko gotowe. Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.` : 'Na teraz wszystko gotowe.';
+      if (staleSession) status.textContent += ' Poprzednia sesja nie jest już dostępna.';
+      actions.hidden = false;
+    } catch (cause: any) {
+      status.textContent = 'Nie udało się sprawdzić stanu nauki.';
+      error.textContent = cause instanceof Error ? cause.message : 'Spróbuj ponownie.';
+      error.hidden = false; retry.hidden = false;
+    }
+  }
+
+  retry.addEventListener('click', () => { void load(); });
+  void load();
+})();

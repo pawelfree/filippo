@@ -148,6 +148,17 @@ model FsrsConfigRevision {
   createdAt      DateTime @default(now())
 }
 
+model GrammarObservation {
+  eventId       String @id
+  taxonomyNodeId String
+  outcome       String
+  weight        Float
+  mistakeCount  Int
+  observedAt    String
+
+  @@index([observedAt, eventId])
+}
+
 model Review {
   id             String        @id @default(cuid())
   learnerId      String

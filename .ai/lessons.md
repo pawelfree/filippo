@@ -1,5 +1,7 @@
 # Lessons learned
 
+- W ocenie gramatyki cloze zapisuj obserwację jednocześnie z próbą i oceną FSRS, a profil odtwarzaj z trwałego dziennika na podstawie początkowej migawki. Wcześniejsze próby bez licznika pomyłek nie pozwalają odtworzyć oceny bez zgadywania. Dotyczy [jednej odpowiedzi i profilu](runs/2026-12-09-single-answer-grammar-profile.md).
+
 - Sąsiadujące luki wielowyrazowego wyrażenia pokazuj jako jedno pole, ale zachowuj identyfikatory poszczególnych luk przy zapisie i sprawdzaj jeden pełny wariant odpowiedzi. Stały tekst pomiędzy lukami nadal rozdziela pola; zobacz [wdrożenie](runs/2026-12-09-cloze-adjacent-gaps.md).
 
 - W cloze faktyczną poprawność odpowiedzi przechowuj osobno od wybranej oceny FSRS: uczeń może nadpisać propozycję, a utrwalenie wynika z formalnej oceny Again. Wpisywanie ze wskazówką wymaga liczenia ciągów błędów, których usunięcie nie cofa licznika. Zobacz [wdrożenie](runs/2026-12-09-implement-cloze-feedback-fsrs.md).

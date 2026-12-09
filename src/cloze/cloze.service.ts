@@ -10,6 +10,8 @@ import { ExerciseGenerationInputService } from '../exercise-generation-input/exe
 import { FsrsService } from '../fsrs/fsrs.service';
 import { StudyService, dayKey } from '../study/study.service';
 import { projectTaxonomyForGeneration } from './taxonomy-generation-input';
+import { readGrammarProfile, recordGrammarObservation } from '../profile/grammar-observations';
+import type { CompetenceProfile } from '../profile/profile.types';
 
 type Part = { text: string } | { gap_id: string };
 type Exercise = {
@@ -36,6 +38,10 @@ const model = process.env.OPENAI_EXERCISE_MODEL || process.env.OPENAI_MODEL || '
 const maxCount = 20;
 
 function parseJson<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T; } catch { return fallback; } }
+function hasMultipleAnswers(contentJson: string): boolean {
+  const content = parseJson<{ answer_keys?: unknown }>(contentJson, {});
+  return !!content.answer_keys && typeof content.answer_keys === 'object' && !Array.isArray(content.answer_keys) && Object.keys(content.answer_keys).length > 1;
+}
 function openAiGenerationFailure(status: number, body: unknown): Error {
   const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
   const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
@@ -114,6 +120,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
       this.prisma.studyAttempt.findMany({ where: { lexicalSenseId: { in: selected }, dayKey: sessionDay, reviewedAt: { lte: selectionAt } }, select: { eventId: true, lexicalSenseId: true, kind: true, rating: true }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
     ]);
     const used = new Set(usage.map((item) => item.exerciseId));
+    if (existing.some((row) => hasMultipleAnswers(row.contentJson))) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia przed nauką.');
     const assignments: Record<string, string> = {};
     const validRows = new Map(existing.filter((row) => validContent(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => [row.id, row]));
     const lastAttempts = new Map<string, (typeof previousAttempts)[number]>();
@@ -199,6 +206,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     const common = { id: session.id, status: session.status, requestedCount: distinct.length, completedCount, missingCount, generation: { processed: session.generationProcessed, total: session.generationTotal }, failures, failureLabels };
     if (session.status !== 'ready') return { ...common, current: null, finished: session.status === 'failed' };
     const rows = await this.prisma.clozeExercise.findMany({ where: { lexicalSenseId: { in: distinct } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
+    if (rows.some((row) => hasMultipleAnswers(row.contentJson))) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia przed nauką.');
     const byId = new Map(rows.filter((row) => validContent(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => [row.id, row]));
     const legacy = !Object.keys(kinds).length;
     const legacyRows = new Map(rows.filter((row) => row.batch === 1 && row.position === 1 && byId.has(row.id)).map((row) => [row.lexicalSenseId, row]));
@@ -212,13 +220,14 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     return { ...common, current: { position: index, kind, exerciseId: row.id, exercise: publicExercise(exercise) }, finished: false };
   }
 
-  async answer(id: string, body: { eventId?: unknown; position?: unknown; responses?: unknown; rating?: unknown }) {
+  async answer(id: string, body: { eventId?: unknown; position?: unknown; responses?: unknown; rating?: unknown; mistakeCount?: unknown }) {
     const eventId = body?.eventId;
     const position = body?.position;
     const responses = body?.responses;
     if (typeof eventId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)
       || !Number.isInteger(position) || typeof responses !== 'object' || responses === null || Array.isArray(responses)
       || (body.rating !== undefined && ![1, 2, 3, 4].includes(body.rating as number))
+      || (body.mistakeCount !== undefined && (!Number.isSafeInteger(body.mistakeCount) || (body.mistakeCount as number) < 0))
       || Object.values(responses).some((value) => typeof value !== 'string' || value.length > 200)) throw new BadRequestException('Niepoprawna odpowiedź cloze.');
     const values = responses as Record<string, string>;
     await this.fsrs.getConfig();
@@ -229,6 +238,8 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           const prior = await tx.clozeAttempt.findUnique({ where: { eventId } });
           if (prior) {
             if (prior.sessionId !== id || prior.position !== position || prior.responseJson !== JSON.stringify(values) || (body.rating !== undefined && prior.rating !== body.rating)) throw new ConflictException('Identyfikator odpowiedzi został już użyty.');
+            const observations = await tx.$queryRaw<Array<{ mistakeCount: number }>>`SELECT "mistakeCount" FROM "GrammarObservation" WHERE "eventId" = ${eventId}`;
+            if (observations.length && observations[0].mistakeCount !== body.mistakeCount) throw new ConflictException('Identyfikator odpowiedzi został użyty z inną liczbą pomyłek.');
             const priorExercise = await tx.clozeExercise.findUnique({ where: { id: prior.exerciseId } });
             if (!priorExercise) throw new ConflictException('Nie znaleziono ocenionego ćwiczenia.');
             const exercise = parseJson<Exercise>(priorExercise.contentJson, {} as Exercise);
@@ -259,6 +270,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           const formal = kind !== 'reinforcement';
           const reviewId = formal ? `cloze:${eventId}` : null;
           if (reviewId) await this.fsrs.applyReviewInTransaction(tx, { reviewEventId: reviewId, lexicalSenseId: ids[current], rating, reviewedAt });
+          if (formal && body.mistakeCount !== undefined) await recordGrammarObservation(tx, { eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: body.mistakeCount as number, observedAt: reviewedAt });
           await tx.studyAttempt.create({ data: { eventId, lexicalSenseId: ids[current], presentationToken: `cloze:${id}:${current}`, kind, rating, reviewedAt, dayKey: dayKey(reviewedAt), fsrsReviewEventId: reviewId } });
           await tx.clozeAttempt.create({ data: { eventId, sessionId: id, lexicalSenseId: ids[current], exerciseId: row.id, position: current, responseJson: JSON.stringify(values), correct, rating, reviewedAt } });
           await tx.clozeExerciseUsage.upsert({ where: { exerciseId: row.id }, create: { exerciseId: row.id, usedAt: reviewedAt }, update: {} });
@@ -349,14 +361,15 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
 
   private async generate(ids: string[]): Promise<GenerationResult> {
     if (!process.env.OPENAI_API_KEY) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
-    if (profile.taxonomy?.sha256 !== taxonomyHash || profile.taxonomy?.schema_version !== taxonomy.schema_version) throw new ConflictException('Profil i taksonomia mają różne wersje.');
+    const activeProfile = await readGrammarProfile(this.prisma, profile as CompetenceProfile);
+    if (activeProfile.taxonomy?.sha256 !== taxonomyHash || activeProfile.taxonomy?.schema_version !== taxonomy.schema_version) throw new ConflictException('Profil i taksonomia mają różne wersje.');
     const lexical = (await this.input.prepare(ids)).lexical_senses;
     const context = {
       lexical_senses: lexical,
       taxonomy: projectTaxonomyForGeneration(taxonomy, taxonomyHash),
       competence_profile: {
-        taxonomy: profile.taxonomy, estimated_user_level: profile.estimated_user_level,
-        competencies: profile.competencies,
+        taxonomy: activeProfile.taxonomy, estimated_user_level: activeProfile.estimated_user_level,
+        competencies: activeProfile.competencies,
       },
     };
     const instructions = `${readFileSync(join(root, 'SKILL.md'), 'utf8')}\n\n${reference('generation_rules.md')}\n\nExercise schema:\n${reference('exercise.schema.json')}\n\nBatch schema:\n${reference('generation_result.schema.json')}\n\nThe server has already validated the complete profile and taxonomy files, including their schema versions and SHA-256. The input contains every taxonomy category, construction, variant and relation plus every learner competency, projected to fields needed for exercise selection. The original file hash is supplied for consistency; do not hash this projection or reject it for omitting editorial metadata. Apply the skill rules to these candidates. Return the batch JSON object only. Every successful exercise requires a full Polish sentence_pl. A failure slot must state attempts (0–3) and reason.`;

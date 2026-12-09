@@ -123,7 +123,7 @@ function displayExercise(exercise: any) {
     const id = gaps.length === 1 ? gaps[0] : `joined:${JSON.stringify(gaps)}`;
     groups.push({ id, gaps, separators }); prompt.push({ gap_id: id });
   }
-  const answer_keys = Object.fromEntries(Object.entries(exercise.answer_keys || {}).map(([id, value]: [string, any]) => [id, {
+  const answer_keys = Object.fromEntries(Object.entries(exercise.answer_keys || {}).slice(0, 1).map(([id, value]: [string, any]) => [id, {
     fragments: Object.fromEntries(groups.map((group) => [group.id, group.gaps.map((gap, i) => `${i ? group.separators[i - 1] : ''}${value.fragments[gap]}`).join('')]))
   }]));
   return { ...exercise, prompt, answer_keys, groups };
@@ -157,16 +157,9 @@ function redAt(exercise: any, values: Record<string, string>): number {
   }
   return -1;
 }
-function distance(a: string, b: string): number {
-  const x = Array.from(a), y = Array.from(b); let row = Array.from({ length: y.length + 1 }, (_, i) => i);
-  for (let i = 0; i < x.length; i++) { const next = [i + 1]; for (let j = 0; j < y.length; j++) next.push(Math.min(next[j] + 1, row[j + 1] + 1, row[j] + (x[i] === y[j] ? 0 : 1))); row = next; }
-  return row[y.length];
-}
 function resultFor(exercise: any, values: Record<string, string>, mistakes: number) {
-  const ids = gapIds(exercise), variants = keys(exercise);
-  const correct = variants.some((key: any) => ids.every((id) => (values[id] || '').trim() === key.fragments[id]));
-  let chosen = variants[0], best = Infinity;
-  for (const key of variants) { const score = ids.reduce((n, id) => n + distance(values[id] || '', key.fragments[id] || ''), 0); if (score < best) { best = score; chosen = key; } }
+  const ids = gapIds(exercise), chosen = keys(exercise)[0];
+  const correct = !!chosen && ids.every((id) => (values[id] || '').trim() === chosen.fragments[id]);
   const sentence = exercise.prompt.map((p: any) => p.text ?? chosen?.fragments[p.gap_id] ?? '').join('');
   return { correct, sentence, rating: correct ? (mistakes === 0 ? 4 : mistakes === 1 ? 3 : 2) : 1 };
 }
@@ -330,7 +323,7 @@ function showRating() {
 }
 function chooseRating(value: number) {
   if (!current || !draft || busy || pending || draft.stage !== 'rating') return;
-  pending = { eventId: crypto.randomUUID(), position: current.position, responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value };
+  pending = { eventId: crypto.randomUUID(), position: current.position, responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value, mistakeCount: draft.mistakes };
   localStorage.setItem(pendingKey, JSON.stringify(pending)); void sendPending();
 }
 async function load() {

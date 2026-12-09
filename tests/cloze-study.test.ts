@@ -12,6 +12,8 @@ import { ClozeService } from '../src/cloze/cloze.service';
 import { projectTaxonomyForGeneration } from '../src/cloze/taxonomy-generation-input';
 import { FsrsService } from '../src/fsrs/fsrs.service';
 import { StudyService } from '../src/study/study.service';
+import { readGrammarProfile } from '../src/profile/grammar-observations';
+import type { CompetenceProfile } from '../src/profile/profile.types';
 
 function exercise(id: string, position: number) {
   return {
@@ -181,14 +183,20 @@ test('generation call validates a four-slot batch with Polish sentences', async 
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua', part_of_speech: 'noun', definition_it: 'pausa', definition_pl: 'wytchnienie', usage: { register: 'neutral', patterns_it: [], collocations_it: [], constraints_pl: [] } }] }) };
-    const service = new ClozeService({} as never, input as never, {} as never);
+    const service = new ClozeService({ $queryRaw: async () => [{ eventId: 'grammar-1', taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'incorrect', weight: 0.5, mistakeCount: 1, observedAt: '2026-12-09T12:00:00.000Z' }] } as never, input as never, {} as never);
     const result = await (service as unknown as { generate: (ids: string[]) => Promise<typeof batch> }).generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.match(request.instructions, /sentence_pl/);
     assert.equal(JSON.parse(request.input).lexical_senses[0].id, id);
     assert.equal(JSON.parse(request.input).taxonomy.variants.length, 348);
     assert.equal(JSON.parse(request.input).competence_profile.competencies.length, 348);
+    const baseline = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/competence_profile/profile.json'), 'utf8')) as CompetenceProfile;
+    const original = baseline.competencies.find((c) => c.taxonomy_node_id === 'CAT-01-CON-02-VAR-002')!;
+    assert.equal(JSON.parse(request.input).competence_profile.competencies.find((c: any) => c.taxonomy_node_id === original.taxonomy_node_id).beta, original.beta + 0.5);
     assert.equal(logged[0][0], '[Cloze generation response]');
+    (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative = { fragments: { word: 'pausa' } };
+    await assert.rejects(() => (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate([id]), { status: 502 });
+    delete (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative;
     delete batch.results[0].slots[0].exercise.sentence_pl;
     await assert.rejects(() => (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate([id]), { status: 502 });
   } finally {
@@ -220,7 +228,7 @@ test('cloze generation retrieves a completed background response before validati
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
-    const service = new ClozeService({} as never, input as never, {} as never, {} as never);
+    const service = new ClozeService({ $queryRaw: async () => [] } as never, input as never, {} as never, {} as never);
     const result = await (service as unknown as { generate: (ids: string[]) => Promise<typeof batch> }).generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.deepEqual(calls.map((call) => call.method), ['POST', 'GET', 'GET']);
@@ -240,7 +248,7 @@ test('cloze generation distinguishes rejected API keys, exhausted quota and tran
   const logs: unknown[][] = [];
   const id = 'sense-test';
   const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'pagnotta' }] }) };
-  const service = new ClozeService({} as never, input as never, {} as never, {} as never);
+  const service = new ClozeService({ $queryRaw: async () => [] } as never, input as never, {} as never, {} as never);
   const generate = () => (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate([id]);
   process.env.OPENAI_API_KEY = 'test-key';
   console.error = (...args: unknown[]) => { logs.push(args); };
@@ -301,7 +309,12 @@ test('cloze session stores generated exercises, grades each selected sense once 
     assert.equal('current' in history[0], false);
     assert.equal('answer_keys' in ready.current!.exercise, true);
     const firstEvent = randomUUID();
-    const firstAnswer = { eventId: firstEvent, position: 0, responses: { word: 'tregua' }, rating: Rating.Good };
+    const firstAnswer = { eventId: firstEvent, position: 0, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 1 };
+    await prisma.$executeRawUnsafe('CREATE TRIGGER fail_grammar BEFORE INSERT ON "GrammarObservation" BEGIN SELECT RAISE(ABORT, "test failure"); END');
+    await assert.rejects(() => service.answer(created.id, firstAnswer));
+    assert.equal(await prisma.fsrsReview.count(), 0);
+    assert.equal(await prisma.clozeAttempt.count(), 0);
+    await prisma.$executeRawUnsafe('DROP TRIGGER fail_grammar');
     const correct = await service.answer(created.id, firstAnswer);
     assert.equal(correct.accepted.correct, true);
     assert.equal(correct.accepted.rating, Rating.Good);
@@ -311,8 +324,17 @@ test('cloze session stores generated exercises, grades each selected sense once 
     const retried = await service.answer(created.id, firstAnswer);
     assert.deepEqual(retried.accepted, correct.accepted);
     await assert.rejects(() => service.answer(created.id, { ...firstAnswer, rating: Rating.Easy }), (error: any) => error.status === 409);
+    await assert.rejects(() => service.answer(created.id, { ...firstAnswer, mistakeCount: 0 }), (error: any) => error.status === 409);
+    const observations = await prisma.$queryRaw<Array<{ outcome: string; weight: number }>>`SELECT "outcome", "weight" FROM "GrammarObservation"`;
+    assert.deepEqual(observations, [{ outcome: 'incorrect', weight: 0.5 }]);
+    const baseline = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/competence_profile/profile.json'), 'utf8')) as CompetenceProfile;
+    const baseCompetency = baseline.competencies.find((c) => c.taxonomy_node_id === 'CAT-01-CON-02-VAR-002')!;
+    const updated = await readGrammarProfile(prisma, baseline);
+    const competency = updated.competencies.find((c) => c.taxonomy_node_id === baseCompetency.taxonomy_node_id)!;
+    assert.equal(competency.beta, baseCompetency.beta + 0.5);
+    assert.equal(competency.assessment.evidence_count, baseCompetency.assessment.evidence_count + 1);
     assert.equal(await prisma.fsrsReview.count(), 1);
-    const wrong = await service.answer(created.id, { eventId: randomUUID(), position: 1, responses: { word: 'xyz' } });
+    const wrong = await service.answer(created.id, { eventId: randomUUID(), position: 1, responses: { word: 'xyz' }, mistakeCount: 0 });
     assert.equal(wrong.accepted.correct, false);
     assert.equal(wrong.accepted.rating, Rating.Again);
     assert.equal(wrong.accepted.sentence, 'La tregua è breve.');
@@ -342,6 +364,7 @@ test('cloze session stores generated exercises, grades each selected sense once 
     assert.equal(reinforced.finished, true);
     assert.equal(await prisma.fsrsReview.count(), 2);
     assert.equal(await prisma.clozeAttempt.count(), 5);
+    assert.equal((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT COUNT(*) AS n FROM "GrammarObservation"`)[0].n, 2n);
     const stateAfterReinforcement = await prisma.fsrsState.findUniqueOrThrow({ where: { learnerId_lexicalSenseId: { learnerId: 'local', lexicalSenseId: second.id } } });
     assert.equal(stateAfterReinforcement.schedulerData, stateBeforeReinforcement.schedulerData);
     assert.equal((await study.overview()).reinforcementCount, 0);

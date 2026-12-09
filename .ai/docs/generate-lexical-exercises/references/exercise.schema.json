@@ -82,13 +82,14 @@
     "answer_keys": {
       "type": "object",
       "minProperties": 1,
+      "maxProperties": 1,
       "propertyNames": {
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
       },
       "additionalProperties": {
         "$ref": "#/$defs/answer_key"
       },
-      "description": "Map accepted answer-key IDs to complete responses. Each response must provide exactly one word for every declared gap and no other fragments. These IDs are the accepted_answer_key values used by the profile update contract."
+      "description": "Exactly one answer key with a complete response containing one word for each declared gap."
     },
     "success_checks_by_answer_key": {
       "type": "object",

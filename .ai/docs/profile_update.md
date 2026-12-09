@@ -1,5 +1,7 @@
 # Aktualizacja profilu gramatycznego przez skrypt
 
+**Aktualizacja 2026-12-09:** dla nauki cloze obowiązuje [specyfikacja jednej odpowiedzi i profilu](../specs/implemented/2026-12-09-single-answer-grammar-profile.md). Odrzucone odpowiedzi nie są diagnozowane przez AI; formalna próba tworzy obserwację głównego celu według wag ustalonych w tej specyfikacji. Dalszy opis pierwotnego agenta i alternatywnych kluczy jest historyczny dla tego przepływu.
+
 Wersja algorytmu: `grammar-profile-update/1.0.0`.
 Dotyczy przekazanego `profile.schema.json` w wersji `2.0.0`. Jedynym obsługiwanym formatem zadania jest `fill_blank`.
 

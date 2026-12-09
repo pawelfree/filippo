@@ -7,7 +7,7 @@ export class ProfileController {
   constructor(@Inject(ProfileService) private readonly profileService: ProfileService) {}
 
   @Get()
-  getProfile(): CompetenceProfile {
+  getProfile(): Promise<CompetenceProfile> {
     return this.profileService.getProfile();
   }
 }

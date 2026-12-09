@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run build:browser",
     "build:browser": "tsc -p tsconfig.browser.json && tsc -p tsconfig.govuk.json && npm run build:design-system",
-    "build:design-system": "sass --pkg-importer=node --no-source-map src/styles/govuk.scss dist/browser/govuk.css && node scripts/copy-govuk-assets.cjs",
+    "build:design-system": "sass --pkg-importer=node --no-source-map src/styles/govuk.scss dist/browser/govuk.css && sass --pkg-importer=node --no-source-map src/styles/pages:dist/browser && node scripts/copy-govuk-assets.cjs",
     "start": "node dist/main.js",
     "start:dev": "npm run build:browser && tsx watch src/main.ts",
     "pretest": "npm run build:browser",

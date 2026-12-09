@@ -1,0 +1,559 @@
+@use "../design-system" as govuk;
+@use "sass:map";
+@use "sass:math";
+:root {
+  font-family:govuk.$govuk-font-family;
+  color:govuk.govuk-functional-colour("text");
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  font-synthesis:none
+}
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0
+}
+button,input {
+  font:inherit
+}
+button {
+  cursor:pointer
+}
+.topbar {
+  height:govuk.govuk-spacing(9);
+  border-bottom:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:govuk.govuk-functional-colour("body-background");
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 max(govuk.govuk-spacing(5),calc((100vw - govuk.$govuk-page-width)/2));
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.brand {
+  display:flex;
+  align-items:center;
+  gap:govuk.govuk-spacing(2);
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  letter-spacing:normal
+}
+.brand-mark {
+  display:grid;
+  place-items:center;
+  width:govuk.govuk-spacing(6);
+  height:govuk.govuk-spacing(6);
+  border-radius:0;
+  background:govuk.govuk-colour("green", $variant: "shade-25");
+  color:govuk.govuk-colour("white");
+  font-family:govuk.$govuk-font-family;
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  font-style:italic
+}
+.brand small {
+  color:govuk.govuk-functional-colour("secondary-text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-regular;
+  letter-spacing:normal
+}
+.topbar-note {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-functional-colour("secondary-text")
+}
+.shell {
+  max-width:govuk.$govuk-page-width;
+  margin:auto;
+  padding:govuk.govuk-spacing(6) govuk.govuk-spacing(5) govuk.govuk-spacing(8)
+}
+.intro {
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:govuk.govuk-spacing(6);
+  margin-bottom:govuk.govuk-spacing(6)
+}
+.eyebrow {
+  text-transform:uppercase;
+  letter-spacing:normal;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  margin:0 0 govuk.govuk-spacing(2)
+}
+h1 {
+  @include govuk.govuk-font(48, $weight: bold);
+  letter-spacing:normal;
+  margin:0 0 govuk.govuk-spacing(2);
+  font-weight:govuk.$govuk-font-weight-bold
+}
+h1 em {
+  font-family:govuk.$govuk-font-family;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-weight:govuk.$govuk-font-weight-regular
+}
+.intro p:last-child {
+  max-width:map.get(govuk.$govuk-breakpoints, desktop);
+  color:govuk.govuk-functional-colour("secondary-text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  margin:0
+}
+.stats {
+  display:flex;
+  gap:govuk.govuk-spacing(2);
+  flex-shrink:0
+}
+.stat {
+  background:govuk.govuk-functional-colour("body-background");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  min-width:govuk.govuk-spacing(9);
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3)
+}
+.stat strong {
+  display:block;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size)
+}
+.stat span {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-functional-colour("secondary-text")
+}
+.browser {
+  display:grid;
+  grid-template-columns:map.get(govuk.$govuk-grid-widths, one-quarter) map.get(govuk.$govuk-grid-widths, one-third) minmax(0,1fr);
+  min-height:map.get(govuk.$govuk-breakpoints, tablet);
+  background:govuk.govuk-functional-colour("body-background");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  overflow:hidden;
+  box-shadow:none
+}
+.browser[hidden],.error[hidden] {
+  display:none
+}
+.panel {
+  min-width:0
+}
+.categories,.middle {
+  border-right:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border")
+}
+.categories {
+  background:govuk.govuk-colour("black", $variant: "tint-95")
+}
+.panel-heading {
+  height:govuk.govuk-spacing(8);
+  padding:0 govuk.govuk-spacing(4);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-bottom:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  text-transform:uppercase;
+  letter-spacing:normal
+}
+.panel-heading span:last-child {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  letter-spacing:normal
+}
+.categories nav {
+  padding:govuk.govuk-spacing(2)
+}
+.category-button {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:govuk.govuk-spacing(2);
+  border:0;
+  border-radius:0;
+  background:transparent;
+  text-align:left;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.category-button:hover,.category-button:focus-visible {
+  background:govuk.govuk-colour("black", $variant: "tint-95")
+}
+.category-button.active {
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-weight:govuk.$govuk-font-weight-bold
+}
+.count {
+  color:govuk.govuk-functional-colour("secondary-text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  white-space:nowrap
+}
+.active .count {
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.middle {
+  display:flex;
+  flex-direction:column
+}
+.search-label {
+  position:absolute;
+  width:govuk.govuk-spacing(1);
+  height:govuk.govuk-spacing(1);
+  overflow:hidden;
+  clip:rect(0,0,0,0)
+}
+#search {
+  margin:govuk.govuk-spacing(3) govuk.govuk-spacing(4) govuk.govuk-spacing(2);
+  width:calc(100% - govuk.govuk-spacing(7));
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  outline:none;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  background:govuk.govuk-functional-colour("body-background");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+}
+#search:focus {
+  border-color:govuk.govuk-functional-colour("border");
+  box-shadow:0 0 0 govuk.$govuk-focus-width govuk.govuk-functional-colour("focus")
+}
+.list {
+  overflow:auto;
+  max-height:calc(100vh - map.get(govuk.$govuk-breakpoints, mobile));
+  min-height:map.get(govuk.$govuk-breakpoints, tablet);
+  padding:0 govuk.govuk-spacing(3) govuk.govuk-spacing(4)
+}
+.construction {
+  margin:govuk.govuk-spacing(2) 0 govuk.govuk-spacing(3)
+}
+.construction h2 {
+  margin:0;
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(1);
+  color:govuk.govuk-functional-colour("secondary-text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  letter-spacing:normal;
+  text-transform:uppercase
+}
+.variant-button {
+  display:block;
+  width:100%;
+  text-align:left;
+  border:govuk.$govuk-border-width-form-element solid transparent;
+  background:govuk.govuk-colour("white");
+  border-radius:0;
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  margin:govuk.govuk-spacing(1) 0;
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.variant-button:hover,.variant-button:focus-visible {
+  background:govuk.govuk-colour("black", $variant: "tint-95")
+}
+.variant-button.active {
+  border-color:govuk.govuk-functional-colour("border");
+  background:govuk.govuk-colour("black", $variant: "tint-95")
+}
+.variant-name {
+  display:block;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.variant-meta {
+  display:flex;
+  justify-content:space-between;
+  gap:govuk.govuk-spacing(2);
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-functional-colour("secondary-text");
+  margin-top:govuk.govuk-spacing(1)
+}
+.cefr-badge {
+  font-weight:govuk.$govuk-font-weight-bold;
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.detail {
+  padding:govuk.govuk-spacing(6) govuk.govuk-spacing(6);
+  overflow:auto;
+  max-height:calc(100vh - map.get(govuk.$govuk-breakpoints, mobile));
+  min-height:map.get(govuk.$govuk-breakpoints, tablet)
+}
+.detail-overline {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-weight:govuk.$govuk-font-weight-bold;
+  text-transform:uppercase;
+  letter-spacing:normal
+}
+.detail h2 {
+  font-size:map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
+  letter-spacing:normal;
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  margin:govuk.govuk-spacing(2) 0 govuk.govuk-spacing(3);
+  font-weight:govuk.$govuk-font-weight-bold;
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.detail h3 {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  text-transform:uppercase;
+  letter-spacing:normal;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  margin:govuk.govuk-spacing(6) 0 govuk.govuk-spacing(2)
+}
+.detail p {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 36, tablet, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  margin:0 0 govuk.govuk-spacing(2)
+}
+.chips {
+  display:flex;
+  flex-wrap:wrap;
+  gap:govuk.govuk-spacing(1);
+  margin:govuk.govuk-spacing(3) 0 govuk.govuk-spacing(5)
+}
+.chip {
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  border-radius:0;
+  padding:govuk.govuk-spacing(1) govuk.govuk-spacing(2);
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold
+}
+.id-chip {
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  font-family:govuk.$govuk-font-family
+}
+.info-card {
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  padding:govuk.govuk-spacing(3) govuk.govuk-spacing(4);
+  margin:govuk.govuk-spacing(4) 0;
+  background:govuk.govuk-functional-colour("body-background")
+}
+.info-card .label {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  text-transform:uppercase;
+  letter-spacing:normal;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-weight:govuk.$govuk-font-weight-bold
+}
+.info-card strong {
+  display:block;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  margin:govuk.govuk-spacing(1) 0;
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.info-card p {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  margin:0
+}
+.example {
+  border-left:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  padding:govuk.govuk-spacing(1) 0 govuk.govuk-spacing(1) govuk.govuk-spacing(3);
+  margin:govuk.govuk-spacing(2) 0!important;
+  font-style:italic
+}
+.relation-list {
+  display:flex;
+  flex-wrap:wrap;
+  gap:govuk.govuk-spacing(1)
+}
+.relation-button {
+  background:govuk.govuk-colour("white");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  border-radius:0;
+  padding:govuk.govuk-spacing(1) govuk.govuk-spacing(2);
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  text-align:left
+}
+.relation-button:hover {
+  background:govuk.govuk-colour("black", $variant: "tint-95")
+}
+.relation-type {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-functional-colour("secondary-text");
+  margin-right:govuk.govuk-spacing(1)
+}
+.empty {
+  padding:govuk.govuk-spacing(6) govuk.govuk-spacing(2);
+  color:govuk.govuk-functional-colour("secondary-text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.error {
+  padding:govuk.govuk-spacing(4);
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:govuk.govuk-functional-colour("error");
+  border-radius:0;
+  white-space:pre-wrap
+}
+@include govuk.govuk-media-query($until: desktop) {
+  .browser {
+    grid-template-columns:map.get(govuk.$govuk-grid-widths, one-third) minmax(0,1fr)
+  }
+  .detail {
+    grid-column:1/-1;
+    border-top:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+    max-height:none;
+    min-height:map.get(govuk.$govuk-breakpoints, mobile)
+  }
+  .middle {
+    border-right:0
+  }
+  .list {
+    max-height:map.get(govuk.$govuk-breakpoints, tablet);
+    min-height:map.get(govuk.$govuk-breakpoints, mobile)
+  }
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .topbar-note {
+    display:none
+  }
+  .shell {
+    padding:govuk.govuk-spacing(5) govuk.govuk-spacing(2)
+  }
+  .intro {
+    display:block
+  }
+  .stats {
+    margin-top:govuk.govuk-spacing(4)
+  }
+  .stat {
+    min-width:0;
+    flex:1
+  }
+  .browser {
+    display:block
+  }
+  .categories,.middle {
+    border-right:0;
+    border-bottom:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border")
+  }
+  .categories nav {
+    display:flex;
+    overflow-x:auto
+  }
+  .category-button {
+    min-width:govuk.govuk-spacing(9);
+    max-width:map.get(govuk.$govuk-breakpoints, mobile)
+  }
+  .list {
+    max-height:map.get(govuk.$govuk-breakpoints, mobile);
+    min-height:map.get(govuk.$govuk-breakpoints, mobile)
+  }
+  .detail {
+    padding:govuk.govuk-spacing(5) govuk.govuk-spacing(4);
+    min-height:map.get(govuk.$govuk-breakpoints, mobile)
+  }
+}
+.page-nav {
+  display:flex;
+  align-items:center;
+  gap:govuk.govuk-spacing(1)
+}
+.page-nav a {
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  border-radius:0;
+  color:govuk.govuk-functional-colour("secondary-text");
+  text-decoration:none;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold
+}
+.page-nav a:hover,.page-nav a:focus-visible {
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.page-nav a.current {
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.lexical-menu {
+  position:relative
+}
+.lexical-menu summary {
+  list-style:none;
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  border-radius:0;
+  color:govuk.govuk-functional-colour("secondary-text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  cursor:pointer
+}
+.lexical-menu summary::-webkit-details-marker {
+  display:none
+}
+.lexical-menu summary:hover,.lexical-menu summary:focus-visible,.lexical-menu summary.current {
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.lexical-menu-items {
+  position:absolute;
+  right:0;
+  top:calc(100% + govuk.govuk-spacing(1));
+  z-index:10;
+  min-width:map.get(govuk.$govuk-breakpoints, mobile);
+  padding:govuk.govuk-spacing(1);
+  background:govuk.govuk-functional-colour("body-background");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  box-shadow:none
+}
+.page-nav .lexical-menu-items a {
+  display:block
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .page-nav {
+    gap:0
+  }
+  .page-nav a {
+    padding:govuk.govuk-spacing(2) govuk.govuk-spacing(1);
+    font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+  }
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .topbar {
+    height:auto;
+    min-height:govuk.govuk-spacing(9);
+    flex-wrap:wrap;
+    gap:govuk.govuk-spacing(1);
+    padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2)
+  }
+  .page-nav {
+    width:100%;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    overflow:visible
+  }
+  .page-nav a,.lexical-menu {
+    flex-shrink:0
+  }
+  .lexical-menu-items {
+    left:0;
+    right:auto
+  }
+  .lexical-menu:last-of-type .lexical-menu-items {
+    left:auto;
+    right:0
+  }
+}
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: govuk.$govuk-focus-width solid govuk.govuk-functional-colour("focus");
+  outline-offset: govuk.govuk-spacing(0);
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .page-nav {
+    position: relative;
+  }
+  .page-nav .lexical-menu {
+    position: static;
+  }
+  .page-nav .lexical-menu-items, .page-nav .lexical-menu:last-of-type .lexical-menu-items {
+    left: 0;
+    right: 0;
+    top: calc(100% + govuk.govuk-spacing(1));
+    min-width: 0;
+  }
+}

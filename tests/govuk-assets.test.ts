@@ -33,7 +33,23 @@ test('GOV.UK assets are built, served and linked from the application pages', as
     for (const file of (await readdir('public')).filter((name) => name.endsWith('.html'))) {
       const html = await readFile(join('public', file), 'utf8');
       assert.match(html, /href="\/assets\/govuk\.css"/, file);
+      for (const [, path] of html.matchAll(/href="(\/assets\/(?!govuk\.css)[^"\s]+\.css)"/g)) {
+        const pageCss = await fetch(`http://127.0.0.1:${port}${path}`);
+        assert.equal(pageCss.status, 200, `${file}: ${path}`);
+        assert.match(pageCss.headers.get('content-type') || '', /text\/css/, path);
+      }
       assert.match(html, /type="module" src="\/assets\/govuk-init\.js"/, file);
     }
   } finally { await app.close(); }
+});
+
+
+test('application styles draw visual values from GOV.UK tokens', async () => {
+  for (const file of await readdir('src/styles/pages')) {
+    if (!file.endsWith('.scss')) continue;
+    const source = await readFile(join('src/styles/pages', file), 'utf8');
+    assert.match(source, /@use "\.\.\/design-system" as govuk;/, file);
+    assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i, file);
+    assert.doesNotMatch(source, /\b\d+(?:\.\d+)?(?:px|rem|em)\b/, file);
+  }
 });

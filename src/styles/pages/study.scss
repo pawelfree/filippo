@@ -1,0 +1,119 @@
+@use "../design-system" as govuk;
+@use "sass:map";
+@use "sass:math";
+.study-counters {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:govuk.govuk-spacing(2);
+  max-width:map.get(govuk.$govuk-breakpoints, tablet);
+  margin:govuk.govuk-spacing(3) 0
+}
+.study-counters-session {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  max-width:none;
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:govuk.govuk-functional-colour("body-background");
+  padding:govuk.govuk-spacing(2) 0
+}
+.study-counter {
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  padding:govuk.govuk-spacing(3)
+}
+.study-counter strong {
+  display:block;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.study-counter span {
+  display:block;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  margin-top:govuk.govuk-spacing(1)
+}
+.study-sense {
+  background:govuk.govuk-functional-colour("body-background");
+  margin:govuk.govuk-spacing(4) 0
+}
+.study-sense h3 {
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
+  letter-spacing:normal;
+  margin:0 0 govuk.govuk-spacing(1)
+}
+.study-sense summary {
+  cursor:pointer;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.study-sense .sense-additional {
+  margin-top:govuk.govuk-spacing(3)
+}
+.study-sense .sense-additional>summary {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.study-sense .study-meta {
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  margin:0 0 govuk.govuk-spacing(3)
+}
+.study-sense h4 {
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  text-transform:uppercase;
+  letter-spacing:normal;
+  margin:govuk.govuk-spacing(4) 0 govuk.govuk-spacing(1)
+}
+.study-sense p,.study-sense li {
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-weight:govuk.$govuk-font-weight-regular
+}
+.study-sense p {
+  margin:0 0 govuk.govuk-spacing(2)
+}
+.study-sense ul {
+  margin:0 0 govuk.govuk-spacing(2);
+  padding-left:govuk.govuk-spacing(4)
+}
+.study-ratings {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:govuk.govuk-spacing(2)
+}
+.lexical-panel .study-ratings button {
+  min-height:govuk.govuk-spacing(9);
+  background:govuk.govuk-colour("blue", $variant: "shade-50")
+}
+.study-ratings button:first-child {
+  background:govuk.govuk-colour("red", $variant: "shade-25")
+}
+.study-ratings button small {
+  display:block;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-regular;
+  opacity:1;
+  margin-top:govuk.govuk-spacing(1)
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .study-counters-session {
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+  .study-ratings {
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+  .study-counter {
+    padding:govuk.govuk-spacing(2)
+  }
+  .study-counter strong {
+    font-size:map.get(govuk.$govuk-typography-scale, 24, tablet, font-size)
+  }
+}

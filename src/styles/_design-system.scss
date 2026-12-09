@@ -1,0 +1,5 @@
+// Configure the installed GOV.UK tokens once for Filippo.
+@forward "pkg:govuk-frontend/base" with (
+  $govuk-font-family: (Inter, system-ui, sans-serif),
+  $govuk-functional-colours: (brand: (name: "green", variant: "shade-25"))
+);

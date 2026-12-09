@@ -1,0 +1,233 @@
+@use "../design-system" as govuk;
+@use "sass:map";
+@use "sass:math";
+.lexical-shell {
+  max-width: govuk.$govuk-page-width;
+}
+.lexical-panel {
+  background: govuk.govuk-functional-colour("body-background");
+  border: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius: 0;
+  padding: govuk.govuk-spacing(5);
+  margin: govuk.govuk-spacing(4) 0;
+  box-shadow: none;
+}
+.lexical-panel[hidden], [hidden] {
+  display: none !important;
+}
+.section-heading {
+  margin-bottom: govuk.govuk-spacing(4);
+}
+.section-heading > span {
+  color: govuk.govuk-functional-colour("error");
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight: govuk.$govuk-font-weight-bold;
+  letter-spacing: normal;
+  text-transform: uppercase;
+}
+.section-heading h2 {
+  margin: govuk.govuk-spacing(1) 0;
+}
+.input-row {
+  display: flex;
+  gap: govuk.govuk-spacing(2);
+  margin: govuk.govuk-spacing(2) 0;
+}
+.input-row input {
+  flex: 1;
+  min-width: 0;
+}
+.lexical-panel button.remove-item {
+  width: govuk.govuk-spacing(7);
+  padding: govuk.govuk-spacing(2);
+  line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+}
+.lexical-panel input[type="text"]:not(.govuk-input), .lexical-panel textarea:not(.govuk-textarea) {
+  border: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius: 0;
+  padding: govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  font: inherit;
+  background: govuk.govuk-functional-colour("body-background");
+}
+.lexical-panel textarea:not(.govuk-textarea) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: govuk.govuk-spacing(1);
+  resize: vertical;
+}
+.lexical-panel button:not(.govuk-button) {
+  border: 0;
+  background: govuk.govuk-colour("blue", $variant: "shade-50");
+  color: govuk.govuk-colour("white");
+  border-radius: 0;
+  padding: govuk.govuk-spacing(2) govuk.govuk-spacing(3);
+  font: inherit;
+  cursor: pointer;
+}
+.lexical-panel button.secondary {
+  color: govuk.govuk-colour("blue", $variant: "shade-50");
+  background: govuk.govuk-colour("black", $variant: "tint-95");
+}
+.lexical-panel button:not(.govuk-button):disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: govuk.govuk-spacing(2);
+  margin-top: govuk.govuk-spacing(4);
+}
+.job-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: govuk.govuk-spacing(2);
+  margin-bottom: govuk.govuk-spacing(3);
+}
+.job-tabs button[aria-selected="true"] {
+  background: govuk.govuk-colour("green", $variant: "shade-25");
+}
+.job-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.job-table th, .job-table td {
+  padding: govuk.govuk-spacing(2);
+  text-align: left;
+  border-bottom: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  vertical-align: top;
+}
+.hint {
+  color: govuk.govuk-functional-colour("text");
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+}
+.status {
+  margin: govuk.govuk-spacing(3) 0;
+  min-height: govuk.govuk-spacing(4);
+  color: govuk.govuk-colour("blue", $variant: "shade-50");
+}
+.existing-card, .sense-card {
+  border: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius: 0;
+  padding: govuk.govuk-spacing(3);
+  margin: govuk.govuk-spacing(2) 0;
+}
+.stored-list {
+  display: grid;
+  gap: govuk.govuk-spacing(2);
+}
+.stored-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: govuk.govuk-spacing(3);
+  margin-top: govuk.govuk-spacing(4);
+}
+.stored-pagination button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+.stored-card {
+  margin: 0;
+}
+.stored-search {
+  width: 100%;
+  margin: 0 0 govuk.govuk-spacing(3);
+  border: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius: 0;
+  padding: govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  font: inherit;
+  background: govuk.govuk-functional-colour("body-background");
+}
+.stored-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: govuk.govuk-spacing(2);
+}
+.stored-card-header h3 {
+  margin: 0;
+}
+.stored-icon-actions {
+  display: flex;
+  gap: govuk.govuk-spacing(1);
+  flex-shrink: 0;
+}
+.lexical-panel button.stored-icon-button {
+  width: govuk.govuk-spacing(7);
+  min-height: govuk.govuk-spacing(7);
+  padding: govuk.govuk-spacing(2);
+  line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+}
+.stored-card .edit-label {
+  margin-top: govuk.govuk-spacing(2);
+  color: govuk.govuk-colour("green", $variant: "shade-25");
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight: govuk.$govuk-font-weight-regular;
+}
+.stored-card .edit-label textarea {
+  padding: govuk.govuk-spacing(1) govuk.govuk-spacing(2);
+  height: calc(govuk.govuk-spacing(8) + govuk.govuk-spacing(3));
+  min-height: calc(govuk.govuk-spacing(8) + govuk.govuk-spacing(3));
+  max-height: calc(govuk.govuk-spacing(8) + govuk.govuk-spacing(3));
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight: govuk.$govuk-font-weight-regular;
+  line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  resize: none;
+  overflow-y: auto;
+}
+.existing-card h3, .sense-card h3 {
+  margin: 0 0 govuk.govuk-spacing(2);
+}
+.badge {
+  display: inline-block;
+  padding: govuk.govuk-spacing(1) govuk.govuk-spacing(2);
+  border-radius: 0;
+}
+.existing-badge {
+  background: govuk.govuk-colour("yellow", $variant: "tint-95");
+  color: govuk.govuk-functional-colour("error");
+}
+.edit-label, .choose-label {
+  display: block;
+  margin-top: govuk.govuk-spacing(3);
+  font-weight: govuk.$govuk-font-weight-bold;
+}
+.choose-label {
+  display: flex;
+  align-items: center;
+  gap: govuk.govuk-spacing(2);
+}
+.example {
+  font-style: italic;
+}
+.deferred {
+  background: govuk.govuk-colour("black", $variant: "tint-95");
+  padding: govuk.govuk-spacing(2);
+  border-radius: 0;
+}
+.error {
+  margin: govuk.govuk-spacing(2) 0;
+  padding: govuk.govuk-spacing(2);
+  border-radius: 0;
+  background: govuk.govuk-colour("black", $variant: "tint-95");
+  color: govuk.govuk-functional-colour("error");
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .lexical-panel {
+    padding: govuk.govuk-spacing(3);
+  }
+  .input-row {
+    flex-wrap: wrap;
+  }
+  .input-row input {
+    flex-basis: 100%;
+  }
+}
+.lexical-panel button:not(.govuk-button):disabled {
+  background: govuk.govuk-colour("black", $variant: "tint-80");
+  color: govuk.govuk-functional-colour("text");
+}

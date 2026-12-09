@@ -151,6 +151,12 @@ function paint(exercise: any) {
     input.setAttribute('aria-description', bad >= 0 ? 'Odpowiedź zawiera błędny fragment.' : 'Wpisany fragment pasuje do odpowiedzi.');
   }
 }
+function resizeAnswer(input: HTMLInputElement) {
+  const style = window.getComputedStyle(input);
+  const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]
+    .reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0);
+  input.style.width = `calc(${Array.from(input.value).length}ch + ${edges}px)`;
+}
 function renderExercise(exercise: any) {
   polish.textContent = exercise.sentence_pl;
   prompt.replaceChildren();
@@ -162,7 +168,7 @@ function renderExercise(exercise: any) {
       input.setAttribute('aria-label', `Luka ${part.gap_id}`); const wrap = document.createElement('span'); wrap.className = 'cloze-gap-wrap'; const typed = document.createElement('span'); typed.className = 'cloze-typed'; typed.setAttribute('aria-hidden', 'true'); wrap.append(input, typed); prompt.append(wrap);
       input.value = draft?.responses?.[part.gap_id] || '';
       input.disabled = busy || !!pending || draft?.stage === 'rating';
-      input.style.width = `${Math.max(9, Array.from(input.value).length + 2)}ch`;
+      resizeAnswer(input);
       input.addEventListener('focus', () => input.setSelectionRange(input.value.length, input.value.length));
       input.addEventListener('click', () => input.setSelectionRange(input.value.length, input.value.length));
       input.addEventListener('beforeinput', (event: InputEvent) => {
@@ -183,7 +189,7 @@ function renderExercise(exercise: any) {
             if (bad >= 0 && !draft.redCounted && total > 1) { draft.mistakes++; draft.redCounted = true; }
           }
         }
-        draft.responses[id] = after; input.style.width = `${Math.max(9, Array.from(after).length + 2)}ch`; if (redAt(exercise, draft.responses) < 0) draft.redCounted = false; saveDraft(); paint(exercise);
+        draft.responses[id] = after; resizeAnswer(input); if (redAt(exercise, draft.responses) < 0) draft.redCounted = false; saveDraft(); paint(exercise);
       });
     }
   }

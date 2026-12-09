@@ -1,0 +1,185 @@
+@use "../design-system" as govuk;
+@use "sass:map";
+@use "sass:math";
+.simulation-form {
+  display:flex;
+  align-items:end;
+  flex-wrap:wrap;
+  gap:govuk.govuk-spacing(3);
+  margin-top:govuk.govuk-spacing(4)
+}
+.simulation-form label {
+  display:flex;
+  flex-direction:column;
+  gap:govuk.govuk-spacing(1);
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold
+}
+.simulation-form input {
+  width:map.get(govuk.$govuk-breakpoints, mobile);
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  background:govuk.govuk-functional-colour("body-background");
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font:inherit;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+}
+.simulation-form button {
+  border:0;
+  border-radius:0;
+  background:govuk.govuk-colour("green", $variant: "shade-25");
+  color:govuk.govuk-colour("white");
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(4);
+  font:inherit;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold
+}
+.simulation-form button:disabled {
+  opacity:1;
+  cursor:wait
+}
+.simulation-shell [hidden] {
+  display:none!important
+}
+.simulation-stale {
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3);
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  color:govuk.govuk-functional-colour("error");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+}
+.simulation-assumptions {
+  margin-top:govuk.govuk-spacing(4);
+  padding:govuk.govuk-spacing(3) govuk.govuk-spacing(3);
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.simulation-assumptions p {
+  margin:govuk.govuk-spacing(1) 0
+}
+.simulation-assumptions strong {
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.simulation-warnings {
+  margin-top:govuk.govuk-spacing(2);
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3);
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-radius:0;
+  color:govuk.govuk-functional-colour("error");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
+}
+.simulation-warnings p {
+  margin:govuk.govuk-spacing(1) 0
+}
+.simulation-legend {
+  display:flex;
+  flex-wrap:wrap;
+  gap:govuk.govuk-spacing(3);
+  margin:govuk.govuk-spacing(4) 0;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+}
+.simulation-legend span::before {
+  content:"";
+  display:inline-block;
+  width:govuk.govuk-spacing(2);
+  height:govuk.govuk-spacing(2);
+  margin-right:govuk.govuk-spacing(1);
+  border-radius:0;
+  background:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.simulation-legend-formal::before {
+  width:govuk.govuk-spacing(1)!important
+}
+.simulation-legend-range::before {
+  background:govuk.govuk-colour("black", $variant: "tint-80")!important
+}
+.simulation-legend-new::before {
+  background:govuk.govuk-colour("red", $variant: "shade-25")!important
+}
+.simulation-legend-reinforcement::before {
+  background:govuk.govuk-functional-colour("text")!important
+}
+.simulation-chart {
+  max-height:map.get(govuk.$govuk-breakpoints, mobile);
+  overflow:auto;
+  display:flex;
+  flex-direction:column;
+  gap:govuk.govuk-spacing(1)
+}
+.simulation-day {
+  display:grid;
+  grid-template-columns:govuk.govuk-spacing(9) minmax(govuk.govuk-spacing(9),1fr) govuk.govuk-spacing(9);
+  gap:govuk.govuk-spacing(2);
+  align-items:center;
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.simulation-plot {
+  position:relative;
+  height:govuk.govuk-spacing(4);
+  background:govuk.govuk-colour("black", $variant: "tint-95");
+  border-radius:0
+}
+.simulation-band {
+  position:absolute;
+  top:govuk.govuk-spacing(1);
+  height:govuk.govuk-spacing(3);
+  background:govuk.govuk-colour("black", $variant: "tint-80");
+  border-radius:0
+}
+.simulation-formal {
+  position:absolute;
+  top:govuk.govuk-spacing(1);
+  width:govuk.govuk-spacing(1);
+  height:govuk.govuk-spacing(4);
+  background:govuk.govuk-colour("green", $variant: "shade-25");
+  border-radius:0
+}
+.simulation-extra {
+  white-space:nowrap;
+  text-align:right;
+  color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.simulation-extra b {
+  color:govuk.govuk-functional-colour("error")
+}
+.simulation-extra i {
+  font-style:normal;
+  color:govuk.govuk-functional-colour("secondary-text")
+}
+.simulation-chart .statistics-empty {
+  margin:0
+}
+.simulation-shell .table-scroll {
+  margin-top:govuk.govuk-spacing(2)
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .simulation-form label,.simulation-form input {
+    width:100%
+  }
+  .simulation-form button {
+    width:100%
+  }
+  .simulation-day {
+    grid-template-columns:govuk.govuk-spacing(8) minmax(govuk.govuk-spacing(9),1fr) govuk.govuk-spacing(9);
+    gap:govuk.govuk-spacing(1);
+    font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+  }
+  .simulation-legend {
+    gap:govuk.govuk-spacing(2)
+  }
+}
+.simulation-form button:disabled {
+  background: govuk.govuk-colour("black", $variant: "tint-80");
+  color: govuk.govuk-functional-colour("text");
+}

@@ -21,6 +21,11 @@ Use the `.ai/` directory as the project's shared record of specifications, auton
 - Put a detailed lesson in `.ai/lessons/YYYY-MM-DD-slug.md` when context, examples, or a fuller explanation would help future work. Link it from `.ai/lessons.md`.
 - A lesson states the observation, cause or evidence, the practice to follow, and where it applies. Do not turn guesses into rules; label unverified ideas clearly.
 
+## Design system
+
+- When creating or modifying application interfaces, use the installed GOV.UK Frontend design system and its available components and tokens for visual styling, including colours, typography, spacing, borders and breakpoints. Use the shared Sass configuration in `src/styles/_design-system.scss` and compile page styles through the existing design-system build.
+- Use only available design-system tokens for visual values; do not introduce custom palettes, scales or hard-coded visual values. Values calculated from application data, such as chart widths or the length of an answer field, may remain dynamic. Verify the affected interface and run the design-system checks when making visual changes.
+
 ## Working rule
 
 Keep the specification, run log, and lessons consistent with the actual work. Link related records using relative Markdown paths. Follow direct user instructions when they refine these conventions.

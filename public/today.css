@@ -1,9 +1,2 @@
-.today-shell { max-width: 900px; }
-.today-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
-.today-count { padding: 18px; border: 1px solid #e0e7dd; border-radius: 12px; background: #f8faf6; }
-.today-count strong { display: block; color: #2d6247; font-size: 30px; line-height: 1.1; }
-.today-count span { display: block; margin-top: 6px; color: #586b5c; font-size: 14px; }
-.today-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-.today-actions .govuk-button { margin: 0; }
-.today-actions a:not(.govuk-button) { color: #2b694d; font-weight: 650; }
-@media (max-width: 520px) { .today-counts { grid-template-columns: 1fr; } .today-count { padding: 14px; } .today-actions { align-items: flex-start; flex-direction: column; } }
+/* Compatibility URL; styles are compiled from the GOV.UK token sources. */
+@import url("/assets/today.css");

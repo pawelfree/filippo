@@ -1,23 +1,11 @@
 (() => {
-const jobs = document.getElementById('jobs')!, tabs = document.getElementById('job-tabs')!, pagination = document.getElementById('job-pagination')!, proposals = document.getElementById('proposals')!, status = document.getElementById('status')!, error = document.getElementById('error')!;
-const statuses = ['running', 'queued', 'ready', 'failed'];
-let allJobs: any[] = [], selectedStatus = 'running', page = 1;
+const proposals = document.getElementById("proposals")!, status = document.getElementById("status")!, error = document.getElementById("error")!;
+const notice = document.getElementById("job-notice")!, noticeText = document.getElementById("job-notice-text")!, noticeRefresh = document.getElementById("job-notice-refresh") as HTMLButtonElement;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); node.textContent = text; return node; };
 const request = async (path: string, options?: RequestInit) => { const response = await fetch(path, options); const data = response.status === 204 ? null : await response.json(); if (!response.ok) throw new Error(data?.message || 'Błąd serwera.'); return data; };
-const renderJobsTable = () => {
-  tabs.replaceChildren(); jobs.replaceChildren(); pagination.replaceChildren();
-  for (const state of statuses) { const button = el('button', `${state} (${allJobs.filter((job) => job.status === state).length})`); button.type = 'button'; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(state === selectedStatus)); button.addEventListener('click', () => { selectedStatus = state; page = 1; renderJobsTable(); }); tabs.append(button); }
-  if (allJobs.some((job) => job.status === 'running')) { const refresh = el('button', 'Odśwież'); refresh.type = 'button'; refresh.addEventListener('click', () => { void load(); }); tabs.append(refresh); }
-  const filtered = allJobs.filter((job) => job.status === selectedStatus), offset = (page - 1) * 10, visible = filtered.slice(offset, offset + 10);
-  const table = document.createElement('table'); table.className = 'job-table'; table.innerHTML = '<thead><tr><th>Wejścia</th><th>Utworzono</th><th>Informacja</th><th></th></tr></thead>';
-  const body = document.createElement('tbody');
-  for (const job of visible) { const row = document.createElement('tr'); const items = el('td', job.items.join(', ')); const created = el('td', new Date(job.createdAt).toLocaleString('pl-PL')); const info = el('td', job.errorMessage || ''); const action = document.createElement('td'); if (job.status === 'failed') { const retry = el('button', 'Ponów'); retry.addEventListener('click', async () => { await request('/api/lexical-senses/generation-jobs/' + job.id + '/retry', { method: 'POST' }); await load(); }); action.append(retry); } row.append(items, created, info, action); body.append(row); }
-  if (!visible.length) { const row = document.createElement('tr'); const cell = el('td', 'Brak zadań w tym statusie.'); cell.colSpan = 4; row.append(cell); body.append(row); } table.append(body); jobs.append(table);
-  const pages = Math.ceil(filtered.length / 10); if (pages > 1) { const previous = el('button', 'Poprzednia'); previous.disabled = page === 1; previous.addEventListener('click', () => { page -= 1; renderJobsTable(); }); const next = el('button', 'Następna'); next.disabled = page === pages; next.addEventListener('click', () => { page += 1; renderJobsTable(); }); pagination.append(previous, el('span', `Strona ${page} z ${pages}`), next); }
-};
 const load = async () => { try {
-  error.hidden = true; const [loadedJobs, all] = await Promise.all([request('/api/lexical-senses/generation-jobs'), request('/api/lexical-senses/generation-proposals')]);
-  allJobs = loadedJobs; renderJobsTable(); proposals.replaceChildren();
+  error.hidden = true; const all = await request("/api/lexical-senses/generation-proposals");
+  proposals.replaceChildren();
   for (const p of all) {
     const card = el('article'); card.className = 'sense-card stored-card';
     const header = el('div'); header.className = 'stored-card-header';
@@ -50,5 +38,21 @@ const load = async () => { try {
   }
   if (!all.length) proposals.append(el('p', 'Brak propozycji do przetworzenia.')); status.textContent = `Oczekujące propozycje: ${all.length}.`;
 } catch (cause) { error.textContent = (cause as Error).message; error.hidden = false; } };
-load();
+async function loadJobStatus() {
+  noticeRefresh.disabled = true;
+  try {
+    const jobs: any[] = await request("/api/lexical-senses/generation-jobs");
+    const active = jobs.filter((job) => job.status === "running" || job.status === "queued");
+    const latest = jobs[0];
+    notice.hidden = !active.length && latest?.status !== "failed";
+    if (active.length) noticeText.textContent = `Trwa lub oczekuje przygotowanie znaczeń (${active.length} zadań).`;
+    else if (latest?.status === "failed") noticeText.textContent = `Ostatnie generowanie znaczeń nie powiodło się. ${latest.errorMessage || "Sprawdź zadanie w administracji."}`;
+  } catch {
+    notice.hidden = false;
+    noticeText.textContent = "Nie udało się sprawdzić stanu generowania znaczeń.";
+  } finally { noticeRefresh.disabled = false; }
+}
+noticeRefresh.addEventListener("click", () => { void loadJobStatus(); });
+void loadJobStatus();
+void load();
 })();

@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Odświeżanie statusu zadania powinno być niezależne od ponownego renderowania formularza decyzji: w przeciwnym razie można utracić niezapisaną poprawkę propozycji. Historia zadań znaczeń pozostaje dostępna w administracji; zobacz [przeniesienie statusów](runs/2026-12-09-generowanie-znaczen-administracja.md).
+
 - Przekształcenie ekranu w przegląd nie upoważnia do ograniczenia danych: porównaj wszystkie wcześniej wyświetlane pola, w tym pochodzenie przykładów i zakres źródeł. Starsze częściowe rekordy nadal mogą zawierać użyteczne informacje mimo niezgodności z aktualnym schematem. Zobacz [przywrócenie danych znaczeń](runs/2026-12-09-pelne-dane-znaczen.md).
 
 - Sąsiednie menu `<details>` w nawigacji potrzebują wspólnej obsługi zamykania; w przeciwnym razie rozwijane panele mogą pozostać otwarte i nakładać się. Sprawdzaj przełączanie oraz zamknięcie klawiszem Escape w rzeczywistej przeglądarce. Zobacz [naprawę nawigacji](runs/2026-12-09-menu-nawigacji.md).

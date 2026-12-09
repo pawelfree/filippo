@@ -16,7 +16,9 @@ Ekran „Dzisiaj” jest głównym wejściem, pokazuje gotowość powtórek, utr
 - Użytkownik może przejść do powtórek i nowych znaczeń osobno; rozpoczęcie korzysta z istniejącego ekranu cloze i jego walidacji. Powtórki nie blokują nowych znaczeń. Przy pustej bazie wyświetlany jest link do dodawania słów; przy materiale bez bieżących zadań termin kolejnej powtórki, jeśli jest znany.
 - Na ekranie „Dzisiaj” jest jedna dostępna główna akcja: „Kontynuuj naukę”, gdy istnieje niezakończona sesja, w przeciwnym razie powtórki lub nowe znaczenia według priorytetu. Wybór nowej sesji pozostaje na ekranie nauki; nie usuwa automatycznie poprzedniej sesji i szkicu. Oczekujący zapis lub trwające przygotowanie blokuje rozpoczęcie nowej sesji z wyjaśnieniem.
 - Nawigacja obejmuje „Dzisiaj”, „Nauka”, „Słownictwo”, „Postępy” i „Administrację”; istniejąca taksonomia pozostaje dostępna. Zgodnie z późniejszą decyzją użytkownika `study.html` jest przeglądem znaczeń, nie klasycznym widokiem oceniania; zobacz [przegląd](2026-12-09-przeglad-znaczen-administracja.md).
+- „Nauka” jest bezpośrednim odnośnikiem do cloze, bez jednoelementowego podmenu.
 - Historia zleceń generowania ćwiczeń jest dostępna w „Administracji” i nie pojawia się na ekranie nauki. Bieżące przygotowanie sesji, jego postęp i błędy są widoczne w sesji.
+- W Słownictwie pozostaje zatwierdzanie lub odrzucanie propozycji znaczeń oraz informacja o trwającym generowaniu lub ostatnim błędzie. Historia zadań generowania znaczeń, filtrowanie i ponawianie błędów są dostępne w Administracji obok historii generowania ćwiczeń.
 - Wykorzystaj podłączone komponenty i style GOV.UK bez rządowych oznaczeń; czytelne stany, klawiatura i małe ekrany są wymagane. Nie pokazuj danych pochodzących z prywatnej bazy w testach lub zrzutach.
 
 ## Kryteria akceptacji

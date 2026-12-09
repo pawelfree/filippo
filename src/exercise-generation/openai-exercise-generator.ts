@@ -6,32 +6,23 @@ import Ajv2020 from 'ajv/dist/2020';
 import { PrismaService } from '../database/prisma.service';
 import { ExerciseGenerationInputService } from '../exercise-generation-input/exercise-generation-input.service';
 import { projectTaxonomyForGeneration } from './taxonomy-generation-input';
+import { parseJson, validContent } from '../exercise-catalog/exercise-content';
 import { readGrammarProfile } from '../profile/grammar-observations';
 import type { CompetenceProfile } from '../profile/profile.types';
 
-type Part = { text: string } | { gap_id: string };
-export type Exercise = {
-  exercise_id: string; lexical_sense_id: string; task_type: 'fill_blank';
-  prompt: Part[]; sentence_pl: string; hints: string[]; intent: string; difficulty: string;
-  gaps: string[]; answer_keys: Record<string, { fragments: Record<string, string> }>;
-  success_checks_by_answer_key: Record<string, Array<{ taxonomy_node_id: string; evidence_class: string }>>;
-  primary_grammar_target: { taxonomy_node_id: string };
-};
-type Slot = { position: number; exercise?: Exercise; failure?: { attempts: number; reason: string } };
-export type GenerationResult = { results: Array<{ lexical_sense_id: string; slots: Slot[] }> };
+import type { Exercise, GenerationResult } from './exercise.types';
+export type { Exercise, GenerationResult } from './exercise.types';
 
 const root = join(process.cwd(), '.ai/docs/generate-lexical-exercises');
 const reference = (name: string) => readFileSync(join(root, 'references', name), 'utf8');
 const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
 ajv.addSchema(JSON.parse(reference('exercise.schema.json')), 'exercise.schema.json');
-const validateExercise = ajv.getSchema<Exercise>('exercise.schema.json')!;
 const validateResult = ajv.compile<GenerationResult>(JSON.parse(reference('generation_result.schema.json')));
 const taxonomyText = readFileSync(join(process.cwd(), '.ai/docs/grammar_taxonomy/taxonomy.json'));
 const taxonomy = JSON.parse(taxonomyText.toString()) as Record<string, any>;
 const profile = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/competence_profile/profile.json'), 'utf8')) as Record<string, any>;
 const taxonomyHash = createHash('sha256').update(taxonomyText).digest('hex');
 const model = process.env.OPENAI_EXERCISE_MODEL || process.env.OPENAI_MODEL || 'gpt-5';
-export function parseJson<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T; } catch { return fallback; } }
 function openAiGenerationFailure(status: number, body: unknown): Error {
   const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
   const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
@@ -48,19 +39,6 @@ function openAiGenerationFailure(status: number, body: unknown): Error {
     return new HttpException(messages[code || ''] || 'OpenAI odrzuciło żądanie z powodu limitu. Sprawdź rozliczenia i limity projektu.', HttpStatus.TOO_MANY_REQUESTS);
   }
   return new BadGatewayException(`OpenAI zwróciło błąd HTTP ${status}.`);
-}
-export function validContent(exercise: Exercise, id: string, position: number): boolean {
-  if (!validateExercise(exercise) || exercise.lexical_sense_id !== id || !exercise.sentence_pl.trim()) return false;
-  const seen = exercise.prompt.filter((part): part is { gap_id: string } => 'gap_id' in part).map((part) => part.gap_id);
-  if (seen.length !== exercise.gaps.length || new Set(seen).size !== seen.length || seen.some((gap) => !exercise.gaps.includes(gap))) return false;
-  if (Object.keys(exercise.answer_keys).length !== Object.keys(exercise.success_checks_by_answer_key).length) return false;
-  for (const [key, answer] of Object.entries(exercise.answer_keys)) {
-    if (!exercise.success_checks_by_answer_key[key] || Object.keys(answer.fragments).length !== seen.length || seen.some((gap) => !answer.fragments[gap])) return false;
-    if (exercise.success_checks_by_answer_key[key].some((check) => !taxonomy.variants.some((variant: any) => variant.id === check.taxonomy_node_id))) return false;
-  }
-  return position >= 1 && position <= 4
-    && taxonomy.variants.some((variant: any) => variant.id === exercise.primary_grammar_target.taxonomy_node_id)
-    && profile.competencies.some((competency: any) => competency.taxonomy_node_id === exercise.primary_grammar_target.taxonomy_node_id);
 }
 
 export class ExerciseGenerator {

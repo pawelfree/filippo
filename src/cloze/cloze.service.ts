@@ -2,12 +2,13 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { Prisma } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
 import { PrismaService } from '../database/prisma.service';
-import { ExerciseGenerationInputService } from '../exercise-generation-input/exercise-generation-input.service';
 import { FsrsService } from '../fsrs/fsrs.service';
 import { StudyService, dayKey } from '../study/study.service';
-import { ExerciseGenerator, parseJson, validContent } from './exercise-generator';
-import type { Exercise, GenerationResult } from './exercise-generator';
+import { parseJson, validContent } from '../exercise-catalog/exercise-content';
+import { EXERCISE_GENERATOR, type ExerciseGeneratorPort } from '../exercise-generation/exercise-generator.port';
+import type { Exercise, GenerationResult } from '../exercise-generation/exercise.types';
 import { recordGrammarObservation } from '../profile/grammar-observations';
+import { evaluateAnswer } from '../answer-evaluation/answer-evaluation';
 
 const maxCount = 20;
 
@@ -19,11 +20,6 @@ function publicExercise(exercise: Exercise) {
   const { success_checks_by_answer_key: _checks, ...visible } = exercise;
   return visible;
 }
-function correctSentence(exercise: Exercise, responses: Record<string, string>): string {
-  const key = Object.values(exercise.answer_keys).find((candidate) => exercise.gaps.every((gap) => responses[gap]?.trim() === candidate.fragments[gap]))
-    ?? Object.values(exercise.answer_keys)[0];
-  return exercise.prompt.map((part) => 'text' in part ? part.text : key.fragments[part.gap_id]).join('');
-}
 @Injectable()
 export class ClozeService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
@@ -31,9 +27,9 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(ExerciseGenerationInputService) private readonly input: ExerciseGenerationInputService,
     @Inject(FsrsService) private readonly fsrs: FsrsService,
     @Inject(StudyService) private readonly study: StudyService,
+    @Inject(EXERCISE_GENERATOR) private readonly generator: ExerciseGeneratorPort,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -203,7 +199,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
             const exercise = parseJson<Exercise>(priorExercise.contentJson, {} as Exercise);
             if (!validContent(exercise, prior.lexicalSenseId, priorExercise.position)) throw new ConflictException('Ocenione ćwiczenie jest niepoprawne.');
             const studyAttempt = await tx.studyAttempt.findUnique({ where: { eventId }, select: { kind: true } });
-            return { correct: prior.correct, rating: prior.rating, kind: studyAttempt?.kind ?? 'new', sentence: correctSentence(exercise, values), exercise: publicExercise(exercise) };
+            return { correct: prior.correct, rating: prior.rating, kind: studyAttempt?.kind ?? 'new', sentence: evaluateAnswer(exercise, values).sentence, exercise: publicExercise(exercise) };
           }
           const session = await tx.clozeSession.findUnique({ where: { id } });
           if (!session || session.status !== 'ready') throw new ConflictException('Sesja nie jest gotowa.');
@@ -220,7 +216,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           const row = assigned(ids[current])!;
           const exercise = parseJson<Exercise>(row.contentJson, {} as Exercise);
           if (!validContent(exercise, ids[current], row.position) || Object.keys(values).length !== exercise.gaps.length || exercise.gaps.some((gap) => !(gap in values))) throw new BadRequestException('Odpowiedź nie pasuje do luk ćwiczenia.');
-          const correct = Object.values(exercise.answer_keys).some((key) => exercise.gaps.every((gap) => values[gap].trim() === key.fragments[gap]));
+          const { correct } = evaluateAnswer(exercise, values);
           const rating = body.rating === undefined ? (correct ? Rating.Easy : Rating.Again) : body.rating as 1 | 2 | 3 | 4;
           const reviewedAt = new Date();
           const previous = await tx.clozeAttempt.findFirst({ where: { sessionId: id, lexicalSenseId: ids[current] }, select: { eventId: true } });
@@ -253,7 +249,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           }
           const changed = await tx.clozeSession.updateMany({ where: { id, cursor: session.cursor }, data: { cursor: current + 1, selectedIdsJson: JSON.stringify(ids) } });
           if (!changed.count) throw new ConflictException('Sesja zmieniła się podczas zapisu.');
-          return { correct, rating, kind, sentence: correctSentence(exercise, values), exercise: publicExercise(exercise) };
+          return { correct, rating, kind, sentence: evaluateAnswer(exercise, values).sentence, exercise: publicExercise(exercise) };
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
         break;
       } catch (error) {
@@ -330,6 +326,6 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async generate(ids: string[]): Promise<GenerationResult> {
-    return new ExerciseGenerator(this.prisma, this.input).generate(ids);
+    return this.generator.generate(ids);
   }
 }

@@ -6,6 +6,33 @@ import { JSDOM } from 'jsdom';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test('only the same complete batch processed later removes the retry action', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async () => ({ ok: true, json: async () => [
+      { id: 'later1', status: 'ready', items: ['brace', 'una fitta leggera', 'tregua'], createdAt: '2026-11-02T22:56:38Z' },
+      { id: 'later2', status: 'ready', items: ['ignoto'], createdAt: '2026-11-02T22:56:39Z' },
+      { id: 'complete', status: 'failed', items: ['brace', 'una fitta leggera', 'tregua'], errorMessage: 'Błąd', createdAt: '2026-11-02T22:55:18Z' },
+      { id: 'partial', status: 'failed', items: ['brace', 'ignoto'], errorMessage: 'Błąd', createdAt: '2026-11-02T22:52:22Z' },
+      { id: 'laterfailed', status: 'failed', items: ['brace'], errorMessage: 'Błąd', createdAt: '2026-11-02T23:00:00Z' },
+      { id: 'unknown', status: 'failed', items: [], errorMessage: 'Błąd', createdAt: 'invalid' },
+    ] });
+    dom.window.eval(script); await tick();
+    const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
+    const complete = rows.find((row) => row.cells[0]?.textContent === 'brace, una fitta leggera, tregua' && row.cells[2]?.textContent === 'Przerwane')!;
+    assert.equal(complete.querySelector('button'), null);
+    assert.match(complete.textContent!, /przetworzon/i);
+    const partial = rows.find((row) => row.textContent?.includes('brace, ignoto'))!;
+    assert.match(partial.querySelector('button')!.textContent!, /^Ponów$/);
+    const newerFailure = rows.find((row) => row.cells[0]?.textContent === 'brace' && row.cells[2]?.textContent === 'Przerwane')!;
+    assert.ok(newerFailure.querySelector('button'));
+    const unknown = rows.find((row) => !row.cells[0]?.textContent && row.cells[2]?.textContent === 'Przerwane')!;
+    assert.ok(unknown.querySelector('button'));
+  } finally { dom.window.close(); }
+});
+
 test('administration filters meaning generation jobs and retries failures', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');

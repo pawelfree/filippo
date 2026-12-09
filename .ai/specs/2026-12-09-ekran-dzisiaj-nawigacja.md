@@ -19,6 +19,7 @@ Ekran „Dzisiaj” jest głównym wejściem, pokazuje gotowość powtórek, utr
 - „Nauka” jest bezpośrednim odnośnikiem do cloze, bez jednoelementowego podmenu.
 - Historia zleceń generowania ćwiczeń jest dostępna w „Administracji” i nie pojawia się na ekranie nauki. Bieżące przygotowanie sesji, jego postęp i błędy są widoczne w sesji.
 - W Słownictwie pozostaje zatwierdzanie lub odrzucanie propozycji znaczeń oraz informacja o trwającym generowaniu lub ostatnim błędzie. Historia zadań generowania znaczeń, filtrowanie i ponawianie błędów są dostępne w Administracji obok historii generowania ćwiczeń.
+- Jeśli późniejsze zadanie zakończyło się dla identycznej całej paczki wejściowej, historia wcześniejszego błędu pozostaje widoczna, ale bez akcji ponowienia. Nie łączy się pojedynczych słów z różnych paczek w dowód przetworzenia całej paczki.
 - Wykorzystaj podłączone komponenty i style GOV.UK bez rządowych oznaczeń; czytelne stany, klawiatura i małe ekrany są wymagane. Nie pokazuj danych pochodzących z prywatnej bazy w testach lub zrzutach.
 
 ## Kryteria akceptacji

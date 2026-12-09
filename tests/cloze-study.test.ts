@@ -55,6 +55,16 @@ function exercise(id: string, position: number) {
   };
 }
 
+function wireBatch(batch: any) {
+  return { results: batch.results.map((result: any) => ({ ...result, slots: result.slots.map((slot: any) => {
+    if (!slot.exercise) return slot;
+    const { answer_keys, success_checks_by_answer_key, primary_grammar_target, ...rest } = slot.exercise;
+    const keys = Object.keys(answer_keys);
+    const fragments = keys.flatMap((key) => Object.entries(answer_keys[key].fragments).map(([gap_id, word]) => ({ gap_id, word })));
+    return { position: slot.position, exercise: { ...rest, answer: { fragments, observations: success_checks_by_answer_key[keys[0]] }, primary_grammar_target: { taxonomy_node_id: primary_grammar_target.taxonomy_node_id, aspect_id: primary_grammar_target.aspect_id ?? null, case_id: primary_grammar_target.case_id ?? null } } };
+  }) })) };
+}
+
 test('generation taxonomy includes every grammar target without editorial metadata', () => {
   const source = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/grammar_taxonomy/taxonomy.json'), 'utf8'));
   const projected = projectTaxonomyForGeneration(source, 'test-hash');
@@ -122,7 +132,7 @@ test('generation call validates a four-slot batch with Polish sentences', async 
   console.info = (...args: unknown[]) => { logged.push(args); };
   globalThis.fetch = (async (_url, options) => {
     request = JSON.parse(String(options?.body));
-    return { ok: true, json: async () => ({ status: 'completed', output_text: JSON.stringify(batch) }) } as Response;
+    return { ok: true, json: async () => ({ status: 'completed', output_text: JSON.stringify(wireBatch(batch)) }) } as Response;
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua', part_of_speech: 'noun', definition_it: 'pausa', definition_pl: 'wytchnienie', usage: { register: 'neutral', patterns_it: [], collocations_it: [], constraints_pl: [] } }] }) };
@@ -130,6 +140,10 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     const result = await service.generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.match(request.instructions, /sentence_pl/);
+    assert.equal(request.text.format.type, 'json_schema');
+    assert.equal(request.text.format.strict, true);
+    assert.equal(request.text.format.schema.additionalProperties, false);
+    assert.equal(result.results[0].slots[0].exercise?.answer_keys.main.fragments.word, 'tregua');
     assert.equal(JSON.parse(request.input).lexical_senses[0].id, id);
     assert.equal(JSON.parse(request.input).taxonomy.variants.length, 348);
     assert.equal(JSON.parse(request.input).competence_profile.competencies.length, 348);
@@ -137,6 +151,11 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     const original = baseline.competencies.find((c) => c.taxonomy_node_id === 'CAT-01-CON-02-VAR-002')!;
     assert.equal(JSON.parse(request.input).competence_profile.competencies.find((c: any) => c.taxonomy_node_id === original.taxonomy_node_id).beta, original.beta + 0.5);
     assert.equal(logged[0][0], '[Cloze generation response]');
+    (batch.results[0].slots[0].exercise.primary_grammar_target as any).case_id = 'PP-10},';
+    const partial = await service.generate([id]);
+    assert.match(partial.results[0].slots[0].failure!.reason, /walidacji/);
+    assert.ok(partial.results[0].slots[1].exercise);
+    delete (batch.results[0].slots[0].exercise.primary_grammar_target as any).case_id;
     (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative = { fragments: { word: 'pausa' } };
     await assert.rejects(() => service.generate([id]), { status: 502 });
     delete (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative;
@@ -167,7 +186,7 @@ test('cloze generation retrieves a completed background response before validati
       return { ok: true, status: 200, json: async () => ({ id: 'resp-test', status: 'in_progress' }) } as Response;
     }
     if (calls.length === 2) throw new Error('temporary network failure');
-    return { ok: true, status: 200, json: async () => ({ id: 'resp-test', status: 'completed', output_text: JSON.stringify(batch) }) } as Response;
+    return { ok: true, status: 200, json: async () => ({ id: 'resp-test', status: 'completed', output_text: JSON.stringify(wireBatch(batch)) }) } as Response;
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
@@ -220,7 +239,7 @@ test('generator persists an OpenAI response id and resumes using GET without ano
   process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
   globalThis.fetch = (async (_url, options) => {
     methods.push(options?.method || 'GET');
-    if (options?.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'resp-saved', status: 'completed', output_text: JSON.stringify(batch) }) } as Response;
+    if (options?.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'resp-saved', status: 'completed', output_text: JSON.stringify(wireBatch(batch)) }) } as Response;
     return { ok: true, status: 200, json: async () => ({ id: 'resp-saved', status: 'completed', output_text: JSON.stringify(batch) }) } as Response;
   }) as typeof fetch;
   try {
@@ -232,4 +251,29 @@ test('generator persists an OpenAI response id and resumes using GET without ano
     assert.equal(result.results[0].slots.length, 4);
     assert.deepEqual(methods, ['POST', 'GET']);
   } finally { globalThis.fetch = oldFetch; console.info = oldInfo; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
+});
+
+test('generator handles a refused or incomplete structured response', async () => {
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldInfo = console.info;
+  process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
+  const service = new ExerciseGenerator({ prepare: async () => ({ lexical_senses: [] }) } as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+  try {
+    globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'refusal', refusal: 'no' }] }] }) })) as typeof fetch;
+    await assert.rejects(() => service.generate(['s']), /odmówiło/);
+    globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }) })) as typeof fetch;
+    await assert.rejects(() => service.generate(['s']), /limitu długości/);
+    globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'completed', output_text: '{"results":' }) })) as typeof fetch;
+    await assert.rejects(() => service.generate(['s']), /niepoprawną serię/);
+  } finally { globalThis.fetch = oldFetch; console.info = oldInfo; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
+});
+
+test('grammar aspect and case identifiers must belong to their selected variant', () => {
+  const validator = new ExerciseContentValidator();
+  const base = exercise('sense', 1);
+  const target = { taxonomy_node_id: 'CAT-03-CON-01-VAR-004', case_id: 'PP-01' };
+  assert.equal(validator.valid({ ...base, primary_grammar_target: target }, 'sense', 1), true);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, case_id: 'PP-10},' } }, 'sense', 1), false);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, aspect_id: 'invented' } }, 'sense', 1), false);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-01-VAR-004', aspect_id: 'common_fixed_uses' } }, 'sense', 1), true);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-01-VAR-004', case_id: 'PP-01' } }, 'sense', 1), false);
 });

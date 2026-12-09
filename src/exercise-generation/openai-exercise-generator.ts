@@ -9,6 +9,7 @@ import type { ExerciseValidatorPort } from '../exercise-catalog/exercise-validat
 import type { GenerationContextPort } from './generation-context.port';
 
 import type { Exercise, GenerationResult } from './exercise.types';
+import { structuredExerciseSchema, decodeStructuredResult } from './structured-output';
 import { BackgroundResponseUnavailable, type ExerciseGenerationResume } from './exercise-generator.port';
 export type { Exercise, GenerationResult } from './exercise.types';
 
@@ -54,7 +55,7 @@ export class ExerciseGenerator {
           competencies: activeProfile.competencies,
         },
       };
-      instructions = `${readFileSync(join(root, 'SKILL.md'), 'utf8')}\n\n${reference('generation_rules.md')}\n\nExercise schema:\n${reference('exercise.schema.json')}\n\nBatch schema:\n${reference('generation_result.schema.json')}\n\nThe server has already validated the complete profile and taxonomy files, including their schema versions and SHA-256. The input contains every taxonomy category, construction, variant and relation plus every learner competency, projected to fields needed for exercise selection. The original file hash is supplied for consistency; do not hash this projection or reject it for omitting editorial metadata. Apply the skill rules to these candidates. Return the batch JSON object only. Every successful exercise requires a full Polish sentence_pl. A failure slot must state attempts (0–3) and reason.`;
+      instructions = `${readFileSync(join(root, 'SKILL.md'), 'utf8')}\n\n${reference('generation_rules.md')}\n\nThe server has validated the full profile and taxonomy. Follow the strict response schema supplied in text.format as the authoritative transport format. Each exercise has exactly one answer: return answer.fragments as a list of {gap_id, word} and answer.observations as its grammar observations. For absent aspect_id or case_id use null. Each prompt element is either {text} or {gap_id}. For each meaning return four slots, each with exercise or failure. Preserve the supplied lexical_sense_id. Include the full Polish sentence_pl. Do not output answer_keys or success_checks_by_answer_key; the server converts answer to those internal fields. Reusing the same valid grammar target across different sentences is permitted and preferred to leaving a slot empty, provided each sentence remains natural and the target is directly supported. Do not invent aspect_id or case_id: use null unless the selected variant explicitly contains the exact identifier.`;
     }
     const url = process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses';
     const headers = { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' };
@@ -81,7 +82,7 @@ export class ExerciseGenerator {
       ? await request(`${url}/${encodeURIComponent(resume.responseId)}`, { headers, signal: AbortSignal.timeout(30_000) }, true)
       : await request(url, {
         method: 'POST', headers,
-        body: JSON.stringify({ model, instructions, input: JSON.stringify(context), max_output_tokens: 12000 + (ids.length - 1) * 5000, background: true }),
+        body: JSON.stringify({ model, instructions, input: JSON.stringify(context), max_output_tokens: 12000 + (ids.length - 1) * 5000, background: true, text: { format: { type: 'json_schema', name: 'cloze_exercise_batch', strict: true, schema: structuredExerciseSchema } } }),
         signal: AbortSignal.timeout(60_000),
       });
     if (!resume?.responseId && raw.id && resume?.onResponseId) await resume.onResponseId(raw.id);
@@ -100,12 +101,22 @@ export class ExerciseGenerator {
     }
     if (raw.status === 'incomplete') throw new BackgroundResponseUnavailable(raw.incomplete_details?.reason === 'max_output_tokens' ? 'OpenAI przerwało generowanie po osiągnięciu limitu długości odpowiedzi.' : 'OpenAI zwróciło niepełną odpowiedź.');
     if (raw.status !== 'completed') throw new BackgroundResponseUnavailable(`OpenAI zakończyło generowanie stanem: ${raw.status || 'nieznany'}.`);
-    console.info('[Cloze generation response]', { lexicalSenseIds: ids, status: raw.status, response: raw });
+    console.info('[Cloze generation response]', { lexicalSenseIds: ids, status: raw.status, responseId: raw.id });
+    if (raw.output?.some((item) => item.content?.some((part) => part.type === 'refusal'))) throw new BackgroundResponseUnavailable('OpenAI odmówiło wygenerowania ćwiczeń.');
     const text = raw.output_text || raw.output?.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text).join('');
-    const generated = parseJson<GenerationResult>(text || '', {} as GenerationResult);
+    const parsed = parseJson<unknown>(text || '', null);
+    // In-flight requests started before deployment still use the former transport format.
+    const generated = decodeStructuredResult(parsed) ?? (resume?.responseId ? parsed as GenerationResult : null);
+    if (!generated || typeof generated !== 'object') throw new BackgroundResponseUnavailable('OpenAI zwróciło niepoprawną serię ćwiczeń.');
     if (!validateResult(generated) || generated.results.length !== ids.length || new Set(generated.results.map((result) => result.lexical_sense_id)).size !== ids.length || generated.results.some((result) => !ids.includes(result.lexical_sense_id))) throw new BackgroundResponseUnavailable('OpenAI zwróciło niepoprawną serię ćwiczeń.');
     const exerciseIds = generated.results.flatMap((result) => result.slots.flatMap((slot) => slot.exercise ? [slot.exercise.exercise_id] : []));
-    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4 || result.slots.some((slot) => slot.exercise && !this.validator.valid(slot.exercise, result.lexical_sense_id, slot.position)))) throw new BackgroundResponseUnavailable('OpenAI zwróciło niespójne ćwiczenia.');
+    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4)) throw new BackgroundResponseUnavailable('OpenAI zwróciło niespójne ćwiczenia.');
+    for (const result of generated.results) for (const slot of result.slots) {
+      if (slot.exercise && !this.validator.valid(slot.exercise, result.lexical_sense_id, slot.position)) {
+        delete slot.exercise;
+        slot.failure = { attempts: 0, reason: 'Wygenerowane ćwiczenie nie przeszło walidacji treści lub celu gramatycznego.' };
+      }
+    }
     return generated;
   }
 }

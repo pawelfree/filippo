@@ -256,3 +256,29 @@ test('invalid meaning does not block generation for other meanings in the batch'
   assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: bad.id } }), 0);
   assert.equal(await prisma.backgroundExerciseBatch.count({ where: { status: 'failed' } }), 1);
 }));
+
+test('partial sets are not automatically regenerated in later cycles', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'partial', definition: 'x' } });
+  let calls = 0;
+  const generator = { generate: async (ids: string[]) => {
+    calls++;
+    return { results: ids.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => position < 3 ? { position, exercise: exercise(id, position) } : { position, failure: { attempts: 1, reason: 'no candidate' } }) })) };
+  } };
+  const worker = new BackgroundExerciseWorker(new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator()), generator as never, validInput);
+  await worker.runCycle();
+  assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id } }), 2);
+  await worker.runCycle();
+  assert.equal(calls, 1);
+  assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id } }), 2);
+}));
+
+test('archived failed job is hidden from history but remains retryable', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'retry', definition: 'x' } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'failed', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]), status: 'archived_failed', failuresJson: JSON.stringify({ [sense.id]: 'old error' }) } } } });
+  const { service } = services(prisma, {});
+  assert.deepEqual(await service.generationJobs(), []);
+  await service.retry(assignment.id);
+  const history = await service.generationJobs() as any[];
+  assert.equal(history.length, 1);
+  assert.equal(history[0].status, 'queued');
+}));

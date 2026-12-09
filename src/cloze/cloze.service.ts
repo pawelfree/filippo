@@ -90,7 +90,7 @@ export class ClozeService implements ClozeAssignmentPort {
   }
   async generationJobs() {
     const [jobs, batches] = await Promise.all([
-      this.prisma.exerciseGenerationJob.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+      this.prisma.exerciseGenerationJob.findMany({ where: { status: { not: 'archived_failed' } }, orderBy: { createdAt: 'desc' }, take: 20 }),
       this.prisma.backgroundExerciseBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
     ]);
     const combined = [...jobs, ...batches].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 20);

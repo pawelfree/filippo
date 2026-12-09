@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ClozeController } from '../src/cloze/cloze.controller';
-import { CLOZE_SESSION } from '../src/cloze/cloze-session.port';
+import { CLOZE_ASSIGNMENT } from '../src/cloze/cloze-assignment.port';
 import { StudyController } from '../src/study/study.controller';
-import { STUDY_SESSION } from '../src/study/study-session.port';
+import { STUDY_QUEUE } from '../src/study/study-queue.port';
 import { StudyStatisticsService } from '../src/study/study-statistics.service';
 import { StudySimulationService } from '../src/study/study-simulation.service';
 import { SIMULATION_ENGINE, STATISTICS_ENGINE } from '../src/study/progress-analytics.port';
@@ -37,8 +37,8 @@ import { OpenAiMeaningGenerator } from '../src/meaning-generation/openai-meaning
 import { MEANING_RESULT_LOG } from '../src/meaning-generation/meaning-result-log.port';
 
 @Module({ controllers: [ClozeController, StudyController], providers: [
-  { provide: CLOZE_SESSION, useValue: { createSession: async (count: number) => ({ count, source: 'alternate' }) } },
-  { provide: STUDY_SESSION, useValue: { next: async () => ({ source: 'alternate' }) } },
+  { provide: CLOZE_ASSIGNMENT, useValue: { create: async (mode: string) => ({ mode, source: 'alternate' }) } },
+  { provide: STUDY_QUEUE, useValue: { next: async () => ({ source: 'alternate' }) } },
   StudyStatisticsService, StudySimulationService,
   { provide: STATISTICS_ENGINE, useValue: { overview: async () => ({ source: 'alternate' }), memory: async () => ({ count: 7 }) } },
   { provide: SIMULATION_ENGINE, useValue: { simulate: async () => ({ source: 'alternate' }) } },
@@ -48,7 +48,7 @@ class AlternateModules {}
 test('controllers and progress use alternative session and analytics implementations', async () => {
   const app = await NestFactory.createApplicationContext(AlternateModules, { logger: false });
   try {
-    assert.deepEqual(await app.get(ClozeController).create({ count: 2 }), { count: 2, source: 'alternate' });
+    assert.deepEqual(await app.get(ClozeController).create({ mode: 'new' }), { mode: 'new', source: 'alternate' });
     assert.deepEqual(await app.get(StudyController).next(), { source: 'alternate' });
     assert.deepEqual(await app.get(StudyStatisticsService).memory(), { count: 7 });
     assert.deepEqual(await app.get(StudySimulationService).simulate({}), { source: 'alternate' });
@@ -80,18 +80,16 @@ test('meaning worker uses a substituted job store and reports a generator failur
 });
 
 test('exercise worker uses substituted job store and generator without a database', async () => {
-  const finalized: Array<{ id: string; requested: boolean }> = [];
+  const finalized: string[] = [];
   const jobs = {
-    claimNext: async () => ({ id: 'j1', selectedIdsJson: '["s1"]', selectedKindsJson: '{}', exerciseIdsJson: '{}', createdAt: new Date() }),
-    prepare: async () => true,
-    commitBatch: async (_id: string, apply: (unit: object) => Promise<unknown>) => { await apply({}); return true; },
-    finish: async (id: string, _failures: object, requested: boolean) => { finalized.push({ id, requested }); },
+    claimNext: async () => ({ id: 'j1', assignmentId: 'a1', lexicalSenseId: 's1', kind: 'new', createdAt: new Date() }),
+    complete: async (id: string, apply: (unit: object) => Promise<unknown>) => { await apply({}); finalized.push(id); return true; },
   };
   const catalog = { findBySenses: async () => [], usedForSenses: async () => [], save: async () => ({ id: 'e1' }) };
   const generator = { generate: async () => ({ results: [{ lexical_sense_id: 's1', slots: [{ position: 1, exercise: {} }] }] }) };
-  const worker = new ExerciseGenerationWorker(jobs as never, catalog as never, generator as never, {} as never);
+  const worker = new ExerciseGenerationWorker(jobs as never, catalog as never, generator as never, { valid: () => true } as never);
   await worker.runNext();
-  assert.deepEqual(finalized, [{ id: 'j1', requested: true }]);
+  assert.deepEqual(finalized, ['j1']);
 });
 
 test('a transaction adapter preserves identity and rejects an incompatible unit of work', () => {
@@ -140,14 +138,12 @@ const meaningFailures: string[] = [];
   { provide: EXERCISE_JOB_RUNNER, useExisting: ExerciseGenerationWorker },
   { provide: EXERCISE_JOB_STORE, useValue: {
     restart: async () => {},
-    claimNext: async () => { if (!runExercise) return null; runExercise = false; return { id: 'alternate-exercise', selectedIdsJson: '[\"s1\"]', selectedKindsJson: '{}', exerciseIdsJson: '{}', createdAt: new Date() }; },
-    prepare: async () => true,
-    commitBatch: async (_id: string, apply: (unit: object) => Promise<unknown>) => { await apply({}); return true; },
-    finish: async (id: string) => { exerciseCompletions.push(id); },
+    claimNext: async () => { if (!runExercise) return null; runExercise = false; return { id: 'alternate-exercise', assignmentId: 'a1', lexicalSenseId: 's1', kind: 'new', createdAt: new Date() }; },
+    complete: async (id: string, apply: (unit: object) => Promise<unknown>) => { await apply({}); exerciseCompletions.push(id); return true; },
   } },
   { provide: EXERCISE_CATALOG, useValue: { findBySenses: async () => [{ id: 'old', lexicalSenseId: 's1', batch: 1, position: 1, contentJson: '{}' }], usedForSenses: async () => [], save: async () => ({ id: 'e1' }) } },
-  { provide: EXERCISE_GENERATOR, useValue: { generate: async () => ({ results: [{ lexical_sense_id: 's1', slots: [{ position: 1, exercise: {} }] }] }) } },
-  { provide: EXERCISE_VALIDATOR, useValue: { valid: (_exercise: unknown, id: string) => { validatorCalls.push(id); return false; } } },
+  { provide: EXERCISE_GENERATOR, useValue: { generate: async () => ({ results: [{ lexical_sense_id: 's1', slots: [{ position: 1, exercise: { exercise_id: 'new' } }] }] }) } },
+  { provide: EXERCISE_VALIDATOR, useValue: { valid: (exercise: { exercise_id?: string }, id: string) => { validatorCalls.push(id); return !!exercise.exercise_id; } } },
   { provide: MEANING_JOB_STORE, useValue: {
     restart: async () => {},
     claimNext: async () => { if (!runMeaning) return null; runMeaning = false; return { id: 'alternate-meaning', items: ['tregua'] }; },
@@ -165,7 +161,7 @@ test('Nest workers use substituted stores and propagate generator failure', asyn
     runMeaning = true;
     await (app.get(MeaningGenerationWorker) as unknown as { runNextJob(): Promise<void> }).runNextJob();
     assert.deepEqual(exerciseCompletions, ['alternate-exercise']);
-    assert.deepEqual(validatorCalls, ['s1']);
+    assert.deepEqual(validatorCalls, ['s1', 's1']);
     assert.deepEqual(meaningFailures, ['alternate failure']);
   } finally { await app.close(); }
 });

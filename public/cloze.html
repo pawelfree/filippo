@@ -28,25 +28,23 @@
         <div class="section-heading"><span>Przegląd</span><h2 id="cloze-start-heading">Dziś do nauki</h2></div>
         <div class="study-counters" aria-live="polite">
           <div class="study-counter"><strong id="cloze-overview-due">—</strong><span>Zaplanowane powtórki FSRS</span></div>
-          <div class="study-counter"><strong id="cloze-overview-reinforcement">—</strong><span>Do utrwalenia dziś</span></div>
+          <span id="cloze-overview-reinforcement" hidden></span>
           <div class="study-counter"><strong id="cloze-overview-new">—</strong><span>Nowe znaczenia</span></div>
         </div>
         <button id="cloze-review-start" type="button" disabled>Powtórz teraz</button>
-        <h3>Ile nowych znaczeń chcesz przećwiczyć?</h3>
+        <h3>Nowe znaczenia</h3>
         <form id="cloze-start-form" class="cloze-start-form">
-          <label for="cloze-count">Liczba słów lub wyrażeń</label>
-          <input id="cloze-count" type="number" min="1" max="20" value="5" required />
-          <button id="cloze-start-submit" type="submit" disabled>Rozpocznij nowe</button>
+            <button id="cloze-start-submit" type="submit" disabled>Rozpocznij nowe</button>
         </form>
         <p id="cloze-overview-note" class="hint"></p>
-        <p class="hint">Po ocenie Again utrwalenie używa tego samego ćwiczenia. Powtórka po wcześniejszym dniu używa kolejnego ćwiczenia.</p>
+        <p class="hint">FSRS wyznacza termin kolejnej powtórki. Tego samego dnia zobaczysz to samo ćwiczenie.</p>
       </section>
-      <section id="cloze-session" class="lexical-panel" hidden>
-        <div class="section-heading"><span>Sesja cloze</span><h2 id="cloze-progress">Przygotowywanie…</h2></div>
-        <div class="study-counters study-counters-session" aria-live="polite">
-          <div class="study-counter"><strong id="cloze-session-due">—</strong><span>Do powtórki</span></div>
-          <div class="study-counter"><strong id="cloze-session-reinforcement">—</strong><span>Do utrwalenia</span></div>
-          <div class="study-counter"><strong id="cloze-session-new">—</strong><span>Nowe znaczenia</span></div>
+      <section id="cloze-exercise-panel" class="lexical-panel" hidden>
+        <div class="section-heading"><span>Nauka cloze</span><h2 id="cloze-progress">Przygotowywanie…</h2></div>
+        <div class="study-counters study-counters-current" aria-live="polite">
+          <div class="study-counter"><strong id="cloze-current-due">—</strong><span>Do powtórki</span></div>
+          <span id="cloze-current-reinforcement" hidden></span>
+          <div class="study-counter"><strong id="cloze-current-new">—</strong><span>Nowe znaczenia</span></div>
         </div>
         <p id="cloze-generation" class="hint"></p>
         <p id="cloze-completion" class="hint" hidden></p>
@@ -69,7 +67,7 @@
             </div>
           </div>
         </article>
-        <div class="actions"><button id="cloze-new" class="secondary" type="button">Nowa sesja</button><button id="cloze-generation-retry" type="button" hidden>Ponów brakujące ćwiczenia</button><button id="cloze-retry" class="secondary" type="button" hidden>Ponów zapis odpowiedzi</button></div>
+        <div class="actions"><button id="cloze-new" class="secondary" type="button">Wróć do wyboru</button><button id="cloze-generation-retry" type="button" hidden>Ponów brakujące ćwiczenia</button><button id="cloze-retry" class="secondary" type="button" hidden>Ponów zapis odpowiedzi</button></div>
       </section>
     </main>
   </body>

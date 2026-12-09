@@ -13,7 +13,7 @@ import { EXERCISE_GENERATOR } from '../src/exercise-generation/exercise-generato
 import { FsrsService } from '../src/fsrs/fsrs.service';
 import { StudyService } from '../src/study/study.service';
 import { STUDY_OVERVIEW } from '../src/study/study-overview.port';
-import { ACTIVE_SESSION } from '../src/cloze/active-session.port';
+import { ACTIVE_ASSIGNMENT } from '../src/cloze/active-assignment.port';
 import { CLOZE_RESET } from '../src/cloze/cloze-reset.port';
 import { STUDY_SELECTION } from '../src/study/study-selection.port';
 import { REVIEW_SCHEDULER } from '../src/review-scheduler/review-scheduler.port';
@@ -49,14 +49,14 @@ test('ProfileService receives TaxonomyService in the Nest container', async () =
 
 @Module({ providers: [TodayService,
   { provide: STUDY_OVERVIEW, useValue: { overview: async () => ({ dueCount: 2 }) } },
-  { provide: ACTIVE_SESSION, useValue: { activeSession: async () => null } },
+  { provide: ACTIVE_ASSIGNMENT, useValue: { active: async () => null } },
   { provide: MEANING_CATALOG, useValue: { count: async () => 17 } },
 ] })
 class SubstituteMeaningCatalogModule {}
 
 test('today overview uses a substituted meaning catalog', async () => {
   const app = await NestFactory.createApplicationContext(SubstituteMeaningCatalogModule, { logger: false });
-  try { assert.deepEqual(await app.get(TodayService).getToday(), { dueCount: 2, activeSession: null, vocabularyCount: 17 }); }
+  try { assert.deepEqual(await app.get(TodayService).getToday(), { dueCount: 2, activeAssignment: null, vocabularyCount: 17 }); }
   finally { await app.close(); }
 });
 

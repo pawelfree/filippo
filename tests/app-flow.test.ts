@@ -25,13 +25,21 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
     const base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
-    for (const path of ['/', '/cloze.html', '/taxonomy.html', '/api/lexical-senses?page=1', '/api/study/overview', '/api/study/statistics', '/api/cloze/active-session']) {
+    for (const path of ['/', '/cloze.html', '/taxonomy.html', '/api/lexical-senses?page=1', '/api/study/overview', '/api/study/statistics', '/api/cloze/assignments/active']) {
       const response = await fetch(`${base}${path}`);
       assert.equal(response.status, 200, path);
     }
+    const fsrs = await (await fetch(`${base}/api/fsrs/config`)).json() as any;
+    assert.equal(fsrs.effective.desiredRetention[3], 0.9);
+    const update = await fetch(`${base}/api/fsrs/config`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ overrides: { desiredRetention: 0.92, enableShortTerm: false } }) });
+    assert.equal(update.status, 200);
+    assert.equal(((await update.json()) as any).effective.enableShortTerm, false);
+    const invalid = await fetch(`${base}/api/fsrs/config`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ overrides: { desiredRetention: 2 } }) });
+    assert.equal(invalid.status, 400);
+    assert.equal(((await (await fetch(`${base}/api/fsrs/config`)).json()) as any).revision, 2);
     const today = await (await fetch(`${base}/api/today`)).json() as any;
     assert.equal(today.vocabularyCount, 0);
-    assert.equal(today.activeSession, null);
+    assert.equal(today.activeAssignment, null);
     assert.equal(today.dueCount, 0);
     assert.equal(today.newCount, 0);
     const prisma = app.get(PrismaService);
@@ -56,20 +64,29 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
       assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, false);
     } finally { dom.window.close(); }
     const post = (path: string, data: unknown) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
-    const startedResponse = await post('/api/cloze/sessions', { count: 1, mode: 'new' });
+    const startedResponse = await post('/api/cloze/assignments', { count: 1, mode: 'new' });
     assert.equal(startedResponse.status, 201);
     const started = await startedResponse.json() as any;
-    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeSession.id, started.id);
-    const first = await post(`/api/cloze/sessions/${started.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'wrong' }, rating: 1, mistakeCount: 1 });
+    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment.id, started.id);
+    const first = await post(`/api/cloze/assignments/${started.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'wrong' }, rating: 1, mistakeCount: 1 });
     assert.equal(first.status, 201);
-    const reinforcement = await first.json() as any;
-    assert.equal(reinforcement.current.kind, 'reinforcement');
-    const second = await post(`/api/cloze/sessions/${started.id}/answers`, { eventId: randomUUID(), position: reinforcement.current.position, responses: { word: 'tregua' }, rating: 3, mistakeCount: 0 });
-    assert.equal(second.status, 201);
-    assert.equal(((await second.json()) as any).finished, true);
+    const afterFirst = await first.json() as any;
+    assert.equal(afterFirst.finished, true);
     assert.equal(await prisma.fsrsReview.count(), 1);
     assert.equal(await prisma.grammarObservation.count(), 1);
-    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeSession, null);
+    const state = await prisma.fsrsState.findFirstOrThrow({ where: { lexicalSenseId: sense.id } });
+    const card = JSON.parse(state.schedulerData!);
+    card.dueAt = new Date(Date.now() - 1000).toISOString();
+    await prisma.fsrsState.update({ where: { id: state.id }, data: { dueAt: new Date(card.dueAt), schedulerData: JSON.stringify(card) } });
+    const next = await (await post('/api/cloze/assignments', { mode: 'review' })).json() as any;
+    assert.equal(next.current.exerciseId, started.current.exerciseId);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await post(`/api/cloze/assignments/${next.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'tregua' }, rating: 3, mistakeCount: 0 });
+    assert.equal(second.status, 201);
+    assert.equal(((await second.json()) as any).finished, true);
+    assert.equal(await prisma.fsrsReview.count(), 2);
+    assert.equal(await prisma.grammarObservation.count(), 1);
+    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment, null);
   } finally {
     await app?.close();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;

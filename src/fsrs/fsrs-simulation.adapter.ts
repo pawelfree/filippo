@@ -109,12 +109,7 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
     if ((newPerDay as number) > 0 && snapshot.available.length && !newGrades.length && allGrades.length) warnings.push('Brak pierwszych ocen nowych znaczeń: użyto wszystkich formalnych ocen z ostatnich 30 dni.');
     if ((newPerDay as number) > 0 && snapshot.available.length && !allGrades.length) warnings.push('Brak formalnych ocen z ostatnich 30 dni: nowe znaczenia otrzymują Good.');
 
-    const latest = new Map<string, (typeof snapshot.attempts)[number]>();
-    for (const attempt of snapshot.attempts) if (!latest.has(attempt.lexicalSenseId)) latest.set(attempt.lexicalSenseId, attempt);
-    const pending = snapshot.states.filter((state) => {
-      const attempt = latest.get(state.lexicalSenseId);
-      return attempt?.rating === Rating.Again && attempt.kind !== 'reinforcement' && state.dueAt > asOf;
-    }).length;
+    const pending = 0;
 
     const startedAt = Date.now();
     let eventCount = 0;
@@ -153,7 +148,6 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
           if (result.card.dueAt <= at) throw new ConflictException('FSRS zwrócił niedodatni odstęp między powtórkami.');
           simulated[selected] = result.card;
           bucket.formal += 1;
-          if (grade === Rating.Again && result.card.dueAt.getTime() > at.getTime() + 60_000) bucket.reinforcement += 1;
           eventCount += 1;
           if (eventCount > maxEvents || (eventCount % 100 === 0 && Date.now() - startedAt > maxMilliseconds)) throw new ServiceUnavailableException('Scenariusz przekroczył limit obliczeń. Zmniejsz liczbę nowych znaczeń dziennie.');
         }
@@ -167,7 +161,6 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
             if (result.card.dueAt <= at) throw new ConflictException('FSRS zwrócił niedodatni odstęp dla nowego znaczenia.');
             simulated.push(result.card);
             bucket.newCount += 1;
-            if (grade === Rating.Again && result.card.dueAt.getTime() > at.getTime() + 60_000) bucket.reinforcement += 1;
             eventCount += 1;
             if (eventCount > maxEvents || (eventCount % 100 === 0 && Date.now() - startedAt > maxMilliseconds)) throw new ServiceUnavailableException('Scenariusz przekroczył limit obliczeń. Zmniejsz liczbę nowych znaczeń dziennie.');
           }

@@ -31,18 +31,18 @@
     try {
       const overview = await get('/api/today');
       if (![overview.dueCount, overview.reinforcementCount, overview.newCount].every((n) => Number.isInteger(n) && n >= 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
-      let id = localStorage.getItem('filippo.cloze.session');
+      let id = localStorage.getItem('filippo.cloze.assignment');
       let resumable = false;
-      let staleSession = false;
+      let staleAssignment = false;
       if (id) {
         try {
-          const session = await get(`/api/cloze/sessions/${encodeURIComponent(id)}`);
-          resumable = ['queued', 'running', 'failed'].includes(session.status) || (session.status === 'ready' && !session.finished);
+          const assignment = await get(`/api/cloze/assignments/${encodeURIComponent(id)}`);
+          resumable = ['queued', 'running', 'failed'].includes(assignment.status) || (assignment.status === 'ready' && !assignment.finished);
         } catch (cause: any) {
-          if (cause.status === 404) staleSession = true; else throw cause;
+          if (cause.status === 404) staleAssignment = true; else throw cause;
         }
       }
-      const active = overview.activeSession;
+      const active = overview.activeAssignment;
       if (active && typeof active.id === 'string') { id = active.id; resumable = true; }
       const availableReview = overview.dueCount + overview.reinforcementCount > 0;
       const availableNew = overview.newCount > 0;
@@ -58,12 +58,12 @@
       primary.textContent = resumable ? 'Kontynuuj naukę' : availableReview ? 'Powtórz teraz' : 'Ucz się nowych';
       primary.href = resumable && id ? `/cloze.html?resume=${encodeURIComponent(id)}` : availableReview ? '/cloze.html?start=review' : '/cloze.html?view=options';
       add.hidden = !empty;
-      if (resumable) status.textContent = 'Masz sesję, do której możesz wrócić.';
+      if (resumable) status.textContent = 'Możesz kontynuować naukę.';
       else if (availableReview) status.textContent = 'Czekają na Ciebie powtórki.';
       else if (availableNew) status.textContent = 'Możesz rozpocząć naukę nowych znaczeń.';
       else if (empty) status.textContent = 'Dodaj pierwsze słowa i wyrażenia, aby rozpocząć naukę.';
       else status.textContent = overview.nextDueAt ? `Na teraz wszystko gotowe. Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.` : 'Na teraz wszystko gotowe.';
-      if (staleSession) status.textContent += ' Poprzednia sesja nie jest już dostępna.';
+      if (staleAssignment) status.textContent += ' Poprzednie ćwiczenie nie jest już dostępne.';
       actions.hidden = false;
     } catch (cause: any) {
       status.textContent = 'Nie udało się sprawdzić stanu nauki.';

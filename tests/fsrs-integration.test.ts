@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
+import { FsrsConfigController } from '../src/fsrs/fsrs-config.controller';
 import { makeFsrsService } from './helpers/fsrs-service';
 
 test('FSRS service persists reviews, restores cards, rejects conflicting and late events, and revisions config', async () => {
@@ -49,7 +50,15 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
     const priorDue = (await service.getState(first.id))!.dueAt;
     await assert.rejects(() => service.updateConfig({ desiredRetention: 2 }), /konfigurac|parametr/i);
     assert.equal((await service.getConfig()).revision, 1);
-    const config = await service.updateConfig({ desiredRetention: 0.92, enableFuzz: false });
+    const controller = new FsrsConfigController(service);
+    const defaults = await controller.get();
+    assert.equal(defaults.effective.desiredRetention[3], 0.9);
+    assert.equal(defaults.effective.enableShortTerm, true);
+    const config = await controller.update({ overrides: { desiredRetention: 0.92, enableFuzz: false, enableShortTerm: false } });
+    assert.equal(config.effective.desiredRetention[3], 0.92);
+    assert.equal(config.effective.enableShortTerm, false);
+    await assert.rejects(() => controller.update({ overrides: { desiredRetention: 2 } }));
+    assert.equal((await controller.get()).revision, 2);
     assert.equal(config.revision, 2);
     assert.equal((await service.getState(first.id))!.dueAt.getTime(), priorDue.getTime());
 

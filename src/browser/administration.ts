@@ -29,7 +29,7 @@
     finally { busy = false; refreshControls(); }
   }
   resetStudy.addEventListener('click', () => {
-    if (busy || !window.confirm('Usunąć cały postęp nauki, historię ocen, sesje i terminy powtórek? Zapisane znaczenia i profil gramatyczny pozostaną.')) return;
+    if (busy || !window.confirm('Usunąć cały postęp nauki, historię ocen, rozpoczęte ćwiczenia i terminy powtórek? Zapisane znaczenia i profil gramatyczny pozostaną.')) return;
     void perform(async () => {
       await post('/api/study/reset');
       localStorage.removeItem(pendingKey);

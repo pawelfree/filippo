@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Filippo · Ustawienia FSRS</title>
+  <link rel="stylesheet" href="/assets/govuk.css" /><link rel="stylesheet" href="/assets/styles.css" /><link rel="stylesheet" href="/assets/lexical-senses.css" />
+  <script src="/assets/fsrs-config.js" defer></script><script src="/assets/navigation.js" defer></script><script type="module" src="/assets/govuk-init.js"></script>
+</head>
+<body>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ administracja nauką</small></span></div>
+      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Dzisiaj</a><a href="/cloze.html">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Przegląd znaczeń</a><a href="/stored-lexical-senses.html">Zapisane znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><a href="/cloze-generation.html" class="current" aria-current="page">Administracja</a></nav>
+    </header>
+  <main class="shell lexical-shell">
+    <section class="intro"><div><p class="eyebrow">Administracja</p><h1>Ustawienia <em>FSRS</em></h1><p>Parametry planowania powtórek.</p></div></section>
+    <section class="lexical-panel" aria-labelledby="config-heading">
+      <h2 id="config-heading">Konfiguracja FSRS</h2>
+      <p>Zmiany dotyczą kolejnych ocen. Terminy już zapisanych powtórek nie są automatycznie przeliczane.</p>
+      <p id="fsrs-version" role="status" aria-live="polite">Wczytywanie konfiguracji…</p>
+      <div id="fsrs-error" class="govuk-error-summary" role="alert" hidden></div>
+      <form id="fsrs-form" hidden>
+        <div class="govuk-form-group"><label class="govuk-label govuk-label--s" for="desiredRetention">Docelowe prawdopodobieństwo zapamiętania</label><div class="govuk-hint">Liczba od 0 do 1, np. 0,9 oznacza 90%.</div><input class="govuk-input govuk-input--width-5" id="desiredRetention" type="number" min="0" max="1" step="any" required /></div>
+        <div class="govuk-form-group"><label class="govuk-label govuk-label--s" for="maximumInterval">Najdłuższy odstęp między powtórkami (dni)</label><input class="govuk-input govuk-input--width-5" id="maximumInterval" type="number" min="1" step="1" required /></div>
+        <div class="govuk-form-group"><fieldset class="govuk-fieldset"><legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Opcje planowania</legend><div class="govuk-checkboxes" data-module="govuk-checkboxes">
+          <div class="govuk-checkboxes__item"><input class="govuk-checkboxes__input" type="checkbox" id="enableShortTerm" /><label class="govuk-label govuk-checkboxes__label" for="enableShortTerm">Krótkie odstępy w FSRS</label><div class="govuk-hint govuk-checkboxes__hint">Może planować powtórki w minutach lub godzinach.</div></div>
+          <div class="govuk-checkboxes__item"><input class="govuk-checkboxes__input" type="checkbox" id="enableFuzz" /><label class="govuk-label govuk-checkboxes__label" for="enableFuzz">Losowo różnicuj odstępy</label></div>
+        </div></fieldset></div>
+        <div class="govuk-form-group"><label class="govuk-label govuk-label--s" for="learningSteps">Kroki nauki</label><div class="govuk-hint">Odstępy oddzielone przecinkami, np. 1m, 10m. Jednostki: s, m, h, d. Puste pole oznacza brak kroków.</div><input class="govuk-input" id="learningSteps" type="text" /></div>
+        <div class="govuk-form-group"><label class="govuk-label govuk-label--s" for="relearningSteps">Kroki ponownej nauki</label><input class="govuk-input" id="relearningSteps" type="text" aria-describedby="relearning-hint" /><div class="govuk-hint" id="relearning-hint">Ten sam format co kroki nauki.</div></div>
+        <div class="govuk-form-group"><label class="govuk-label govuk-label--s" for="graduatingInterval">Odstęp po zakończeniu kroków nauki (dni)</label><input class="govuk-input govuk-input--width-5" id="graduatingInterval" type="number" min="0.001" max="36500" step="any" required /></div>
+        <details class="govuk-details"><summary class="govuk-details__summary"><span class="govuk-details__summary-text">Ustawienia zaawansowane</span></summary><div class="govuk-details__text">
+          <div class="govuk-form-group"><label class="govuk-label govuk-label--s" for="weights">Wagi modelu FSRS-7</label><div class="govuk-hint">34 liczby oddzielone przecinkami.</div><textarea class="govuk-textarea" id="weights" rows="4" required></textarea></div>
+          <div class="govuk-checkboxes"><div class="govuk-checkboxes__item"><input class="govuk-checkboxes__input" type="checkbox" id="clearStatsOnForget" /><label class="govuk-label govuk-checkboxes__label" for="clearStatsOnForget">Wyczyść statystyki przy zapomnieniu karty</label></div><div class="govuk-checkboxes__item"><input class="govuk-checkboxes__input" type="checkbox" id="allowModelOverride" /><label class="govuk-label govuk-checkboxes__label" for="allowModelOverride">Dopuść nadpisanie modelu</label></div></div>
+        </div></details>
+        <button class="govuk-button" type="submit">Zapisz ustawienia</button>
+      </form>
+      <p><a class="govuk-link" href="/cloze-generation.html">Wróć do administracji</a></p>
+    </section>
+  </main>
+</body>
+</html>

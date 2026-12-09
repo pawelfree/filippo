@@ -12,7 +12,7 @@ import { makeFsrsService } from './helpers/fsrs-service';
 import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
 import { makeStudyService } from './helpers/study-service';
 
-test('a forgotten new meaning returns after the other new meanings', async () => {
+test('a forgotten meaning returns only when FSRS says it is due', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-study-order-'));
   const oldUrl = process.env.DATABASE_URL;
   process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
@@ -36,25 +36,18 @@ test('a forgotten new meaning returns after the other new meanings', async () =>
       { lexicalSenseId: second.id, kind: 'new' },
     ]);
     const forgotten = await study.record({ eventId: randomUUID(), lexicalSenseId: first.id, presentationToken: initial.candidate!.presentationToken, rating: Rating.Again });
-    assert.equal(forgotten.reinforcementCount, 1);
+    assert.equal(forgotten.reinforcementCount, 0);
     assert.equal(forgotten.newCount, 1);
     assert.equal(forgotten.candidate?.lexicalSenseId, second.id);
     assert.equal(forgotten.candidate?.kind, 'new');
     assert.deepEqual(await study.selectForCloze(2), [
       { lexicalSenseId: second.id, kind: 'new' },
-      { lexicalSenseId: first.id, kind: 'reinforcement' },
     ]);
-    assert.deepEqual(await study.selectForCloze(2, 'review'), [{ lexicalSenseId: first.id, kind: 'reinforcement' }]);
+    assert.deepEqual(await study.selectForCloze(2, 'review'), []);
     assert.deepEqual(await study.selectForCloze(2, 'new'), [{ lexicalSenseId: second.id, kind: 'new' }]);
     const learned = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: forgotten.candidate!.presentationToken, rating: Rating.Good });
-    assert.equal(learned.candidate?.lexicalSenseId, first.id);
-    assert.equal(learned.candidate?.kind, 'reinforcement');
-    const fsrsReviewsBeforeReinforcement = await prisma.fsrsReview.count();
-    const stillForgotten = await study.record({ eventId: randomUUID(), lexicalSenseId: first.id, presentationToken: learned.candidate!.presentationToken, rating: Rating.Again });
-    assert.equal(stillForgotten.accepted.kind, 'reinforcement');
-    assert.equal(await prisma.fsrsReview.count(), fsrsReviewsBeforeReinforcement);
-    assert.equal(stillForgotten.reinforcementCount, 0);
-    assert.equal(stillForgotten.candidate, null);
+    assert.equal(learned.candidate, null);
+    assert.equal(await prisma.fsrsReview.count(), 2);
     const third = await prisma.lexicalSense.create({ data: { lexicalItem: 'acqua', definition: 'liquido' } });
     const resumed = makeStudyService(prisma as never, makeFsrsService(prisma as never));
     assert.equal((await resumed.next()).candidate?.lexicalSenseId, third.id);
@@ -68,13 +61,9 @@ test('a forgotten new meaning returns after the other new meanings', async () =>
     assert.deepEqual(await resumed.selectForCloze(3, 'review'), [{ lexicalSenseId: first.id, kind: 'due' }]);
     assert.deepEqual(await resumed.selectForCloze(3, 'new'), [{ lexicalSenseId: third.id, kind: 'new' }]);
     const dueAgain = await resumed.record({ eventId: randomUUID(), lexicalSenseId: first.id, presentationToken: due.candidate!.presentationToken, rating: Rating.Again });
-    assert.equal(dueAgain.candidate?.kind, 'reinforcement');
-    const reviewsAfterDue = await prisma.fsrsReview.count();
-    const reinforcedAgain = await resumed.record({ eventId: randomUUID(), lexicalSenseId: first.id, presentationToken: dueAgain.candidate!.presentationToken, rating: Rating.Again });
-    assert.equal(reinforcedAgain.reinforcementCount, 0);
-    assert.equal(reinforcedAgain.candidate?.lexicalSenseId, third.id);
-    assert.equal(reinforcedAgain.candidate?.kind, 'new');
-    assert.equal(await prisma.fsrsReview.count(), reviewsAfterDue);
+    assert.equal(dueAgain.reinforcementCount, 0);
+    assert.equal(dueAgain.candidate?.lexicalSenseId, third.id);
+    assert.equal(await prisma.fsrsReview.count(), 3);
   } finally {
     await prisma?.$disconnect();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
@@ -122,14 +111,9 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     const secondCandidate = (await study.next()).candidate!;
     assert.equal(secondCandidate.lexicalSenseId, second.id);
     const again = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: secondCandidate.presentationToken, rating: Rating.Again });
-    assert.equal(again.reinforcementCount, 1);
-    assert.equal(again.candidate?.lexicalSenseId, second.id);
-    assert.equal(again.candidate?.kind, 'reinforcement');
-    const local = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: again.candidate!.presentationToken, rating: Rating.Good });
-    assert.equal(local.accepted.kind, 'reinforcement');
-    assert.equal(local.reinforcementCount, 0);
+    assert.equal(again.reinforcementCount, 0);
+    assert.equal(again.candidate, null);
     assert.equal(await prisma.fsrsReview.count(), 2);
-    assert.equal(local.candidate, null);
 
     const third = await prisma.lexicalSense.create({ data: { lexicalItem: 'acqua', definition: 'liquido' } });
 
@@ -143,13 +127,13 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     assert.equal(due.candidate?.lexicalSenseId, second.id);
     const nextAgain = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: due.candidate!.presentationToken, rating: Rating.Again });
     assert.equal(await prisma.fsrsReview.count(), 3);
-    assert.equal(nextAgain.candidate?.kind, 'reinforcement');
-    const reinforcementToken = nextAgain.candidate!.presentationToken;
+    assert.equal(nextAgain.reinforcementCount, 0);
     const promotedState = (await prisma.fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId: 'local', lexicalSenseId: second.id } } }))!;
     const promotedCard = JSON.parse(promotedState.schedulerData!);
     promotedCard.dueAt = new Date(Date.now() - 1000).toISOString();
     await prisma.fsrsState.update({ where: { id: promotedState.id }, data: { dueAt: new Date(promotedCard.dueAt), schedulerData: JSON.stringify(promotedCard) } });
-    const promoted = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: reinforcementToken, rating: Rating.Good });
+    const dueAgain = await study.next();
+    const promoted = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: dueAgain.candidate!.presentationToken, rating: Rating.Good });
     assert.equal(promoted.accepted.kind, 'due');
     assert.equal(await prisma.fsrsReview.count(), 4);
 

@@ -55,7 +55,6 @@
       ['Zapamiętanie', 'Wynik przyszłej powtórki jest losowany z prawdopodobieństwa FSRS dla danej karty.'],
       ['Oceny pozytywne', `${sourceName(data.assumptions.positiveRatingSource)} (próba: ${integer(data.sampleSizes.positive)}).`],
       ['Nowe znaczenia', `${sourceName(data.assumptions.newRatingSource)} (pierwsze oceny nowych: ${integer(data.sampleSizes.firstNew)}, wszystkie formalne: ${integer(data.sampleSizes.formal)}).`],
-      ['Utrwalenia', `Jedna dodatkowa próba minutę po formalnym Again, jeśli nie nadszedł już kolejny termin FSRS. Oczekujące dziś na starcie: ${integer(data.assumptions.pendingReinforcements)}.`],
       ['Niepewność', 'Przedział 10.–90. percentyla pokazuje rozrzut losowanych scenariuszy, nie gwarancję ani dokładność modelu.'],
     ]) {
       const p = el('p'); p.append(el('strong', '', `${label}: `), document.createTextNode(text)); assumptions.append(p);
@@ -85,12 +84,12 @@
       bar.style.left = `${Math.min(100, day.formalMean / maximum * 100)}%`;
       plot.append(band, bar);
       const extra = el('span', 'simulation-extra');
-      extra.append(el('b', '', `+${decimal(day.newMean)}`), document.createTextNode(' / '), el('i', '', `+${decimal(day.reinforcementMean)}`));
+      extra.append(el('b', '', `+${decimal(day.newMean)}`));
       row.append(plot, extra);
-      row.title = `${day.day}: średnio ${decimal(day.formalMean)} powtórek, zakres ${decimal(day.formalP10)}–${decimal(day.formalP90)}, nowe ${decimal(day.newMean)}, utrwalenia ${decimal(day.reinforcementMean)}`;
+      row.title = `${day.day}: średnio ${decimal(day.formalMean)} powtórek, zakres ${decimal(day.formalP10)}–${decimal(day.formalP90)}, nowe ${decimal(day.newMean)}`;
       chart.append(row);
       const tr = el('tr');
-      for (const [index, value] of [formatDay(day.day), decimal(day.formalMean), decimal(day.formalP10), decimal(day.formalP90), decimal(day.newMean), decimal(day.reinforcementMean)].entries()) {
+      for (const [index, value] of [formatDay(day.day), decimal(day.formalMean), decimal(day.formalP10), decimal(day.formalP90), decimal(day.newMean)].entries()) {
         const cell = el(index === 0 ? 'th' : 'td', '', value);
         if (index === 0) cell.setAttribute('scope', 'row');
         tr.append(cell);

@@ -35,18 +35,19 @@ import { EXERCISE_CATALOG } from './exercise-catalog/exercise-catalog.port';
 import { PrismaExerciseCatalog } from './exercise-catalog/prisma-exercise-catalog';
 import { PrismaMeaningCatalog } from './meaning-catalog/prisma-meaning-catalog';
 import { FsrsService } from './fsrs/fsrs.service';
+import { FsrsConfigController } from './fsrs/fsrs-config.controller';
 import { REVIEW_SCHEDULER } from './review-scheduler/review-scheduler.port';
 import { FsrsReviewScheduler } from './review-scheduler/fsrs-review-scheduler';
 import { GRAMMAR_OBSERVATIONS } from './profile/grammar-profile.port';
 import { GrammarObservationsAdapter } from './profile/grammar-observations.adapter';
 import { StudyController } from './study/study.controller';
 import { StudyService } from './study/study.service';
-import { STUDY_SESSION } from './study/study-session.port';
-import { CLOZE_SESSION } from './cloze/cloze-session.port';
+import { STUDY_QUEUE } from './study/study-queue.port';
+import { CLOZE_ASSIGNMENT } from './cloze/cloze-assignment.port';
 import { STUDY_OVERVIEW } from './study/study-overview.port';
 import { CLOZE_RESET } from './cloze/cloze-reset.port';
 import { PrismaClozeReset } from './cloze/prisma-cloze-reset';
-import { ACTIVE_SESSION } from './cloze/active-session.port';
+import { ACTIVE_ASSIGNMENT } from './cloze/active-assignment.port';
 import { STUDY_SELECTION } from './study/study-selection.port';
 import { StudyStatisticsController } from './study/study-statistics.controller';
 import { StudyStatisticsService } from './study/study-statistics.service';
@@ -74,11 +75,11 @@ export class MeaningGenerationModule {}
 export class VocabularyModule {}
 @Module({ imports: [MeaningCatalogModule], controllers: [ExerciseGenerationInputController], providers: [ExerciseGenerationInputService, { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService }], exports: [EXERCISE_INPUT] })
 export class ExerciseInputModule {}
-@Module({ imports: [MeaningCatalogModule], providers: [FsrsService, FsrsReviewScheduler, PrismaProgressReadModel, { provide: PROGRESS_READ_MODEL, useExisting: PrismaProgressReadModel }, FsrsStatisticsAdapter, FsrsSimulationAdapter, { provide: REVIEW_SCHEDULER, useExisting: FsrsReviewScheduler }, { provide: STATISTICS_ENGINE, useExisting: FsrsStatisticsAdapter }, { provide: SIMULATION_ENGINE, useExisting: FsrsSimulationAdapter }], exports: [REVIEW_SCHEDULER, STATISTICS_ENGINE, SIMULATION_ENGINE] })
+@Module({ imports: [MeaningCatalogModule], controllers: [FsrsConfigController], providers: [FsrsService, FsrsReviewScheduler, PrismaProgressReadModel, { provide: PROGRESS_READ_MODEL, useExisting: PrismaProgressReadModel }, FsrsStatisticsAdapter, FsrsSimulationAdapter, { provide: REVIEW_SCHEDULER, useExisting: FsrsReviewScheduler }, { provide: STATISTICS_ENGINE, useExisting: FsrsStatisticsAdapter }, { provide: SIMULATION_ENGINE, useExisting: FsrsSimulationAdapter }], exports: [REVIEW_SCHEDULER, STATISTICS_ENGINE, SIMULATION_ENGINE] })
 export class FsrsModule {}
 @Module({ imports: [TaxonomyModule, ProfileModule], providers: [PrismaExerciseCatalog, { provide: EXERCISE_CATALOG, useExisting: PrismaExerciseCatalog }, { provide: EXERCISE_VALIDATOR, useFactory: (taxonomy: GrammarTaxonomyPort, profile: GrammarProfilePort) => new ExerciseContentValidator(taxonomy.getAll(), profile.baseline()), inject: [GRAMMAR_TAXONOMY, GRAMMAR_PROFILE] }], exports: [EXERCISE_CATALOG, EXERCISE_VALIDATOR] })
 export class ExerciseCatalogModule {}
-@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, StudyService, { provide: STUDY_SESSION, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useExisting: StudyService }], exports: [STUDY_SESSION, STUDY_SELECTION, STUDY_OVERVIEW] })
+@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, StudyService, { provide: STUDY_QUEUE, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useExisting: StudyService }], exports: [STUDY_QUEUE, STUDY_SELECTION, STUDY_OVERVIEW] })
 export class StudyModule {}
 @Module({ imports: [FsrsModule], controllers: [StudyStatisticsController, StudySimulationController], providers: [StudyStatisticsService, StudySimulationService] })
 export class ProgressModule {}
@@ -88,7 +89,7 @@ export class ExerciseGenerationModule {}
 export class ExerciseJobsModule {}
 @Module({ providers: [DefaultAnswerEvaluator, { provide: ANSWER_EVALUATOR, useExisting: DefaultAnswerEvaluator }], exports: [ANSWER_EVALUATOR] })
 export class AnswerEvaluationModule {}
-@Module({ imports: [ExerciseJobsModule, ExerciseCatalogModule, FsrsModule, StudyModule, ProfileModule, MeaningCatalogModule, AnswerEvaluationModule], controllers: [ClozeController], providers: [ClozeService, { provide: CLOZE_SESSION, useExisting: ClozeService }, { provide: ACTIVE_SESSION, useExisting: ClozeService }], exports: [CLOZE_SESSION, ACTIVE_SESSION] })
+@Module({ imports: [ExerciseJobsModule, ExerciseCatalogModule, FsrsModule, StudyModule, ProfileModule, MeaningCatalogModule, AnswerEvaluationModule], controllers: [ClozeController], providers: [ClozeService, { provide: CLOZE_ASSIGNMENT, useExisting: ClozeService }, { provide: ACTIVE_ASSIGNMENT, useExisting: ClozeService }], exports: [CLOZE_ASSIGNMENT, ACTIVE_ASSIGNMENT] })
 export class ClozeModule {}
 @Module({ imports: [StudyModule, ClozeModule, MeaningCatalogModule], controllers: [TodayController], providers: [TodayService] })
 export class TodayModule {}

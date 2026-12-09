@@ -5,6 +5,7 @@ Created: 2026-12-09
 
 Updated: 2026-12-09 — implementacja i automatyczne testy zakończone; pozostaje sprawdzenie na rzeczywistym ekranie dotykowym oraz z czytnikiem ekranu. Zobacz [run](../runs/2026-12-09-implement-cloze-feedback-fsrs.md).
 Updated: 2026-12-09 — sąsiadujące luki pokazuje się jako jedno pole; zobacz [wdrożenie](../runs/2026-12-09-cloze-adjacent-gaps.md).
+Updated: 2026-12-09 — zasady utrwalania i sesji zastąpiono przez [naukę wyłącznie według FSRS](implemented/2026-12-09-fsrs-bez-utrwalen-sesji.md).
 Updated: 2026-12-09 — utrwalenie ma wybór Again/OK; Again ponawia zadanie w sesji bez zmiany FSRS. Zobacz [wdrożenie](../runs/2026-12-09-cloze-repeat-reinforcement.md).
 Updated: 2026-12-09 — reguły wielu wariantów i najbliższego wariantu zastąpiono jednym kluczem odpowiedzi oraz aktualizacją profilu zgodnie z [nową specyfikacją](implemented/2026-12-09-single-answer-grammar-profile.md).
 

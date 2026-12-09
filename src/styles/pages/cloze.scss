@@ -2,7 +2,7 @@
 @use "sass:map";
 @use "sass:math";
 #cloze-start > .study-counters {
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(2,minmax(0,1fr));
   max-width:none
 }
 .cloze-start-form {

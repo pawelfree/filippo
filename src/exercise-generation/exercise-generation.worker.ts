@@ -1,11 +1,11 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EXERCISE_CATALOG, type ExerciseCatalogPort } from '../exercise-catalog/exercise-catalog.port';
-import { parseJson } from '../shared/json';
 import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
 import { EXERCISE_GENERATOR, type ExerciseGeneratorPort } from './exercise-generator.port';
-import type { Exercise, GenerationResult } from './exercise.types';
-import { EXERCISE_JOB_STORE, type ExerciseJobStore } from './exercise-job-store.port';
+import { parseJson } from '../shared/json';
 import { dayKey } from '../shared/study-day';
+import type { Exercise } from './exercise.types';
+import { EXERCISE_JOB_STORE, type ExerciseJobStore } from './exercise-job-store.port';
 
 @Injectable()
 export class ExerciseGenerationWorker implements OnModuleInit, OnModuleDestroy {
@@ -13,71 +13,47 @@ export class ExerciseGenerationWorker implements OnModuleInit, OnModuleDestroy {
   private working = false;
   constructor(@Inject(EXERCISE_JOB_STORE) private readonly jobs: ExerciseJobStore, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort, @Inject(EXERCISE_GENERATOR) private readonly generator: ExerciseGeneratorPort, @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {}
   async onModuleInit(): Promise<void> {
-    // A crash must not restart an already-running model attempt with a fresh budget.
     await this.jobs.restart();
-    this.timer = setInterval(() => { void this.runNext(); }, 1000);
+    this.timer = setInterval(() => { void this.runNext(); }, 30_000);
     void this.runNext();
   }
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
-
   async runNext(): Promise<void> {
     if (this.working) return;
     this.working = true;
-    let runningId: string | null = null;
+    let id: string | null = null;
     try {
-      const queued = await this.jobs.claimNext();
-      if (!queued) return;
-      runningId = queued.id;
-      const ids = [...new Set(parseJson<string[]>(queued.selectedIdsJson, []))];
-      const assignments = parseJson<Record<string, string>>(queued.exerciseIdsJson, {});
-      const kinds = parseJson<Record<string, string>>(queued.selectedKindsJson, {});
-      const failures: Record<string, string> = {};
-      const missing: Array<{ id: string; batch: number }> = [];
-      for (const id of ids) {
-        if (assignments[id]) continue;
-        const present = await this.exercises.findBySenses([id]);
-        const used = await this.exercises.usedForSenses([id]);
-        const usedIds = new Set(used);
-        const last = kinds[id] === 'due' ? await this.jobs.lastAttempt(id, queued.createdAt) : null;
-        const blockedLatest = last && dayKey(last.reviewedAt) !== dayKey(queued.createdAt) ? last.exerciseId : null;
-        const available = present.find((row) => !usedIds.has(row.id) && row.id !== blockedLatest && this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), id, row.position));
-        if (available) assignments[id] = available.id;
-        else missing.push({ id, batch: Math.max(0, ...present.map((row) => row.batch)) + 1 });
+      const job = await this.jobs.claimNext();
+      if (!job) return;
+      id = job.id;
+      const [present, used, last] = await Promise.all([
+        this.exercises.findBySenses([job.lexicalSenseId]), this.exercises.usedForSenses([job.lexicalSenseId]),
+        job.kind === 'due' ? this.jobs.lastAttempt(job.lexicalSenseId, job.createdAt) : Promise.resolve(null),
+      ]);
+      const valid = present.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), job.lexicalSenseId, row.position));
+      const sameDay = last && dayKey(last.reviewedAt) === dayKey(job.createdAt);
+      const available = (sameDay ? valid.find((row) => row.id === last.exerciseId) : undefined)
+        ?? valid.find((row) => !used.includes(row.id) && row.id !== last?.exerciseId);
+      if (available) {
+        await this.jobs.complete(job.id, async () => ({ exerciseId: available.id, failures: {} }));
+        return;
       }
-      const prepared = await this.jobs.prepare(queued.id, assignments, missing.length);
-      if (!prepared) return;
-      for (let offset = 0; offset < missing.length; offset += 5) {
-        const group = missing.slice(offset, offset + 5);
-        let generated: GenerationResult | undefined;
-        try {
-          generated = await this.generator.generate(group.map((item) => item.id));
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Nie udało się wygenerować ćwiczeń.';
-          for (const { id, batch } of group) for (const position of [1, 2, 3, 4]) failures[`${id}:${batch}:${position}`] = message;
+      const batch = Math.max(0, ...present.map((row) => row.batch)) + 1;
+      const generated = await this.generator.generate([job.lexicalSenseId]);
+      await this.jobs.complete(job.id, async (unit) => {
+        let exerciseId: string | null = null;
+        const failures: Record<string, string> = {};
+        for (const slot of generated.results[0].slots) {
+          if (slot.exercise && this.validator.valid(slot.exercise, job.lexicalSenseId, slot.position)) {
+            const row = await this.exercises.save(unit, job.lexicalSenseId, batch, slot.position, slot.exercise);
+            exerciseId ??= row.id;
+          } else failures[`${job.lexicalSenseId}:${batch}:${slot.position}`] = slot.failure?.reason || 'Nie udało się wygenerować poprawnego ćwiczenia.';
         }
-        const active = await this.jobs.commitBatch(queued.id, async (unit) => {
-          const results = new Map(generated?.results.map((result) => [result.lexical_sense_id, result]) ?? []);
-          for (const { id, batch } of group) {
-            for (const slot of results.get(id)?.slots ?? []) {
-              if (slot.exercise) {
-                const row = await this.exercises.save(unit, id, batch, slot.position, slot.exercise);
-                if (!assignments[id]) assignments[id] = row.id;
-              } else failures[`${id}:${batch}:${slot.position}`] = slot.failure?.reason || 'Nie udało się wygenerować ćwiczenia.';
-            }
-          }
-          return { failures, assignments, processed: group.length };
-        });
-        if (!active) return;
-      }
-      await this.jobs.finish(queued.id, failures, missing.length > 0);
+        return { exerciseId, failures };
+      });
     } catch (error) {
-      console.error('[Cloze generation worker]', error);
-      if (runningId) {
-        try { await this.jobs.fail(runningId); }
-        catch (saveError) { console.error('[Cloze generation failure state]', saveError); }
-      }
-    }
-    finally { this.working = false; }
+      if (id) await this.jobs.fail(id, error instanceof Error ? error.message : 'Nie udało się wygenerować ćwiczenia.');
+      else console.error('[Cloze generation worker]', error);
+    } finally { this.working = false; }
   }
-
 }

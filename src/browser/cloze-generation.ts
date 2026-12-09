@@ -2,7 +2,7 @@
 const jobTabs = document.getElementById("cloze-job-tabs")!;
 const jobs = document.getElementById("cloze-jobs")!;
 const historyRefresh = document.getElementById("cloze-history-refresh") as HTMLButtonElement;
-let allSessions: any[] = [];
+let allJobs: any[] = [];
 let selectedHistoryStatus = "all";
 let historyBusy = false;
 let historyRefreshRequested = false;
@@ -20,7 +20,7 @@ function renderHistory() {
   const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', ready: 'Gotowe', failed: 'Przerwane' };
   for (const state of statuses) {
     const button = document.createElement('button'); button.type = 'button';
-    const amount = state === 'all' ? allSessions.length : allSessions.filter((item) => item.status === state).length;
+    const amount = state === 'all' ? allJobs.length : allJobs.filter((item) => item.status === state).length;
     button.textContent = `${labels[state]} (${amount})`;
     button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(state === selectedHistoryStatus));
     button.addEventListener('click', () => { selectedHistoryStatus = state; renderHistory(); });
@@ -29,7 +29,7 @@ function renderHistory() {
   const table = document.createElement('table'); table.className = 'job-table';
   table.innerHTML = '<thead><tr><th>Utworzono</th><th>Stan</th><th>Postęp</th><th>Informacja</th></tr></thead>';
   const body = document.createElement('tbody');
-  const visible = allSessions.filter((item) => selectedHistoryStatus === 'all' || item.status === selectedHistoryStatus);
+  const visible = allJobs.filter((item) => selectedHistoryStatus === 'all' || item.status === selectedHistoryStatus);
   for (const item of visible) {
     const row = document.createElement('tr');
     const created = document.createElement('td'); created.textContent = new Date(item.createdAt).toLocaleString('pl-PL');
@@ -52,7 +52,7 @@ async function loadHistory(manual = false) {
   }
   historyBusy = true;
   if (manual) { historyRefresh.disabled = true; historyRefresh.textContent = 'Odświeżanie…'; }
-  try { allSessions = await request('/api/cloze/sessions'); renderHistory(); }
+  try { allJobs = await request('/api/cloze/generation-jobs'); renderHistory(); }
   catch (cause: any) {
     jobs.textContent = `Nie udało się odczytać stanu generowania: ${cause.message}`;
   }

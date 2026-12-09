@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { StudySessionPort } from './study-session.port';
+import type { StudyQueuePort } from './study-queue.port';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type StudyAttempt } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -13,9 +13,6 @@ import { dayKey } from '../shared/study-day';
 
 type StudyDb = PrismaService | Prisma.TransactionClient;
 type Kind = 'due' | 'reinforcement' | 'new';
-function awaitsReinforcement(attempt: StudyAttempt): boolean {
-  return attempt.rating === Rating.Again && (attempt.kind !== 'reinforcement' || attempt.presentationToken.startsWith('cloze:'));
-}
 type ClozeSelection = 'all' | 'review' | 'new';
 type Counts = { dueCount: number; reinforcementCount: number; newCount: number; nextDueAt: Date | null };
 type Candidate = { lexicalSenseId: string; sense: Record<string, unknown>; kind: Kind; presentationToken: string };
@@ -39,18 +36,16 @@ function publicSense(sense: StudyMeaning): Record<string, unknown> {
 }
 
 @Injectable()
-export class StudyService implements StudySessionPort {
+export class StudyService implements StudyQueuePort {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort, @Inject(CLOZE_RESET) private readonly clozeReset: ClozeResetPort, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort) {}
 
-  private async todayAttempts(db: StudyDb, day: string): Promise<{ latest: Map<string, StudyAttempt>; formalKind: Map<string, Kind> }> {
+  private async todayAttempts(db: StudyDb, day: string): Promise<{ latest: Map<string, StudyAttempt> }> {
     const attempts = await db.studyAttempt.findMany({ where: { dayKey: day }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] });
     const latest = new Map<string, StudyAttempt>();
-    const formalKind = new Map<string, Kind>();
     for (const attempt of attempts) {
       if (!latest.has(attempt.lexicalSenseId)) latest.set(attempt.lexicalSenseId, attempt);
-      if (attempt.kind !== 'reinforcement' && !formalKind.has(attempt.lexicalSenseId)) formalKind.set(attempt.lexicalSenseId, attempt.kind as Kind);
     }
-    return { latest, formalKind };
+    return { latest };
   }
 
   private async snapshot(db: StudyDb, now: Date, excluded: ReadonlySet<string> = new Set(), selection: ClozeSelection = 'all'): Promise<Next> {
@@ -61,22 +56,14 @@ export class StudyService implements StudySessionPort {
       this.scheduler.allScheduled(unit), this.todayAttempts(db, day), this.scheduler.revision(unit),
     ]);
     await this.scheduler.assertComplete(unit);
-    const dueIds = new Set(due.map((state) => state.lexicalSenseId));
-    const pending = [...today.latest.values()].filter((attempt) => awaitsReinforcement(attempt) && !dueIds.has(attempt.lexicalSenseId) && !excluded.has(attempt.lexicalSenseId)).sort((a, b) => a.reviewedAt.getTime() - b.reviewedAt.getTime() || a.eventId.localeCompare(b.eventId));
-    const pendingStates = pending.length ? await this.scheduler.states(pending.map((item) => item.lexicalSenseId), unit) : [];
-    const pendingById = new Map(pendingStates.map((state) => [state.lexicalSenseId, state]));
-    const reinforcement = pending.filter((attempt) => pendingById.has(attempt.lexicalSenseId));
-    const dueReinforcement = reinforcement.filter((attempt) => today.formalKind.get(attempt.lexicalSenseId) === 'due');
-    const newReinforcement = reinforcement.filter((attempt) => today.formalKind.get(attempt.lexicalSenseId) !== 'due');
     const newCount = Math.max(0, await this.meanings.count(unit) - new Set(scheduled).size);
-    const newSense = selection === 'review' || (selection === 'all' && (due.length || dueReinforcement.length)) ? null : await this.meanings.nextNewMeaning(scheduled, [...excluded], unit);
-    const selectedReinforcement = selection === 'new' ? null : dueReinforcement[0] ?? (newSense && selection === 'all' ? null : newReinforcement[0]);
-    const selectedState = selection !== 'new' && due[0] ? due[0] : selectedReinforcement ? pendingById.get(selectedReinforcement.lexicalSenseId)! : null;
+    const newSense = selection === 'review' || (selection === 'all' && due.length) ? null : await this.meanings.nextNewMeaning(scheduled, [...excluded], unit);
+    const selectedState = selection !== 'new' ? due[0] ?? null : null;
     const selectedSense = selectedState ? (await this.meanings.studyMeanings([selectedState.lexicalSenseId], unit))[0] : newSense;
-    const selected = selectedSense ? { kind: (selection !== 'new' && due[0] ? 'due' : selectedReinforcement ? 'reinforcement' : 'new') as Kind, sense: selectedSense, state: selectedState } : null;
+    const selected = selectedSense ? { kind: (selectedState ? 'due' : 'new') as Kind, sense: selectedSense, state: selectedState } : null;
     if (selected?.state) await this.scheduler.validateState(selected.state.lexicalSenseId, unit);
     return {
-      dueCount: due.length, reinforcementCount: reinforcement.length, newCount, nextDueAt: future,
+      dueCount: due.length, reinforcementCount: 0, newCount, nextDueAt: future,
       candidate: selected ? {
         lexicalSenseId: selected.sense.id, sense: publicSense(selected.sense), kind: selected.kind,
         presentationToken: token(selected.sense.id, selected.kind, selected.state?.version ?? null, today.latest.get(selected.sense.id)?.eventId ?? null, day, revision),
@@ -125,7 +112,7 @@ export class StudyService implements StudySessionPort {
       this.scheduler.state(id, unit),
       db.studyAttempt.findFirst({ where: { lexicalSenseId: id, dayKey: dayKey(now) }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
     ]);
-    const kind: Kind = !state ? 'new' : state.dueAt <= now ? 'due' : last && awaitsReinforcement(last) ? 'reinforcement' : 'new';
+    const kind: Kind = !state ? 'new' : state.dueAt <= now ? 'due' : 'new';
     if (state && kind === 'new') throw new ConflictException('To znaczenie nie jest jeszcze dostępne do oceny.');
     return { kind, state, lastEventId: last?.eventId ?? null };
   }
@@ -147,12 +134,11 @@ export class StudyService implements StudySessionPort {
           const day = dayKey(now);
           const revision = await this.scheduler.revision(prismaUnitOfWork(tx));
           const expected = token(id, current.kind, current.state?.version ?? null, current.lastEventId, day, revision);
-          const promoted = current.kind === 'due' && current.state && presentationToken === token(id, 'reinforcement', current.state.version, current.lastEventId, day, revision);
-          if (presentationToken !== expected && !promoted) throw new ConflictException('Wyświetlone znaczenie jest nieaktualne.');
+          if (presentationToken !== expected) throw new ConflictException('Wyświetlone znaczenie jest nieaktualne.');
           const highestPriority = (await this.snapshot(tx, now)).candidate;
           if (highestPriority?.lexicalSenseId !== id) throw new ConflictException('Kolejka nauki zmieniła się.');
           const kind = current.kind;
-          const fsrsReviewEventId = kind === 'reinforcement' ? null : `study:${eventId}`;
+          const fsrsReviewEventId = `study:${eventId}`;
           if (fsrsReviewEventId) await this.scheduler.applyReview(prismaUnitOfWork(tx), { reviewEventId: fsrsReviewEventId, lexicalSenseId: id, rating: rating as ReviewRating, reviewedAt: now });
           await tx.studyAttempt.create({ data: { eventId, lexicalSenseId: id, presentationToken, kind, rating: rating as number, reviewedAt: now, dayKey: day, fsrsReviewEventId } });
           return { eventId, kind, rating: rating as number, reviewedAt: now };

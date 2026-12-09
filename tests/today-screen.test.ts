@@ -8,12 +8,12 @@ const html = readFileSync(join(process.cwd(), 'public/index.html'), 'utf8');
 const script = readFileSync(join(process.cwd(), 'dist/browser/today.js'), 'utf8');
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function makeScreen(overview: unknown, options: { session?: unknown; sessionId?: string; active?: unknown; total?: number; failOverview?: boolean; htmlResponse?: boolean } = {}) {
+function makeScreen(overview: unknown, options: { session?: unknown; assignmentId?: string; active?: unknown; total?: number; failOverview?: boolean; htmlResponse?: boolean } = {}) {
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
-  if (options.sessionId) dom.window.localStorage.setItem('filippo.cloze.session', options.sessionId);
+  if (options.assignmentId) dom.window.localStorage.setItem('filippo.cloze.assignment', options.assignmentId);
   (dom.window as any).fetch = async (path: string) => {
-    if (path === '/api/today') return { ok: !options.failOverview, status: 503, headers: { get: () => options.htmlResponse ? 'text/html' : 'application/json' }, json: async () => { if (options.htmlResponse) throw new SyntaxError('The string did not match the expected pattern.'); return { ...overview as object, activeSession: options.active ?? null, vocabularyCount: options.total ?? 0 }; } };
-    if (path.startsWith('/api/cloze/sessions/')) return { ok: true, json: async () => options.session };
+    if (path === '/api/today') return { ok: !options.failOverview, status: 503, headers: { get: () => options.htmlResponse ? 'text/html' : 'application/json' }, json: async () => { if (options.htmlResponse) throw new SyntaxError('The string did not match the expected pattern.'); return { ...overview as object, activeAssignment: options.active ?? null, vocabularyCount: options.total ?? 0 }; } };
+    if (path.startsWith('/api/cloze/assignments/')) return { ok: true, json: async () => options.session };
     if (path === '/api/lexical-senses?page=1') return { ok: true, json: async () => ({ total: options.total ?? 0 }) };
     throw new Error(`Unexpected request: ${path}`);
   };
@@ -22,7 +22,7 @@ function makeScreen(overview: unknown, options: { session?: unknown; sessionId?:
 }
 
 test('today offers continuation before due reviews and new material', async () => {
-  const dom = makeScreen({ dueCount: 2, reinforcementCount: 1, newCount: 4, nextDueAt: null }, { sessionId: 'session', session: { status: 'ready', finished: false } });
+  const dom = makeScreen({ dueCount: 2, reinforcementCount: 1, newCount: 4, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
   try {
     await tick();
     assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');

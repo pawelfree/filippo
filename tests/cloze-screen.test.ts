@@ -11,24 +11,24 @@ test('study options open the selection form without reopening or changing the sa
   for (const pending of [false, true]) {
     const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
     try {
-      const saved = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
-      dom.window.localStorage.setItem('filippo.cloze.session', 'old');
+      const saved = { assignmentId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
+      dom.window.localStorage.setItem('filippo.cloze.assignment', 'old');
       dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(saved));
-      if (pending) dom.window.localStorage.setItem('filippo.cloze.pending', JSON.stringify({ sessionId: 'old', eventId: randomUUID(), position: 0 }));
+      if (pending) dom.window.localStorage.setItem('filippo.cloze.pending', JSON.stringify({ assignmentId: 'old', eventId: randomUUID(), position: 0 }));
       const calls: string[] = [];
       (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
         calls.push(`${options?.method || 'GET'} ${path}`);
         if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
-        if (path === '/api/today') return { ok: true, json: async () => ({ activeSession: null }) };
+        if (path === '/api/today') return { ok: true, json: async () => ({ activeAssignment: null }) };
         return { ok: true, json: async () => [] };
       };
       dom.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(dom.window.document.getElementById('cloze-start')!.hidden, false);
-      assert.equal(dom.window.document.getElementById('cloze-session')!.hidden, true);
+      assert.equal(dom.window.document.getElementById('cloze-exercise-panel')!.hidden, true);
       assert.equal(dom.window.document.title, 'Filippo · Opcje nauki');
       assert.equal(dom.window.document.getElementById('cloze-start-heading')!.textContent, 'Wybierz naukę');
-      assert.equal(dom.window.localStorage.getItem('filippo.cloze.session'), 'old');
+      assert.equal(dom.window.localStorage.getItem('filippo.cloze.assignment'), 'old');
       assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.draft')!), saved);
       assert.equal(calls.some((call) => call.startsWith('POST ')), false);
       assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, pending);
@@ -42,13 +42,13 @@ test('study options start the selected new session while preserving the previous
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
   try {
-    const saved = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
-    dom.window.localStorage.setItem('filippo.cloze.session', 'old');
+    const saved = { assignmentId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
+    dom.window.localStorage.setItem('filippo.cloze.assignment', 'old');
     dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(saved));
     const posts: unknown[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
-      if (path === '/api/today') return { ok: true, json: async () => ({ activeSession: { id: 'old', status: 'ready' } }) };
+      if (path === '/api/today') return { ok: true, json: async () => ({ activeAssignment: { id: 'old', status: 'ready' } }) };
       if (options?.method === 'POST') { posts.push(JSON.parse(String(options.body))); return { ok: true, json: async () => ({ id: 'new', status: 'ready', requestedCount: 1, completedCount: 1, missingCount: 0, failures: {}, current: null, finished: true }) }; }
       return { ok: true, json: async () => [] };
     };
@@ -56,8 +56,8 @@ test('study options start the selected new session while preserving the previous
     await new Promise((resolve) => setTimeout(resolve, 0));
     (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(posts, [{ count: 5, mode: 'new' }]);
-    assert.equal(dom.window.localStorage.getItem('filippo.cloze.session'), 'new');
+    assert.deepEqual(posts, [{ mode: 'new' }]);
+    assert.equal(dom.window.localStorage.getItem('filippo.cloze.assignment'), 'new');
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.draft.old')!), saved);
     assert.equal(dom.window.document.title, 'Filippo · Nauka cloze');
   } finally { dom.window.close(); }
@@ -72,7 +72,7 @@ test('study options prevent a second session while preparation is running', asyn
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
       if (options?.method === 'POST') posts++;
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
-      if (path === '/api/today') return { ok: true, json: async () => ({ activeSession: { id: 'old', status: 'running' } }) };
+      if (path === '/api/today') return { ok: true, json: async () => ({ activeAssignment: { id: 'old', status: 'running' } }) };
       return { ok: true, json: async () => [] };
     };
     dom.window.eval(script);
@@ -81,7 +81,7 @@ test('study options prevent a second session while preparation is running', asyn
     (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(posts, 0);
-    assert.match(dom.window.document.getElementById('cloze-status')!.textContent!, /Przygotowywanie ćwiczeń trwa/);
+    assert.match(dom.window.document.getElementById('cloze-status')!.textContent!, /Przygotowywanie ćwiczenia trwa/);
   } finally { dom.window.close(); }
 });
 
@@ -107,7 +107,7 @@ test('legacy and foreign pending answers are preserved and never sent to a diffe
   for (const originalSession of [undefined, 'other']) {
     const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?resume=active', runScripts: 'outside-only' });
     try {
-      const saved = { eventId: randomUUID(), position: 0, responses: { word: 'x' }, ...(originalSession ? { sessionId: originalSession } : {}) };
+      const saved = { eventId: randomUUID(), position: 0, responses: { word: 'x' }, ...(originalSession ? { assignmentId: originalSession } : {}) };
       dom.window.localStorage.setItem('filippo.cloze.pending', JSON.stringify(saved));
       let posts = 0;
       (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
@@ -130,17 +130,17 @@ test('switching sessions preserves the old local draft', async () => {
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?resume=new', runScripts: 'outside-only' });
   try {
-    const old = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 1, stage: 'typing' };
-    dom.window.localStorage.setItem('filippo.cloze.session', 'old');
+    const old = { assignmentId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 1, stage: 'typing' };
+    dom.window.localStorage.setItem('filippo.cloze.assignment', 'old');
     dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(old));
     const current = { position: 0, kind: 'new', exercise: { sentence_pl: 'Przerwa.', answer_keys: { a: { fragments: { word: 'tregua' } } }, prompt: [{ gap_id: 'word' }] } };
     (dom.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview'
       ? { dueCount: 0, reinforcementCount: 0, newCount: 1 }
-      : path === '/api/cloze/sessions' ? [] : { id: 'new', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current, finished: false } });
+      : path === '/api/cloze/assignments' ? [] : { id: 'new', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current, finished: false } });
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('filippo.cloze.draft.old')!), old);
-    assert.equal(dom.window.localStorage.getItem('filippo.cloze.session'), 'new');
+    assert.equal(dom.window.localStorage.getItem('filippo.cloze.assignment'), 'new');
   } finally { dom.window.close(); }
 });
 
@@ -151,17 +151,17 @@ test('review shortcut starts only when there is no saved session', async () => {
     const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
     try {
       const posts: unknown[] = [];
-      if (saved) dom.window.localStorage.setItem('filippo.cloze.session', 'existing');
+      if (saved) dom.window.localStorage.setItem('filippo.cloze.assignment', 'existing');
       (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
         if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
         if (options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
-        if (path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [] };
+        if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
         return { ok: true, json: async () => ({ id: 'existing', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: null, finished: !saved }) };
       };
       dom.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(posts.length, saved ? 0 : 1);
-      if (!saved) assert.deepEqual(posts[0], { mode: 'review' });
+      if (!saved) assert.deepEqual(posts[0], { mode: 'all' });
       assert.equal(dom.window.location.search, '');
     } finally { dom.window.close(); }
   }
@@ -172,21 +172,21 @@ test('review shortcut starts after a locally saved session has finished', async 
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
   try {
-    dom.window.localStorage.setItem('filippo.cloze.session', 'finished');
+    dom.window.localStorage.setItem('filippo.cloze.assignment', 'finished');
     const posts: unknown[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
-      if (path === '/api/cloze/sessions' && options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
-      if (path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [] };
+      if (path === '/api/cloze/assignments' && options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
+      if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
       return { ok: true, json: async () => ({ id: 'finished', status: 'ready', requestedCount: 1, completedCount: 1, missingCount: 0, failures: {}, current: null, finished: true }) };
     };
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(posts, [{ mode: 'review' }]);
+    assert.deepEqual(posts, [{ mode: 'all' }]);
   } finally { dom.window.close(); }
 });
 
-test('cloze reinforcement offers Again and OK and confirms the default with Enter', async () => {
+test('a previously assigned exercise offers four FSRS ratings and confirms with Enter', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
@@ -198,7 +198,7 @@ test('cloze reinforcement offers Again and OK and confirms the default with Ente
     const sent: any[] = [];
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
       if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 1, newCount: 0 };
-      if (path === '/api/cloze/sessions' && !options?.method) return [];
+      if (path === '/api/cloze/assignments' && !options?.method) return [];
       if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
       return started;
     } });
@@ -209,11 +209,11 @@ test('cloze reinforcement offers Again and OK and confirms the default with Ente
     (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     const visible = [...window.document.querySelectorAll<HTMLButtonElement>('#cloze-ratings button')].filter((button) => !button.hidden);
-    assert.deepEqual(visible.map((button) => button.textContent), ['Again', 'OK']);
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /OK/);
+    assert.deepEqual(visible.map((button) => button.textContent), ['Again', 'Hard', 'Good', 'Easy']);
+    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Easy/);
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(sent[0].rating, 3);
+    assert.equal(sent[0].rating, 4);
   } finally { dom.window.close(); }
 });
 
@@ -229,7 +229,7 @@ test('cloze counts incorrect runs and lets the learner confirm the proposed FSRS
     const sent: any[] = [];
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
       if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 0, newCount: 1 };
-      if (path === '/api/cloze/sessions' && !options?.method) return [];
+      if (path === '/api/cloze/assignments' && !options?.method) return [];
       if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
       return started;
     } });
@@ -257,7 +257,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
   try {
     const { window } = dom;
     const card = { position: 0, exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' sono ' }, { gap_id: 'g3' }] } };
-    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/sessions' && !options?.method ? [] : { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false } });
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false } });
     window.eval(script);
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -277,7 +277,7 @@ test('cloze start separates reviews from new meanings', async () => {
     const posts: any[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 1, newCount: 2 }) };
-      if (path === '/api/cloze/sessions' && options?.method === 'POST') {
+      if (path === '/api/cloze/assignments' && options?.method === 'POST') {
         posts.push(JSON.parse(String(options.body)));
         return { ok: true, json: async () => ({ id: `session-${posts.length}`, status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: null, finished: true }) };
       }
@@ -289,11 +289,11 @@ test('cloze start separates reviews from new meanings', async () => {
     assert.equal(dom.window.document.getElementById('cloze-overview-reinforcement')!.textContent, '1');
     (dom.window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(posts[0], { mode: 'review' });
+    assert.deepEqual(posts[0], { mode: 'all' });
     (dom.window.document.getElementById('cloze-new') as HTMLButtonElement).click();
     (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(posts[1], { count: 5, mode: 'new' });
+    assert.deepEqual(posts[1], { mode: 'new' });
   } finally { dom.window.close(); }
 });
 
@@ -310,7 +310,7 @@ test('cloze joins adjacent gaps and saves the single complete answer', async () 
     (window as any).fetch = async (_path: string, options?: RequestInit) => {
       if (_path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: answered ? 0 : 1 }) };
       if (_path === '/api/cloze/overview') return { ok: false, status: 404, json: async () => ({ message: 'Nie znaleziono zasobu.' }) };
-      if (_path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [] };
+      if (_path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
       if (options?.method === 'POST' && _path.endsWith('/answers')) {
         answered = true;
         submitted.push(JSON.parse(String(options.body)));
@@ -337,9 +337,9 @@ test('cloze joins adjacent gaps and saves the single complete answer', async () 
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(submitted[0].responses, { g1: 'una', g2: 'tregua' });
     assert.equal(submitted[0].rating, 4);
-    assert.equal(window.document.getElementById('cloze-session-new')!.textContent, '0');
+    assert.equal(window.document.getElementById('cloze-current-new')!.textContent, '0');
     assert.equal(window.document.getElementById('cloze-card')!.hidden, true);
-    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Sesja zakończona');
+    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Na teraz wszystko gotowe');
   } finally { dom.window.close(); }
 });
 
@@ -349,18 +349,18 @@ test('missing saved cloze session returns to the start form', async () => {
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
-    window.localStorage.setItem('filippo.cloze.session', 'deleted-session');
+    window.localStorage.setItem('filippo.cloze.assignment', 'deleted-session');
     (window as any).fetch = async (path: string) => path === '/api/study/overview'
       ? { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 1 }) }
-      : path === '/api/cloze/sessions'
+      : path === '/api/cloze/assignments'
       ? { ok: true, json: async () => [] }
       : { ok: false, status: 404, json: async () => ({ message: 'Nie znaleziono sesji cloze.' }) };
     window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-start')!.hidden, false);
-    assert.equal(window.document.getElementById('cloze-session')!.hidden, true);
-    assert.equal(window.localStorage.getItem('filippo.cloze.session'), null);
-    assert.match(window.document.getElementById('cloze-status')!.textContent!, /Rozpocznij nową/);
+    assert.equal(window.document.getElementById('cloze-exercise-panel')!.hidden, true);
+    assert.equal(window.localStorage.getItem('filippo.cloze.assignment'), null);
+    assert.match(window.document.getElementById('cloze-status')!.textContent!, /Rozpocznij naukę ponownie/);
   } finally { dom.window.close(); }
 });
 
@@ -378,7 +378,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     let answered = false;
     (window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 1 }) };
-      if (path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [] };
+      if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
       if (path.endsWith('/answers')) {
         answered = true;
         return { ok: true, json: async () => ({ ...advanced, accepted: { correct: false, rating: 1, sentence: 'La tregua è breve.', exercise: first.exercise } }) };
@@ -395,12 +395,12 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     assert.equal((window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value, 'errore');
     assert.equal(window.document.getElementById('cloze-solution')!.textContent, 'La tregua è breve.');
     assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
-    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie 1 z 2');
+    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie');
     const resume = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
     try {
-      resume.window.localStorage.setItem('filippo.cloze.session', 'session-2');
+      resume.window.localStorage.setItem('filippo.cloze.assignment', 'session-2');
       resume.window.localStorage.setItem('filippo.cloze.draft', window.localStorage.getItem('filippo.cloze.draft')!);
-      (resume.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/cloze/sessions' ? [] : path === '/api/study/overview' ? { dueCount: 1, reinforcementCount: 0, newCount: 1 } : started });
+      (resume.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/cloze/assignments' ? [] : path === '/api/study/overview' ? { dueCount: 1, reinforcementCount: 0, newCount: 1 } : started });
       resume.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(resume.window.document.getElementById('cloze-polish')!.textContent, 'Krótka przerwa.');
@@ -410,7 +410,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Długi dzień.');
     assert.equal(window.document.getElementById('cloze-feedback')!.hidden, true);
-    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie 2 z 2');
+    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie');
   } finally { dom.window.close(); }
 });
 
@@ -423,7 +423,7 @@ test('queued cloze session shows generation progress separately from study progr
     const running = { id: 'session-1', status: 'running', requestedCount: 5, completedCount: 0, generation: { processed: 2, total: 5 }, failures: {}, current: null, finished: false };
     (window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 2, reinforcementCount: 1, newCount: 3 }) };
-      return { ok: true, json: async () => path === '/api/cloze/sessions' && !options?.method ? [{ ...running, createdAt: '2026-11-03T10:00:00.000Z' }] : running };
+      return { ok: true, json: async () => path === '/api/cloze/assignments' && !options?.method ? [{ ...running, createdAt: '2026-11-03T10:00:00.000Z' }] : running };
     };
     window.eval(script);
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
@@ -434,7 +434,7 @@ test('queued cloze session shows generation progress separately from study progr
     assert.equal(window.document.getElementById('cloze-new')!.textContent, 'Poczekaj');
     assert.equal(window.document.getElementById("cloze-history"), null);
     assert.equal(window.document.getElementById("cloze-overview-due")!.textContent, "2");
-    assert.equal(window.document.getElementById("cloze-session-reinforcement")!.textContent, "1");
+    assert.equal(window.document.getElementById("cloze-current-reinforcement")!.textContent, "1");
   } finally { dom.window.close(); }
 });
 
@@ -447,7 +447,7 @@ test('generation failure is shown once per meaning and offers a retry', async ()
     const failure = { id: 'session-failed', status: 'failed', requestedCount: 10, completedCount: 0, missingCount: 1, generation: { processed: 1, total: 5 }, failures: Object.fromEntries([1, 2, 3, 4].map((position) => [`sense:1:${position}`, 'Nie udało się połączyć z OpenAI.'])), failureLabels: { sense: 'pagnotta — utrzymanie' }, current: null, finished: true };
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
       if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 1 }) };
-      if (path === '/api/cloze/sessions' && !options?.method) return { ok: true, json: async () => [{ ...failure, createdAt: '2026-11-03T10:00:00.000Z' }] };
+      if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [{ ...failure, createdAt: '2026-11-03T10:00:00.000Z' }] };
       if (path.endsWith('/retry-generation')) {
         retried += 1;
         return { ok: true, json: async () => ({ ...failure, status: 'queued', missingCount: 1, generation: { processed: 0, total: 1 }, failures: {}, finished: false }) };
@@ -484,7 +484,57 @@ test('failed study overview shows an error instead of empty cloze counters', asy
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(dom.window.document.getElementById('cloze-overview-due')!.textContent, 'Błąd');
-    assert.equal(dom.window.document.getElementById('cloze-session-reinforcement')!.textContent, 'Błąd');
+    assert.equal(dom.window.document.getElementById('cloze-current-reinforcement')!.textContent, 'Błąd');
     assert.match(dom.window.document.getElementById('cloze-overview-note')!.textContent!, /Nie udało się pobrać liczników/);
+  } finally { dom.window.close(); }
+});
+
+test('learning continues with the next FSRS exercise after an answer', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+    let creates = 0;
+    const card = (id: string, word: string) => ({ id, status: 'ready', requestedCount: 1, completedCount: 0, missingCount: 0, failures: {}, finished: false, current: { position: 0, kind: 'due', exercise: { sentence_pl: word, answer_keys: { a: { fragments: { g: word } } }, prompt: [{ gap_id: 'g' }] } } });
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 1, reinforcementCount: 0, newCount: 0, nextDueAt: null };
+      if (path === '/api/cloze/assignments' && options?.method === 'POST') { creates++; return creates === 1 ? card('one', 'casa') : card('two', 'gatto'); }
+      if (path.endsWith('/answers')) return { ...card('one', 'casa'), current: null, finished: true, completedCount: 1 };
+      return [];
+    } });
+    window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    (window.document.querySelector('[data-rating="4"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(creates, 2);
+    assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'gatto');
+  } finally { dom.window.close(); }
+});
+
+test('a rejected old pending answer remains saved until the learner discards it', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    const pending = { assignmentId: 'old', eventId: randomUUID(), position: 2, responses: { g: 'casa' }, rating: 3, mistakeCount: 0 };
+    window.localStorage.setItem('filippo.cloze.assignment', 'old');
+    window.localStorage.setItem('filippo.cloze.pending', JSON.stringify(pending));
+    (window as any).fetch = async (path: string) => {
+      if (path.endsWith('/answers')) return { ok: false, status: 409, json: async () => ({ message: 'Ta pozycja jest nieaktualna.' }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 0 }) };
+      return { ok: true, json: async () => ({ id: 'old', status: 'ready', current: null, finished: true, requestedCount: 1, completedCount: 1, missingCount: 0, failures: {} }) };
+    };
+    window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('filippo.cloze.pending')!), pending);
+    assert.equal(window.document.getElementById('cloze-discard-pending')!.hidden, false);
+    assert.match(window.document.getElementById('cloze-error')!.textContent!, /pozostaje zachowana/);
   } finally { dom.window.close(); }
 });

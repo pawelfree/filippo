@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Po dodaniu biblioteki UI sprawdź nie tylko jej instalację, ale też rzeczywiste serwowanie plików i specyficzność istniejących reguł: style `.lexical-panel button` i pól nadpisywałyby komponenty GOV.UK. Zobacz [podłączenie](runs/2026-12-09-connect-govuk-frontend.md).
+
 - W ocenie gramatyki cloze zapisuj obserwację jednocześnie z próbą i oceną FSRS, a profil odtwarzaj z trwałego dziennika na podstawie początkowej migawki. Wcześniejsze próby bez licznika pomyłek nie pozwalają odtworzyć oceny bez zgadywania. Dotyczy [jednej odpowiedzi i profilu](runs/2026-12-09-single-answer-grammar-profile.md).
 
 - Sąsiadujące luki wielowyrazowego wyrażenia pokazuj jako jedno pole, ale zachowuj identyfikatory poszczególnych luk przy zapisie i sprawdzaj jeden pełny wariant odpowiedzi. Stały tekst pomiędzy lukami nadal rozdziela pola; zobacz [wdrożenie](runs/2026-12-09-cloze-adjacent-gaps.md).

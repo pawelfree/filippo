@@ -7,11 +7,11 @@
 .input-row { display: flex; gap: 10px; margin: 10px 0; }
 .input-row input { flex: 1; min-width: 0; }
 .lexical-panel button.remove-item { width: 42px; padding: 10px; line-height: 1; font-size: 1.05rem; }
-.lexical-panel input[type="text"], .lexical-panel textarea { border: 1px solid #cfc9bd; border-radius: 8px; padding: 11px 12px; font: inherit; background: #fff; }
-.lexical-panel textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; resize: vertical; }
-.lexical-panel button { border: 0; background: #233f55; color: white; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+.lexical-panel input[type="text"]:not(.govuk-input), .lexical-panel textarea:not(.govuk-textarea) { border: 1px solid #cfc9bd; border-radius: 8px; padding: 11px 12px; font: inherit; background: #fff; }
+.lexical-panel textarea:not(.govuk-textarea) { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; resize: vertical; }
+.lexical-panel button:not(.govuk-button) { border: 0; background: #233f55; color: white; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
 .lexical-panel button.secondary { color: #233f55; background: #edf1f2; }
-.lexical-panel button:disabled { opacity: .5; cursor: not-allowed; }
+.lexical-panel button:not(.govuk-button):disabled { opacity: .5; cursor: not-allowed; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .job-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .job-tabs button[aria-selected="true"] { background: #547f68; }

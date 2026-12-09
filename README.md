@@ -50,3 +50,9 @@ Propozycje i identyfikatory weryfikacji są przechowywane w pamięci serwera prz
 - `npm start` (po zbudowaniu)
 
 Kod przeglądarki jest w `src/browser/*.ts`. `npm run build` kompiluje go do `dist/browser/*.js`, a Nest udostępnia wynik pod `/assets/`. `npm run start:dev` kompiluje skrypty przy starcie; po zmianie kodu przeglądarki uruchom to polecenie ponownie.
+
+## GOV.UK Frontend
+
+Projekt udostępnia komponenty GOV.UK Frontend 6 z własnym fontem i kolorem marki Filippo. Konfiguracja znajduje się w `src/styles/govuk.scss`; `npm run build` i `npm run start:dev` kompilują CSS i udostępniają także JavaScript biblioteki pod `/assets/`. Istniejące ekrany zachowują swoje komponenty — nowy element można zbudować z klas GOV.UK opisanych w [dokumentacji komponentów](https://design-system.service.gov.uk/components/).
+
+Przy tworzeniu ekranów używaj własnej identyfikacji Filippo, bez logo, korony i fontu GOV.UK. Teksty i interaktywne komponenty wymagają polskiej lokalizacji. Elementy nieobjęte biblioteką można stylować we własnym CSS.

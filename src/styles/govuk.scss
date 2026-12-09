@@ -1,0 +1,5 @@
+// Filippo uses the GOV.UK components without GOV.UK branding.
+@use "pkg:govuk-frontend" as * with (
+  $govuk-font-family: (Inter, system-ui, sans-serif),
+  $govuk-functional-colours: (brand: #2b694d)
+);

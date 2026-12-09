@@ -8,5 +8,6 @@
     "strict": false,
     "skipLibCheck": true
   },
-  "include": ["src/browser/*.ts"]
+  "include": ["src/browser/*.ts"],
+  "exclude": ["src/browser/govuk-init.ts"]
 }

@@ -74,6 +74,20 @@ model ExerciseGenerationJob {
   @@index([status, createdAt])
 }
 
+model BackgroundExerciseBatch {
+  id                  String   @id @default(cuid())
+  lexicalSenseIdsJson String
+  responseId          String?
+  status              String   @default("running")
+  failuresJson        String   @default("{}")
+  processed           Int      @default(0)
+  total               Int
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
 model ClozeAttempt {
   eventId        String        @id
   assignmentId   String        @unique

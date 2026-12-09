@@ -557,3 +557,16 @@ h1 em {
     min-width: 0;
   }
 }
+
+.background-generation-notice {
+  position: fixed;
+  right: govuk.govuk-spacing(4);
+  bottom: govuk.govuk-spacing(4);
+  z-index: 20;
+  max-width: map.get(govuk.$govuk-breakpoints, tablet);
+  padding: govuk.govuk-spacing(3) govuk.govuk-spacing(4);
+  background: govuk.govuk-functional-colour("text");
+  color: govuk.govuk-colour("white");
+  font-family: govuk.$govuk-font-family;
+}
+.background-generation-notice[hidden] { display: none; }

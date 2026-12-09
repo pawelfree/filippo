@@ -13,6 +13,7 @@
     <script src="/assets/cloze.js" defer></script>
   <script type="module" src="/assets/govuk-init.js"></script>
     <script src="/assets/navigation.js" defer></script>
+    <script src="/assets/background-notifications.js" defer></script>
   </head>
   <body>
     <header class="topbar">
@@ -31,13 +32,11 @@
           <span id="cloze-overview-reinforcement" hidden></span>
           <div class="study-counter"><strong id="cloze-overview-new">—</strong><span>Nowe znaczenia</span></div>
         </div>
-        <button id="cloze-review-start" type="button" disabled>Powtórz teraz</button>
-        <h3>Nowe znaczenia</h3>
         <form id="cloze-start-form" class="cloze-start-form">
-            <button id="cloze-start-submit" type="submit" disabled>Rozpocznij nowe</button>
+          <button id="cloze-review-start" type="button" disabled>Powtórz teraz</button>
+          <button id="cloze-start-submit" type="submit" disabled>Rozpocznij nowe</button>
         </form>
         <p id="cloze-overview-note" class="hint"></p>
-        <p class="hint">FSRS wyznacza termin kolejnej powtórki. Tego samego dnia zobaczysz to samo ćwiczenie.</p>
       </section>
       <section id="cloze-exercise-panel" class="lexical-panel" hidden>
         <div class="section-heading"><span>Nauka cloze</span><h2 id="cloze-progress">Przygotowywanie…</h2></div>
@@ -48,6 +47,13 @@
         </div>
         <p id="cloze-generation" class="hint"></p>
         <p id="cloze-completion" class="hint" hidden></p>
+        <section id="cloze-confirm-new" class="cloze-feedback" aria-labelledby="cloze-confirm-new-title" hidden>
+          <p id="cloze-confirm-new-title">Powtórki zostały zakończone. Czy chcesz rozpocząć naukę nowych znaczeń?</p>
+          <div class="actions">
+            <button id="cloze-confirm-new-yes" type="button">Tak, rozpocznij nowe</button>
+            <button id="cloze-confirm-new-no" class="secondary" type="button">Nie, zakończ</button>
+          </div>
+        </section>
         <p id="cloze-return" hidden><a href="/">Wróć do Dzisiaj</a></p>
         <div id="cloze-failures" class="cloze-failures" hidden></div>
         <article id="cloze-card" class="cloze-card" hidden>

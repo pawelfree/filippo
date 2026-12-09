@@ -211,3 +211,25 @@ test('cloze generation distinguishes rejected API keys, exhausted quota and tran
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey;
   }
 });
+
+test('generator persists an OpenAI response id and resumes using GET without another POST', async () => {
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldInfo = console.info;
+  const id = 'resume-sense';
+  const batch = { results: [{ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) }] };
+  const methods: string[] = []; let persisted = '';
+  process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
+  globalThis.fetch = (async (_url, options) => {
+    methods.push(options?.method || 'GET');
+    if (options?.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'resp-saved', status: 'completed', output_text: JSON.stringify(batch) }) } as Response;
+    return { ok: true, status: 200, json: async () => ({ id: 'resp-saved', status: 'completed', output_text: JSON.stringify(batch) }) } as Response;
+  }) as typeof fetch;
+  try {
+    const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
+    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+    await service.generate([id], { onResponseId: async (value) => { persisted = value; } });
+    assert.equal(persisted, 'resp-saved');
+    const result = await service.generate([id], { responseId: persisted });
+    assert.equal(result.results[0].slots.length, 4);
+    assert.deepEqual(methods, ['POST', 'GET']);
+  } finally { globalThis.fetch = oldFetch; console.info = oldInfo; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
+});

@@ -9,5 +9,6 @@ export class ClozeController {
   @Post('assignments/:id/retry-generation') retry(@Param('id') id: string) { return this.cloze.retry(id); }
   @Post('assignments/:id/answers') answer(@Param('id') id: string, @Body() body: { eventId?: unknown; responses?: unknown; rating?: unknown; mistakeCount?: unknown }) { return this.cloze.answer(id, body); }
   @Get('generation-jobs') jobs() { return this.cloze.generationJobs(); }
+  @Get('background-errors') errors() { return this.cloze.backgroundErrors(); }
   @Post('exercise-usage/reset') resetExerciseUsage() { return this.cloze.resetExerciseUsage(); }
 }

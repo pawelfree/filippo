@@ -9,6 +9,7 @@ import type { ExerciseValidatorPort } from '../exercise-catalog/exercise-validat
 import type { GenerationContextPort } from './generation-context.port';
 
 import type { Exercise, GenerationResult } from './exercise.types';
+import { BackgroundResponseUnavailable, type ExerciseGenerationResume } from './exercise-generator.port';
 export type { Exercise, GenerationResult } from './exercise.types';
 
 const root = join(process.cwd(), '.ai/docs/generate-lexical-exercises');
@@ -37,23 +38,27 @@ function openAiGenerationFailure(status: number, body: unknown): Error {
 
 export class ExerciseGenerator {
   constructor(private readonly input: ExerciseInputPort, private readonly source: GenerationContextPort, private readonly validator: ExerciseValidatorPort) {}
-  async generate(ids: string[]): Promise<GenerationResult> {
+  async generate(ids: string[], resume?: ExerciseGenerationResume): Promise<GenerationResult> {
     if (!process.env.OPENAI_API_KEY) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
-    const { taxonomy, taxonomyHash, profile: activeProfile } = await this.source.get();
-    if (activeProfile.taxonomy?.sha256 !== taxonomyHash || activeProfile.taxonomy?.schema_version !== taxonomy.schema_version) throw new ConflictException('Profil i taksonomia mają różne wersje.');
-    const lexical = (await this.input.prepare(ids)).lexical_senses;
-    const context = {
-      lexical_senses: lexical,
-      taxonomy: projectTaxonomyForGeneration(taxonomy, taxonomyHash),
-      competence_profile: {
-        taxonomy: activeProfile.taxonomy, estimated_user_level: activeProfile.estimated_user_level,
-        competencies: activeProfile.competencies,
-      },
-    };
-    const instructions = `${readFileSync(join(root, 'SKILL.md'), 'utf8')}\n\n${reference('generation_rules.md')}\n\nExercise schema:\n${reference('exercise.schema.json')}\n\nBatch schema:\n${reference('generation_result.schema.json')}\n\nThe server has already validated the complete profile and taxonomy files, including their schema versions and SHA-256. The input contains every taxonomy category, construction, variant and relation plus every learner competency, projected to fields needed for exercise selection. The original file hash is supplied for consistency; do not hash this projection or reject it for omitting editorial metadata. Apply the skill rules to these candidates. Return the batch JSON object only. Every successful exercise requires a full Polish sentence_pl. A failure slot must state attempts (0–3) and reason.`;
+    let context: Record<string, unknown> | undefined;
+    let instructions = '';
+    if (!resume?.responseId) {
+      const { taxonomy, taxonomyHash, profile: activeProfile } = await this.source.get();
+      if (activeProfile.taxonomy?.sha256 !== taxonomyHash || activeProfile.taxonomy?.schema_version !== taxonomy.schema_version) throw new ConflictException('Profil i taksonomia mają różne wersje.');
+      const lexical = (await this.input.prepare(ids)).lexical_senses;
+      context = {
+        lexical_senses: lexical,
+        taxonomy: projectTaxonomyForGeneration(taxonomy, taxonomyHash),
+        competence_profile: {
+          taxonomy: activeProfile.taxonomy, estimated_user_level: activeProfile.estimated_user_level,
+          competencies: activeProfile.competencies,
+        },
+      };
+      instructions = `${readFileSync(join(root, 'SKILL.md'), 'utf8')}\n\n${reference('generation_rules.md')}\n\nExercise schema:\n${reference('exercise.schema.json')}\n\nBatch schema:\n${reference('generation_result.schema.json')}\n\nThe server has already validated the complete profile and taxonomy files, including their schema versions and SHA-256. The input contains every taxonomy category, construction, variant and relation plus every learner competency, projected to fields needed for exercise selection. The original file hash is supplied for consistency; do not hash this projection or reject it for omitting editorial metadata. Apply the skill rules to these candidates. Return the batch JSON object only. Every successful exercise requires a full Polish sentence_pl. A failure slot must state attempts (0–3) and reason.`;
+    }
     const url = process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses';
     const headers = { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' };
-    const request = async (endpoint: string, options: RequestInit): Promise<any> => {
+    const request = async (endpoint: string, options: RequestInit, isResume = false): Promise<any> => {
       let response: Response;
       try { response = await fetch(endpoint, options); }
       catch (error) {
@@ -65,17 +70,21 @@ export class ExerciseGenerator {
       let body: any;
       try { body = await response.json(); } catch { throw new BadGatewayException('OpenAI zwróciło nieczytelną odpowiedź.'); }
       if (!response.ok) {
+        if (isResume && response.status === 404) throw new BackgroundResponseUnavailable('Nie można odzyskać wcześniejszego zlecenia OpenAI.');
         const code = typeof body?.error?.code === 'string' ? body.error.code : undefined;
         console.error('[Cloze generation API failure]', { lexicalSenseIds: ids, status: response.status, code });
         throw openAiGenerationFailure(response.status, body);
       }
       return body;
     };
-    let raw = await request(url, {
-      method: 'POST', headers,
-      body: JSON.stringify({ model, instructions, input: JSON.stringify(context), max_output_tokens: 12000 + (ids.length - 1) * 5000, background: true }),
-      signal: AbortSignal.timeout(60_000),
-    }) as { id?: string; status?: string; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
+    let raw: { id?: string; status?: string; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> } = resume?.responseId
+      ? await request(`${url}/${encodeURIComponent(resume.responseId)}`, { headers, signal: AbortSignal.timeout(30_000) }, true)
+      : await request(url, {
+        method: 'POST', headers,
+        body: JSON.stringify({ model, instructions, input: JSON.stringify(context), max_output_tokens: 12000 + (ids.length - 1) * 5000, background: true }),
+        signal: AbortSignal.timeout(60_000),
+      });
+    if (!resume?.responseId && raw.id && resume?.onResponseId) await resume.onResponseId(raw.id);
     const deadline = Date.now() + 15 * 60_000;
     let pollFailures = 0;
     while (raw.status === 'queued' || raw.status === 'in_progress') {
@@ -83,20 +92,20 @@ export class ExerciseGenerator {
       if (Date.now() >= deadline) throw new BadGatewayException('OpenAI nie zakończyło generowania w ciągu 15 minut.');
       await new Promise((resolve) => setTimeout(resolve, 2000));
       try {
-        raw = await request(`${url}/${encodeURIComponent(raw.id)}`, { headers, signal: AbortSignal.timeout(30_000) });
+        raw = await request(`${url}/${encodeURIComponent(raw.id)}`, { headers, signal: AbortSignal.timeout(30_000) }, true);
         pollFailures = 0;
       } catch (error) {
         if (!(error instanceof BadGatewayException) || ++pollFailures >= 3) throw error;
       }
     }
-    if (raw.status === 'incomplete') throw new BadGatewayException(raw.incomplete_details?.reason === 'max_output_tokens' ? 'OpenAI przerwało generowanie po osiągnięciu limitu długości odpowiedzi.' : 'OpenAI zwróciło niepełną odpowiedź.');
-    if (raw.status !== 'completed') throw new BadGatewayException(`OpenAI zakończyło generowanie stanem: ${raw.status || 'nieznany'}.`);
+    if (raw.status === 'incomplete') throw new BackgroundResponseUnavailable(raw.incomplete_details?.reason === 'max_output_tokens' ? 'OpenAI przerwało generowanie po osiągnięciu limitu długości odpowiedzi.' : 'OpenAI zwróciło niepełną odpowiedź.');
+    if (raw.status !== 'completed') throw new BackgroundResponseUnavailable(`OpenAI zakończyło generowanie stanem: ${raw.status || 'nieznany'}.`);
     console.info('[Cloze generation response]', { lexicalSenseIds: ids, status: raw.status, response: raw });
     const text = raw.output_text || raw.output?.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text).join('');
     const generated = parseJson<GenerationResult>(text || '', {} as GenerationResult);
-    if (!validateResult(generated) || generated.results.length !== ids.length || new Set(generated.results.map((result) => result.lexical_sense_id)).size !== ids.length || generated.results.some((result) => !ids.includes(result.lexical_sense_id))) throw new BadGatewayException('OpenAI zwróciło niepoprawną serię ćwiczeń.');
+    if (!validateResult(generated) || generated.results.length !== ids.length || new Set(generated.results.map((result) => result.lexical_sense_id)).size !== ids.length || generated.results.some((result) => !ids.includes(result.lexical_sense_id))) throw new BackgroundResponseUnavailable('OpenAI zwróciło niepoprawną serię ćwiczeń.');
     const exerciseIds = generated.results.flatMap((result) => result.slots.flatMap((slot) => slot.exercise ? [slot.exercise.exercise_id] : []));
-    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4 || result.slots.some((slot) => slot.exercise && !this.validator.valid(slot.exercise, result.lexical_sense_id, slot.position)))) throw new BadGatewayException('OpenAI zwróciło niespójne ćwiczenia.');
+    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4 || result.slots.some((slot) => slot.exercise && !this.validator.valid(slot.exercise, result.lexical_sense_id, slot.position)))) throw new BackgroundResponseUnavailable('OpenAI zwróciło niespójne ćwiczenia.');
     return generated;
   }
 }

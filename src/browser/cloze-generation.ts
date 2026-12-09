@@ -16,8 +16,8 @@ function generationProgress(data: any) {
 }
 function renderHistory() {
   jobTabs.replaceChildren(); jobs.replaceChildren();
-  const statuses = ['all', 'running', 'queued', 'ready', 'failed'];
-  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', ready: 'Gotowe', failed: 'Przerwane' };
+  const statuses = ['all', 'running', 'queued', 'waiting', 'ready', 'failed'];
+  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje ponowienia', ready: 'Gotowe', failed: 'Przerwane' };
   for (const state of statuses) {
     const button = document.createElement('button'); button.type = 'button';
     const amount = state === 'all' ? allJobs.length : allJobs.filter((item) => item.status === state).length;

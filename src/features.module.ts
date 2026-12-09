@@ -24,6 +24,9 @@ import { EXERCISE_JOB_STORE } from './exercise-generation/exercise-job-store.por
 import { PrismaExerciseJobStore } from './cloze/prisma-exercise-job-store';
 import { EXERCISE_JOB_RUNNER } from './exercise-generation/exercise-job-runner.port';
 import { ExerciseGenerationWorker } from './exercise-generation/exercise-generation.worker';
+import { BackgroundExerciseWorker } from './exercise-generation/background-exercise.worker';
+import { BACKGROUND_BATCH_STORE } from './exercise-generation/background-batch-store.port';
+import { PrismaBackgroundBatchStore } from './exercise-generation/prisma-background-batch-store';
 import { EXERCISE_GENERATOR } from './exercise-generation/exercise-generator.port';
 import { PrismaService } from './database/prisma.service';
 import { MEANING_CATALOG, type MeaningCatalogPort } from './meaning-catalog/meaning-catalog.port';
@@ -85,7 +88,7 @@ export class StudyModule {}
 export class ProgressModule {}
 @Module({ imports: [ExerciseInputModule, ProfileModule, ExerciseCatalogModule], providers: [{ provide: EXERCISE_GENERATOR, useFactory: (input: ExerciseInputPort, source: GenerationContextPort, validator: ExerciseValidatorPort) => new ExerciseGenerator(input, source, validator), inject: [EXERCISE_INPUT, GENERATION_CONTEXT, EXERCISE_VALIDATOR] }], exports: [EXERCISE_GENERATOR] })
 export class ExerciseGenerationModule {}
-@Module({ imports: [ExerciseGenerationModule, ExerciseCatalogModule], providers: [ExerciseGenerationWorker, { provide: EXERCISE_JOB_RUNNER, useExisting: ExerciseGenerationWorker }, PrismaExerciseJobStore, { provide: EXERCISE_JOB_STORE, useExisting: PrismaExerciseJobStore }], exports: [EXERCISE_JOB_RUNNER] })
+@Module({ imports: [ExerciseGenerationModule, ExerciseCatalogModule, ExerciseInputModule], providers: [ExerciseGenerationWorker, BackgroundExerciseWorker, PrismaBackgroundBatchStore, { provide: BACKGROUND_BATCH_STORE, useExisting: PrismaBackgroundBatchStore }, { provide: EXERCISE_JOB_RUNNER, useExisting: ExerciseGenerationWorker }, PrismaExerciseJobStore, { provide: EXERCISE_JOB_STORE, useExisting: PrismaExerciseJobStore }], exports: [EXERCISE_JOB_RUNNER] })
 export class ExerciseJobsModule {}
 @Module({ providers: [DefaultAnswerEvaluator, { provide: ANSWER_EVALUATOR, useExisting: DefaultAnswerEvaluator }], exports: [ANSWER_EVALUATOR] })
 export class AnswerEvaluationModule {}

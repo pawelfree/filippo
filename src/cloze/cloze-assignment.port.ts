@@ -12,6 +12,7 @@ export interface ClozeAssignmentPort {
   get(id: string): Promise<ClozeView>;
   retry(id: string): Promise<ClozeView>;
   generationJobs(): Promise<unknown[]>;
+  backgroundErrors(): Promise<Array<{ id: string }>>;
   answer(id: string, body: ClozeAnswerInput): Promise<ClozeView & { accepted: { correct: boolean; rating: number; kind: string; sentence: string; exercise: Omit<Exercise, 'success_checks_by_answer_key'> } }>;
   resetExerciseUsage(): Promise<{ cleared: number }>;
 }

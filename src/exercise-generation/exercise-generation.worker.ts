@@ -41,6 +41,10 @@ export class ExerciseGenerationWorker implements OnModuleInit, OnModuleDestroy {
       const batch = Math.max(0, ...present.map((row) => row.batch)) + 1;
       const generated = await this.generator.generate([job.lexicalSenseId]);
       await this.jobs.complete(job.id, async (unit) => {
+        const latest = await this.exercises.findBySenses([job.lexicalSenseId], unit);
+        const knownIds = new Set(present.map((row) => row.id));
+        const added = latest.find((row) => !knownIds.has(row.id) && this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), job.lexicalSenseId, row.position));
+        if (added) return { exerciseId: added.id, failures: {} };
         let exerciseId: string | null = null;
         const failures: Record<string, string> = {};
         for (const slot of generated.results[0].slots) {

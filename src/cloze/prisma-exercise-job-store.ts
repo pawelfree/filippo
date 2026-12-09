@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
+import { parseJson } from '../shared/json';
 import type { ExerciseJobStore } from '../exercise-generation/exercise-job-store.port';
 
 @Injectable()
@@ -12,7 +13,12 @@ export class PrismaExerciseJobStore implements ExerciseJobStore {
     await this.db.clozeAssignment.updateMany({ where: { status: 'preparing', generationJob: { is: { status: 'failed' } } }, data: { status: 'failed' } });
   }
   async claimNext() {
-    const queued = await this.db.exerciseGenerationJob.findFirst({ where: { status: 'queued', assignmentId: { not: null } }, include: { assignment: true }, orderBy: { createdAt: 'asc' } });
+    const [queuedJobs, background] = await Promise.all([
+      this.db.exerciseGenerationJob.findMany({ where: { status: 'queued', assignmentId: { not: null } }, include: { assignment: true }, orderBy: { createdAt: 'asc' } }),
+      this.db.backgroundExerciseBatch.findMany({ where: { status: { in: ['running', 'waiting'] } }, select: { lexicalSenseIdsJson: true } }),
+    ]);
+    const reserved = new Set(background.flatMap((batch) => parseJson<string[]>(batch.lexicalSenseIdsJson, [])));
+    const queued = queuedJobs.find((job) => job.assignment && !reserved.has(job.assignment.lexicalSenseId));
     if (!queued?.assignment) return null;
     const claimed = await this.db.exerciseGenerationJob.updateMany({ where: { id: queued.id, status: 'queued' }, data: { status: 'running' } });
     return claimed.count ? { id: queued.id, assignmentId: queued.assignment.id, lexicalSenseId: queued.assignment.lexicalSenseId, kind: queued.assignment.kind, createdAt: queued.assignment.createdAt } : null;

@@ -27,6 +27,7 @@ async function waitFor(predicate: () => boolean | Promise<boolean>): Promise<voi
 test('user reviews existing senses, corrects a generated sense, and saves only the selection', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-lexical-'));
   const databaseUrl = `file:${join(directory, 'test.db')}`;
+  process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION = '1';
   process.env.DATABASE_URL = databaseUrl;
   process.env.OPENAI_API_KEY = 'test-key';
   process.env.OPENAI_MODEL = 'test-model';

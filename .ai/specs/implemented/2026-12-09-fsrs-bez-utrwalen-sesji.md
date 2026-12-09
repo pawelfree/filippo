@@ -3,6 +3,7 @@
 Status: implemented
 Implemented: 2026-12-09 — mechanizm FSRS, rotacja ćwiczeń oraz pojedyncza obserwacja gramatyczna; testy 94/94.
 Updated: 2026-12-09 — użytkownik potwierdził, że dawnych sesji nie ma; usunięto ścieżki zgodności z ich formatem.
+Updated: 2026-12-09 — po rozpoczęciu od powtórek przejście do nowych znaczeń wymaga potwierdzenia; rozpoczęcie od nowych nie wymaga pytania.
 Created: 2026-12-09
 
 ## Problem

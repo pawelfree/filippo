@@ -31,7 +31,7 @@ export class ClozeService implements ClozeAssignmentPort {
     if (!['all', 'review', 'new'].includes(String(modeInput))) throw new BadRequestException('Niepoprawny tryb nauki.');
     const mode = modeInput as 'all' | 'review' | 'new';
     const baseline = await this.scheduler.reviewSnapshot();
-    const [selected] = await this.study.selectForCloze(1, mode);
+    const [selected] = await this.study.selectForCloze(1, mode, true);
     if (!selected) throw new BadRequestException('Nie ma teraz dostępnych znaczeń w wybranym trybie.');
     const id = selected.lexicalSenseId, at = new Date();
     const [rows, used, last] = await Promise.all([
@@ -46,7 +46,7 @@ export class ClozeService implements ClozeAssignmentPort {
     const assignment = await this.prisma.clozeAssignment.create({ data: {
       lexicalSenseId: id, exerciseId: current?.id, kind: selected.kind, status: current ? 'ready' : 'preparing', createdAt: at,
       reviewSnapshotJson: JSON.stringify(baseline.filter((review) => review.lexicalSenseId === id).map((review) => review.reviewEventId)),
-      ...(!current ? { generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([id]) } } } : {}),
+      ...(!current && rows.length ? { generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([id]) } } } : {}),
     } });
     return this.get(assignment.id);
   }
@@ -55,14 +55,22 @@ export class ClozeService implements ClozeAssignmentPort {
     return row ? { id: row.id, status: row.status === 'preparing' ? (row.generationJob?.status === 'running' ? 'running' : 'queued') : row.status, updatedAt: row.updatedAt } : null;
   }
   async get(id: string) {
-    const row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
+    let row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
     if (!row) throw new NotFoundException('Nie znaleziono ćwiczenia.');
-    const job = row.generationJob, failures = parseJson<Record<string, string>>(job?.failuresJson || '{}', {});
+    if (row.status === 'preparing' && !row.generationJob) {
+      const available = (await this.exercises.findBySenses([row.lexicalSenseId])).find((item) => this.validator.valid(parseJson<Exercise>(item.contentJson, {} as Exercise), row!.lexicalSenseId, item.position));
+      if (available) {
+        await this.prisma.clozeAssignment.updateMany({ where: { id, status: 'preparing', exerciseId: null }, data: { exerciseId: available.id, status: 'ready' } });
+        row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
+        if (!row) throw new NotFoundException('Nie znaleziono ćwiczenia.');
+      }
+    }
+    const job = row.generationJob, failures = row.status === 'ready' || row.status === 'answered' ? {} : parseJson<Record<string, string>>(job?.failuresJson || '{}', {});
     const senses = Object.keys(failures).length ? await this.meanings.studyMeanings([row.lexicalSenseId]) : [];
     const labels = Object.fromEntries(senses.map((sense) => [sense.id, `${sense.lexicalItem} — ${sense.definition}`]));
     const status = row.status === 'preparing' ? (job?.status === 'running' ? 'running' : 'queued') : row.status === 'answered' ? 'ready' : row.status;
     const base = { id, status,
-      generation: { processed: job?.processed ?? 0, total: job?.total ?? 0 }, failures, failureLabels: labels, finished: row.status === 'answered' };
+      generation: { processed: job?.processed ?? 0, total: job?.total ?? 1 }, failures, failureLabels: labels, finished: row.status === 'answered' };
     if (row.status !== 'ready' || !row.exerciseId) return { ...base, current: null };
     const exerciseRow = (await this.exercises.findBySenses([row.lexicalSenseId])).find((item) => item.id === row.exerciseId);
     if (!exerciseRow) throw new ConflictException('Nie znaleziono przydzielonego ćwiczenia.');
@@ -81,13 +89,21 @@ export class ClozeService implements ClozeAssignmentPort {
     return this.get(id);
   }
   async generationJobs() {
-    const jobs = await this.prisma.exerciseGenerationJob.findMany({ orderBy: { createdAt: 'desc' }, take: 20 });
-    return Promise.all(jobs.map(async (job) => {
+    const [jobs, batches] = await Promise.all([
+      this.prisma.exerciseGenerationJob.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+      this.prisma.backgroundExerciseBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+    ]);
+    const combined = [...jobs, ...batches].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 20);
+    return Promise.all(combined.map(async (job) => {
       const failures = parseJson<Record<string, string>>(job.failuresJson, {});
       const ids = parseJson<string[]>(job.lexicalSenseIdsJson, []);
       const senses = Object.keys(failures).length ? await this.meanings.studyMeanings(ids) : [];
       return { id: job.id, status: job.status, createdAt: job.createdAt, generation: { processed: job.processed, total: job.total }, failures, failureLabels: Object.fromEntries(senses.map((s) => [s.id, `${s.lexicalItem} — ${s.definition}`])) };
     }));
+  }
+  async backgroundErrors() {
+    const rows = await this.prisma.backgroundExerciseBatch.findMany({ where: { failuresJson: { not: '{}' }, updatedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: 10, select: { id: true, updatedAt: true } });
+    return rows.map((row) => ({ id: `${row.id}:${row.updatedAt.toISOString()}` }));
   }
   async resetExerciseUsage() { return { cleared: await this.exercises.resetUsage() }; }
   async answer(id: string, body: ClozeAnswerInput) {

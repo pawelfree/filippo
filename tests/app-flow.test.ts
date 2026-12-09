@@ -14,6 +14,7 @@ import { PrismaService } from '../src/database/prisma.service';
 test('assembled app serves today, vocabulary, study and progress with an isolated database', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-app-'));
   const oldUrl = process.env.DATABASE_URL;
+  process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION = '1';
   process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
   let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
   try {

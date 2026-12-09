@@ -508,12 +508,14 @@ test('learning continues with the next FSRS exercise after an answer', async () 
     await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(window.document.activeElement, window.document.querySelector('#cloze-prompt input'), 'the first answer field should receive focus');
     (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     (window.document.querySelector('[data-rating="4"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(creates, 2);
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'gatto');
+    assert.equal(window.document.activeElement, window.document.querySelector('#cloze-prompt input'), 'the next answer field should receive focus');
   } finally { dom.window.close(); }
 });
 
@@ -536,5 +538,67 @@ test('a rejected old pending answer remains saved until the learner discards it'
     assert.deepEqual(JSON.parse(window.localStorage.getItem('filippo.cloze.pending')!), pending);
     assert.equal(window.document.getElementById('cloze-discard-pending')!.hidden, false);
     assert.match(window.document.getElementById('cloze-error')!.textContent!, /pozostaje zachowana/);
+  } finally { dom.window.close(); }
+});
+
+for (const scenario of ['accept', 'decline', 'new-only'] as const) {
+  test(`transition to new meanings: ${scenario}`, async () => {
+    const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+    const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+      let creates = 0, answered = false;
+      const card = (id: string, word: string, kind: string) => ({ id, status: 'ready', failures: {}, finished: false, current: { kind, exercise: { sentence_pl: word, answer_keys: { a: { fragments: { g: word } } }, prompt: [{ gap_id: 'g' }] } } });
+      (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+        if (path === '/api/study/overview') return { dueCount: !answered && scenario !== 'new-only' ? 1 : 0, reinforcementCount: 0, newCount: 1, nextDueAt: null };
+        if (path === '/api/cloze/assignments' && options?.method === 'POST') { creates++; return creates === 1 ? card('one', 'casa', scenario === 'new-only' ? 'new' : 'due') : card('two', 'gatto', 'new'); }
+        if (path.endsWith('/answers')) { answered = true; return { ...card('one', 'casa', 'due'), current: null, finished: true }; }
+        return [];
+      } });
+      window.eval(script);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (scenario === 'new-only') (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      else (window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
+      (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      (window.document.querySelector('[data-rating="4"]') as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const question = window.document.getElementById('cloze-confirm-new')!;
+      if (scenario === 'new-only') {
+        assert.equal(question.hidden, true);
+        assert.equal(creates, 2);
+      } else {
+        assert.equal(question.hidden, false);
+        assert.equal(creates, 1, 'a new meaning must not start before the answer');
+        (window.document.getElementById(scenario === 'accept' ? 'cloze-confirm-new-yes' : 'cloze-confirm-new-no') as HTMLButtonElement).click();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        assert.equal(question.hidden, true);
+        assert.equal(creates, scenario === 'accept' ? 2 : 1);
+        if (scenario === 'decline') assert.equal(window.document.getElementById('cloze-start')!.hidden, false);
+      }
+    } finally { dom.window.close(); }
+  });
+}
+
+test('review-to-new question survives reload after the last review', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    window.localStorage.setItem('filippo.cloze.assignment', 'finished');
+    let creates = 0;
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 0, newCount: 1, nextDueAt: null };
+      if (options?.method === 'POST') { creates++; return {}; }
+      return { id: 'finished', status: 'ready', failures: {}, finished: true, current: null };
+    } });
+    window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(window.document.getElementById('cloze-confirm-new')!.hidden, false);
+    assert.equal(creates, 0);
   } finally { dom.window.close(); }
 });

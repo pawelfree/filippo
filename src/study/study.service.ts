@@ -79,18 +79,26 @@ export class StudyService implements StudyQueuePort {
 
   async next(): Promise<Next> { await this.scheduler.prepare(); return this.snapshot(this.prisma, new Date()); }
 
-  async selectForCloze(limit: number, selection: ClozeSelection = 'all'): Promise<Array<{ lexicalSenseId: string; kind: Kind }>> {
+  async selectForCloze(limit: number, selection: ClozeSelection = 'all', preferReady = false): Promise<Array<{ lexicalSenseId: string; kind: Kind }>> {
     await this.scheduler.prepare();
     const selected: Array<{ lexicalSenseId: string; kind: Kind }> = [];
+    const deferred: Array<{ lexicalSenseId: string; kind: Kind }> = [];
     const excluded = new Set<string>();
     const now = new Date();
     while (selected.length < limit) {
       const candidate = (await this.snapshot(this.prisma, now, excluded, selection)).candidate;
       if (!candidate) break;
-      selected.push({ lexicalSenseId: candidate.lexicalSenseId, kind: candidate.kind });
+      // Do not skip a due review in favour of a new meaning: the learner must
+      // still approve the transition from reviews to new material.
+      if (selection === 'all' && candidate.kind === 'new' && deferred.some((item) => item.kind === 'due')) break;
       excluded.add(candidate.lexicalSenseId);
+      if (preferReady && !(await this.exercises.findBySenses([candidate.lexicalSenseId])).length) {
+        deferred.push({ lexicalSenseId: candidate.lexicalSenseId, kind: candidate.kind });
+        continue;
+      }
+      selected.push({ lexicalSenseId: candidate.lexicalSenseId, kind: candidate.kind });
     }
-    return selected;
+    return [...selected, ...deferred].slice(0, limit);
   }
 
   async reset(): Promise<Counts> {

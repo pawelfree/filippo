@@ -82,6 +82,8 @@ test('one assignment records each FSRS review and only the first grammar observa
 
 test('generation jobs are separate, retry after failure, and reset cancels writes', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
+  const existing = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await prisma.clozeExerciseUsage.create({ data: { exerciseId: existing.id } });
   let calls = 0;
   const generator = { generate: async () => { if (++calls === 1) throw new Error('test failure'); return { results: [{ lexical_sense_id: sense.id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(sense.id, position) })) }] }; } };
   const { service, worker, study } = services(prisma, generator);
@@ -94,10 +96,10 @@ test('generation jobs are separate, retry after failure, and reset cancels write
   assert.equal((await service.retry(assignment.id)).status, 'queued');
   await worker.runNext();
   assert.equal((await service.get(assignment.id)).status, 'ready');
-  assert.equal(await prisma.clozeExercise.count(), 4);
+  assert.equal(await prisma.clozeExercise.count(), 5);
   await study.reset();
   assert.equal(await prisma.clozeAssignment.count(), 0);
-  assert.equal(await prisma.clozeExercise.count(), 4);
+  assert.equal(await prisma.clozeExercise.count(), 5);
   assert.equal(await prisma.exerciseGenerationJob.count(), 1);
 }));
 
@@ -140,6 +142,8 @@ test('migration preserves past cloze attempts and generation history', async () 
 
 test('reset during generation cancels the job and never writes its result', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
+  const existing = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await prisma.clozeExerciseUsage.create({ data: { exerciseId: existing.id } });
   let release!: () => void, entered!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const started = new Promise<void>((resolve) => { entered = resolve; });
@@ -150,7 +154,7 @@ test('reset during generation cancels the job and never writes its result', asyn
   await started;
   await study.reset();
   release(); await processing;
-  assert.equal(await prisma.clozeExercise.count(), 0);
+  assert.equal(await prisma.clozeExercise.count(), 1);
   const job = await prisma.exerciseGenerationJob.findFirstOrThrow();
   assert.equal(job.status, 'failed');
   assert.equal(job.assignmentId, null);
@@ -158,6 +162,8 @@ test('reset during generation cancels the job and never writes its result', asyn
 
 test('restarting a worker marks interrupted generation as failed but retains queued work', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
+  const existing = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await prisma.clozeExerciseUsage.create({ data: { exerciseId: existing.id } });
   const { service, store } = services(prisma, {});
   const first = await service.create('new');
   const job = await prisma.exerciseGenerationJob.findUniqueOrThrow({ where: { assignmentId: first.id } });

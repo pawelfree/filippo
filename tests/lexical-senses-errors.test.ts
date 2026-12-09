@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { HttpException } from '@nestjs/common';
 import { test } from 'node:test';
 import { LexicalSensesService } from '../src/lexical-senses/lexical-senses.service';
+import { PrismaMeaningResultLog } from '../src/meaning-generation/prisma-meaning-result-log';
+import { PrismaMeaningJobStore } from '../src/meaning-generation/prisma-meaning-job-store';
+import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
+import { OpenAiMeaningGenerator } from '../src/meaning-generation/openai-meaning-generator';
 
 test('explains an exhausted OpenAI credit balance', async () => {
   const previousKey = process.env.OPENAI_API_KEY;
@@ -14,7 +18,7 @@ test('explains an exhausted OpenAI credit balance', async () => {
   });
 
   try {
-    const service = new LexicalSensesService({ lexicalSense: { findMany: async () => [] } } as never);
+    const service = new LexicalSensesService({ lexicalSense: { findMany: async () => [] } } as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog({ lexicalSense: { findMany: async () => [] } } as never), new PrismaMeaningResultLog({} as never)), new PrismaMeaningCatalog({ lexicalSense: { findMany: async () => [] } } as never), new PrismaMeaningJobStore({} as never));
     await assert.rejects(
       service.generate(['ponte']),
       (error: unknown) => error instanceof HttpException
@@ -62,7 +66,7 @@ test('returns a LexicalSense with evidence warnings for user review', async () =
   };
 
   try {
-    const service = new LexicalSensesService(prisma as never);
+    const service = new LexicalSensesService(prisma as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog(prisma as never), new PrismaMeaningResultLog(prisma as never)), new PrismaMeaningCatalog(prisma as never), new PrismaMeaningJobStore(prisma as never));
     const result = await service.generate(['ponte']) as { lexical_senses: unknown[]; validationWarnings: Array<{ recordIndex: number; warnings: string[] }> };
     assert.equal(result.lexical_senses.length, 1);
     assert.equal(result.validationWarnings[0].recordIndex, 0);

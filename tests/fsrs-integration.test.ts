@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
+import { makeFsrsService } from './helpers/fsrs-service';
 
 test('FSRS service persists reviews, restores cards, rejects conflicting and late events, and revisions config', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-fsrs-'));
@@ -25,7 +26,7 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
     prisma = new PrismaClient();
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'edificio' } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'famiglia' } });
-    const service = new FsrsService(prisma as never);
+    const service = makeFsrsService(prisma as never);
     assert.equal(await service.getState(first.id), null);
     assert.equal((await service.getConfig()).revision, 1);
     assert.deepEqual((await service.getConfig()).overrides, {});
@@ -76,7 +77,7 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
     const repeatedAfterConfig = await service.applyReview({ reviewEventId: 'one', lexicalSenseId: first.id, rating: Rating.Good, reviewedAt: at });
     assert.deepEqual(repeatedAfterConfig, firstReview);
 
-    const otherInstance = new FsrsService(prisma as never);
+    const otherInstance = makeFsrsService(prisma as never);
     const crossInstance = await Promise.allSettled([
       service.applyReview({ reviewEventId: 'seven', lexicalSenseId: first.id, rating: Rating.Good, reviewedAt: new Date(at.getTime() + 4 * 86_400_000) }),
       otherInstance.applyReview({ reviewEventId: 'eight', lexicalSenseId: first.id, rating: Rating.Easy, reviewedAt: new Date(at.getTime() + 5 * 86_400_000) }),
@@ -90,7 +91,7 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
 
     await prisma.$disconnect();
     prisma = new PrismaClient();
-    const restarted = new FsrsService(prisma as never);
+    const restarted = makeFsrsService(prisma as never);
     const restored = await restarted.getState(first.id);
     assert.ok(restored);
     assert.ok(restored.card.dueAt instanceof Date);

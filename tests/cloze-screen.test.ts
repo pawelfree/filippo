@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 
 test('study options open the selection form without reopening or changing the saved session', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   for (const pending of [false, true]) {
     const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
     try {
@@ -39,7 +39,7 @@ test('study options open the selection form without reopening or changing the sa
 
 test('study options start the selected new session while preserving the previous draft', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
   try {
     const saved = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 0, stage: 'typing' };
@@ -65,7 +65,7 @@ test('study options start the selected new session while preserving the previous
 
 test('study options prevent a second session while preparation is running', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
   try {
     let posts = 0;
@@ -87,7 +87,7 @@ test('study options prevent a second session while preparation is running', asyn
 
 test('study options stay blocked when the session state cannot be checked', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?view=options', runScripts: 'outside-only' });
   try {
     (dom.window as any).fetch = async (path: string) => {
@@ -103,7 +103,7 @@ test('study options stay blocked when the session state cannot be checked', asyn
 
 test('legacy and foreign pending answers are preserved and never sent to a different session', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   for (const originalSession of [undefined, 'other']) {
     const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?resume=active', runScripts: 'outside-only' });
     try {
@@ -127,7 +127,7 @@ test('legacy and foreign pending answers are preserved and never sent to a diffe
 
 test('switching sessions preserves the old local draft', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?resume=new', runScripts: 'outside-only' });
   try {
     const old = { sessionId: 'old', position: 0, responses: { word: 'tre' }, mistakes: 1, stage: 'typing' };
@@ -146,7 +146,7 @@ test('switching sessions preserves the old local draft', async () => {
 
 test('review shortcut starts only when there is no saved session', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   for (const saved of [false, true]) {
     const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
     try {
@@ -169,7 +169,7 @@ test('review shortcut starts only when there is no saved session', async () => {
 
 test('review shortcut starts after a locally saved session has finished', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
   try {
     dom.window.localStorage.setItem('filippo.cloze.session', 'finished');
@@ -188,7 +188,7 @@ test('review shortcut starts after a locally saved session has finished', async 
 
 test('cloze reinforcement offers Again and OK and confirms the default with Enter', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -219,7 +219,7 @@ test('cloze reinforcement offers Again and OK and confirms the default with Ente
 
 test('cloze counts incorrect runs and lets the learner confirm the proposed FSRS rating', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -252,7 +252,7 @@ test('cloze counts incorrect runs and lets the learner confirm the proposed FSRS
 
 test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -271,7 +271,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
 
 test('cloze start separates reviews from new meanings', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const posts: any[] = [];
@@ -299,7 +299,7 @@ test('cloze start separates reviews from new meanings', async () => {
 
 test('cloze joins adjacent gaps and saves the single complete answer', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -345,7 +345,7 @@ test('cloze joins adjacent gaps and saves the single complete answer', async () 
 
 test('missing saved cloze session returns to the start form', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -366,7 +366,7 @@ test('missing saved cloze session returns to the start form', async () => {
 
 test('wrong answer shows the solution and Again before the next meaning', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -416,7 +416,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
 
 test('queued cloze session shows generation progress separately from study progress', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
@@ -440,7 +440,7 @@ test('queued cloze session shows generation progress separately from study progr
 
 test('generation failure is shown once per meaning and offers a retry', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     let retried = 0;
@@ -475,7 +475,7 @@ test('generation failure is shown once per meaning and offers a retry', async ()
 
 test('failed study overview shows an error instead of empty cloze counters', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     (dom.window as any).fetch = async (path: string) => path === '/api/study/overview'

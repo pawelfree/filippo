@@ -1,22 +1,60 @@
 import { Module } from '@nestjs/common';
 import { TaxonomyController } from './taxonomy/taxonomy.controller';
 import { TaxonomyService } from './taxonomy/taxonomy.service';
+import { GRAMMAR_TAXONOMY, type GrammarTaxonomyPort } from './taxonomy/taxonomy.port';
+import { GRAMMAR_PROFILE, type GrammarProfilePort } from './profile/profile.port';
+import { ProfileTaxonomyContext } from './profile/profile-taxonomy-context';
 import { ProfileController } from './profile/profile.controller';
 import { ProfileService } from './profile/profile.service';
 import { LexicalSensesController } from './lexical-senses/lexical-senses.controller';
 import { LexicalSensesService } from './lexical-senses/lexical-senses.service';
+import { MEANING_RESULT_LOG, type MeaningResultLogPort } from './meaning-generation/meaning-result-log.port';
+import { PrismaMeaningResultLog } from './meaning-generation/prisma-meaning-result-log';
+import { MEANING_JOB_STORE } from './meaning-generation/meaning-job-store.port';
+import { PrismaMeaningJobStore } from './meaning-generation/prisma-meaning-job-store';
+import { MEANING_GENERATOR } from './meaning-generation/meaning-generator.port';
+import { MeaningGenerationWorker } from './meaning-generation/meaning-generation.worker';
+import { OpenAiMeaningGenerator } from './meaning-generation/openai-meaning-generator';
 import { ExerciseGenerationInputController } from './exercise-generation-input/exercise-generation-input.controller';
 import { ExerciseGenerationInputService } from './exercise-generation-input/exercise-generation-input.service';
+import { EXERCISE_INPUT, type ExerciseInputPort } from './exercise-generation-input/exercise-input.port';
+import { GENERATION_CONTEXT, type GenerationContextPort } from './exercise-generation/generation-context.port';
 import { ExerciseGenerator } from './exercise-generation/openai-exercise-generator';
+import { EXERCISE_JOB_STORE } from './exercise-generation/exercise-job-store.port';
+import { PrismaExerciseJobStore } from './cloze/prisma-exercise-job-store';
+import { EXERCISE_JOB_RUNNER } from './exercise-generation/exercise-job-runner.port';
+import { ExerciseGenerationWorker } from './exercise-generation/exercise-generation.worker';
 import { EXERCISE_GENERATOR } from './exercise-generation/exercise-generator.port';
 import { PrismaService } from './database/prisma.service';
-import { MEANING_CATALOG } from './meaning-catalog/meaning-catalog.port';
+import { MEANING_CATALOG, type MeaningCatalogPort } from './meaning-catalog/meaning-catalog.port';
+import { ANSWER_EVALUATOR } from './answer-evaluation/answer-evaluator.port';
+import { DefaultAnswerEvaluator } from './answer-evaluation/default-answer-evaluator';
+import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from './exercise-catalog/exercise-validator.port';
+import { ExerciseContentValidator } from './exercise-catalog/exercise-content';
+import { EXERCISE_CATALOG } from './exercise-catalog/exercise-catalog.port';
+import { PrismaExerciseCatalog } from './exercise-catalog/prisma-exercise-catalog';
 import { PrismaMeaningCatalog } from './meaning-catalog/prisma-meaning-catalog';
 import { FsrsService } from './fsrs/fsrs.service';
+import { REVIEW_SCHEDULER } from './review-scheduler/review-scheduler.port';
+import { FsrsReviewScheduler } from './review-scheduler/fsrs-review-scheduler';
+import { GRAMMAR_OBSERVATIONS } from './profile/grammar-profile.port';
+import { GrammarObservationsAdapter } from './profile/grammar-observations.adapter';
 import { StudyController } from './study/study.controller';
 import { StudyService } from './study/study.service';
+import { STUDY_SESSION } from './study/study-session.port';
+import { CLOZE_SESSION } from './cloze/cloze-session.port';
+import { STUDY_OVERVIEW } from './study/study-overview.port';
+import { CLOZE_RESET } from './cloze/cloze-reset.port';
+import { PrismaClozeReset } from './cloze/prisma-cloze-reset';
+import { ACTIVE_SESSION } from './cloze/active-session.port';
+import { STUDY_SELECTION } from './study/study-selection.port';
 import { StudyStatisticsController } from './study/study-statistics.controller';
 import { StudyStatisticsService } from './study/study-statistics.service';
+import { STATISTICS_ENGINE, SIMULATION_ENGINE } from './study/progress-analytics.port';
+import { PROGRESS_READ_MODEL } from './progress/progress-read-model.port';
+import { PrismaProgressReadModel } from './progress/prisma-progress-read-model';
+import { FsrsStatisticsAdapter } from './fsrs/fsrs-statistics.adapter';
+import { FsrsSimulationAdapter } from './fsrs/fsrs-simulation.adapter';
 import { StudySimulationController } from './study/study-simulation.controller';
 import { StudySimulationService } from './study/study-simulation.service';
 import { ClozeController } from './cloze/cloze.controller';
@@ -24,23 +62,33 @@ import { ClozeService } from './cloze/cloze.service';
 import { TodayController } from './today/today.controller';
 import { TodayService } from './today/today.service';
 
-@Module({ controllers: [TaxonomyController], providers: [TaxonomyService], exports: [TaxonomyService] })
+@Module({ controllers: [TaxonomyController], providers: [TaxonomyService, { provide: GRAMMAR_TAXONOMY, useExisting: TaxonomyService }], exports: [GRAMMAR_TAXONOMY] })
 export class TaxonomyModule {}
-@Module({ imports: [TaxonomyModule], controllers: [ProfileController], providers: [ProfileService], exports: [ProfileService] })
+@Module({ imports: [TaxonomyModule], controllers: [ProfileController], providers: [ProfileService, GrammarObservationsAdapter, { provide: GRAMMAR_OBSERVATIONS, useExisting: GrammarObservationsAdapter }, { provide: GRAMMAR_PROFILE, useExisting: ProfileService }, { provide: GENERATION_CONTEXT, useFactory: (profile: GrammarProfilePort, taxonomy: GrammarTaxonomyPort) => new ProfileTaxonomyContext(profile, taxonomy), inject: [GRAMMAR_PROFILE, GRAMMAR_TAXONOMY] }], exports: [GRAMMAR_PROFILE, GRAMMAR_OBSERVATIONS, GENERATION_CONTEXT] })
 export class ProfileModule {}
-@Module({ controllers: [LexicalSensesController], providers: [LexicalSensesService, PrismaMeaningCatalog, { provide: MEANING_CATALOG, useExisting: PrismaMeaningCatalog }], exports: [LexicalSensesService, MEANING_CATALOG] })
+@Module({ providers: [PrismaMeaningCatalog, { provide: MEANING_CATALOG, useExisting: PrismaMeaningCatalog }], exports: [MEANING_CATALOG] })
+export class MeaningCatalogModule {}
+@Module({ imports: [MeaningCatalogModule], providers: [MeaningGenerationWorker, PrismaMeaningJobStore, PrismaMeaningResultLog, { provide: MEANING_RESULT_LOG, useExisting: PrismaMeaningResultLog }, { provide: MEANING_JOB_STORE, useExisting: PrismaMeaningJobStore }, { provide: MEANING_GENERATOR, useFactory: (catalog: MeaningCatalogPort, log: MeaningResultLogPort) => new OpenAiMeaningGenerator(catalog, log), inject: [MEANING_CATALOG, MEANING_RESULT_LOG] }], exports: [MEANING_JOB_STORE, MEANING_GENERATOR] })
+export class MeaningGenerationModule {}
+@Module({ imports: [MeaningCatalogModule, MeaningGenerationModule], controllers: [LexicalSensesController], providers: [LexicalSensesService], exports: [MeaningCatalogModule] })
 export class VocabularyModule {}
-@Module({ controllers: [ExerciseGenerationInputController], providers: [ExerciseGenerationInputService], exports: [ExerciseGenerationInputService] })
+@Module({ imports: [MeaningCatalogModule], controllers: [ExerciseGenerationInputController], providers: [ExerciseGenerationInputService, { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService }], exports: [EXERCISE_INPUT] })
 export class ExerciseInputModule {}
-@Module({ providers: [FsrsService], exports: [FsrsService] })
+@Module({ imports: [MeaningCatalogModule], providers: [FsrsService, FsrsReviewScheduler, PrismaProgressReadModel, { provide: PROGRESS_READ_MODEL, useExisting: PrismaProgressReadModel }, FsrsStatisticsAdapter, FsrsSimulationAdapter, { provide: REVIEW_SCHEDULER, useExisting: FsrsReviewScheduler }, { provide: STATISTICS_ENGINE, useExisting: FsrsStatisticsAdapter }, { provide: SIMULATION_ENGINE, useExisting: FsrsSimulationAdapter }], exports: [REVIEW_SCHEDULER, STATISTICS_ENGINE, SIMULATION_ENGINE] })
 export class FsrsModule {}
-@Module({ imports: [FsrsModule], controllers: [StudyController], providers: [StudyService], exports: [StudyService] })
+@Module({ imports: [TaxonomyModule, ProfileModule], providers: [PrismaExerciseCatalog, { provide: EXERCISE_CATALOG, useExisting: PrismaExerciseCatalog }, { provide: EXERCISE_VALIDATOR, useFactory: (taxonomy: GrammarTaxonomyPort, profile: GrammarProfilePort) => new ExerciseContentValidator(taxonomy.getAll(), profile.baseline()), inject: [GRAMMAR_TAXONOMY, GRAMMAR_PROFILE] }], exports: [EXERCISE_CATALOG, EXERCISE_VALIDATOR] })
+export class ExerciseCatalogModule {}
+@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, StudyService, { provide: STUDY_SESSION, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useExisting: StudyService }], exports: [STUDY_SESSION, STUDY_SELECTION, STUDY_OVERVIEW] })
 export class StudyModule {}
 @Module({ imports: [FsrsModule], controllers: [StudyStatisticsController, StudySimulationController], providers: [StudyStatisticsService, StudySimulationService] })
 export class ProgressModule {}
-@Module({ imports: [ExerciseInputModule], providers: [{ provide: EXERCISE_GENERATOR, useFactory: (prisma: PrismaService, input: ExerciseGenerationInputService) => new ExerciseGenerator(prisma, input), inject: [PrismaService, ExerciseGenerationInputService] }], exports: [EXERCISE_GENERATOR] })
+@Module({ imports: [ExerciseInputModule, ProfileModule, ExerciseCatalogModule], providers: [{ provide: EXERCISE_GENERATOR, useFactory: (input: ExerciseInputPort, source: GenerationContextPort, validator: ExerciseValidatorPort) => new ExerciseGenerator(input, source, validator), inject: [EXERCISE_INPUT, GENERATION_CONTEXT, EXERCISE_VALIDATOR] }], exports: [EXERCISE_GENERATOR] })
 export class ExerciseGenerationModule {}
-@Module({ imports: [ExerciseGenerationModule, FsrsModule, StudyModule], controllers: [ClozeController], providers: [ClozeService], exports: [ClozeService] })
+@Module({ imports: [ExerciseGenerationModule, ExerciseCatalogModule], providers: [ExerciseGenerationWorker, { provide: EXERCISE_JOB_RUNNER, useExisting: ExerciseGenerationWorker }, PrismaExerciseJobStore, { provide: EXERCISE_JOB_STORE, useExisting: PrismaExerciseJobStore }], exports: [EXERCISE_JOB_RUNNER] })
+export class ExerciseJobsModule {}
+@Module({ providers: [DefaultAnswerEvaluator, { provide: ANSWER_EVALUATOR, useExisting: DefaultAnswerEvaluator }], exports: [ANSWER_EVALUATOR] })
+export class AnswerEvaluationModule {}
+@Module({ imports: [ExerciseJobsModule, ExerciseCatalogModule, FsrsModule, StudyModule, ProfileModule, MeaningCatalogModule, AnswerEvaluationModule], controllers: [ClozeController], providers: [ClozeService, { provide: CLOZE_SESSION, useExisting: ClozeService }, { provide: ACTIVE_SESSION, useExisting: ClozeService }], exports: [CLOZE_SESSION, ACTIVE_SESSION] })
 export class ClozeModule {}
-@Module({ imports: [StudyModule, ClozeModule, VocabularyModule], controllers: [TodayController], providers: [TodayService] })
+@Module({ imports: [StudyModule, ClozeModule, MeaningCatalogModule], controllers: [TodayController], providers: [TodayService] })
 export class TodayModule {}

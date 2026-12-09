@@ -1,0 +1,73 @@
+import { BadGatewayException, ServiceUnavailableException } from '@nestjs/common';
+import type { MeaningResultLogPort } from './meaning-result-log.port';
+import { normalize, identity } from '../meaning-catalog/meaning-identity';
+import { evidenceFailures, openAiFailure, instructions, responseFormat, validateBatch } from './openai-meaning-rules';
+import type { BatchResult } from '../meaning-catalog/meaning.types';
+import type { MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
+import type { MeaningGeneratorPort } from './meaning-generator.port';
+
+export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
+  constructor(private readonly catalog: MeaningCatalogPort, private readonly log: MeaningResultLogPort) {}
+  private async rejectGeneratedResponse(message: string, response: unknown, failures: unknown, resultId?: string): Promise<never> {
+    await this.log.mark(resultId, 'rejected_validation', failures);
+    console.error('[OpenAI generation rejected response]', { failures, response });
+    throw new BadGatewayException(message);
+  }
+
+  async generate(items: string[]): Promise<BatchResult & { validationWarnings: Array<{ recordIndex: number; lexicalItem: string; warnings: string[] }> }> {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
+    let existing: Record<string, unknown>[];
+    try { existing = await this.catalog.existingFor(items); }
+    catch { throw new ServiceUnavailableException('Baza danych jest chwilowo niedostępna. Spróbuj ponownie.'); }
+    let response: Response;
+    try {
+      response = await fetch(process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || 'gpt-5', instructions,
+          input: JSON.stringify({ items, existing_senses: existing, guidance: 'Nie powtarzaj istniejących znaczeń; zwróć nowe odczytania oraz coverage i deferred.' }),
+          tools: [{ type: 'web_search' }], tool_choice: 'required', text: { format: responseFormat },
+        }),
+        signal: AbortSignal.timeout(180_000),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? { name: error.name, message: error.message, cause: error.cause } : error;
+      console.error('[OpenAI generation connection failure]', detail);
+      throw new BadGatewayException('Nie udało się połączyć z OpenAI. Spróbuj ponownie.');
+    }
+    if (!response.ok) {
+      let body: unknown;
+      try { body = await response.json(); } catch { body = undefined; }
+      console.error('[OpenAI generation API failure]', { status: response.status, response: body });
+      throw openAiFailure(response.status, body);
+    }
+    let raw: unknown;
+    try { raw = await response.json(); } catch { throw new BadGatewayException('OpenAI zwróciło nieczytelną odpowiedź.'); }
+    console.info('[OpenAI generation response]', { status: response.status, response: raw });
+    const output = raw as { output_text?: string; output?: Array<{ type?: string; status?: string; content?: Array<{ type?: string; text?: string }> }> };
+    if (!output.output?.some((item) => item.type === 'web_search_call' && item.status === 'completed')) {
+      await this.rejectGeneratedResponse('OpenAI nie potwierdziło wyszukiwania źródeł. Wynik nie został przyjęty.', raw, ['Brak zakończonego `web_search_call`.']);
+    }
+    const text = output.output_text || output.output?.flatMap((item) => item.content || []).filter((item) => item.type === 'output_text').map((item) => item.text).join('');
+    let batch: unknown;
+    try { batch = JSON.parse(text || ''); } catch { await this.rejectGeneratedResponse('OpenAI zwróciło niepoprawny JSON.', raw, ['Pole `output_text` nie jest poprawnym JSON-em.']); }
+    if (!validateBatch(batch)) await this.rejectGeneratedResponse('Odpowiedź OpenAI nie spełnia kontraktu partii.', raw, validateBatch.errors || []);
+    const validBatch = batch as BatchResult;
+    const resultId = await this.log.record(validBatch);
+    const validationWarnings = validBatch.lexical_senses.flatMap((record, index) => {
+      const warnings = evidenceFailures(record);
+      return warnings.length ? [{ recordIndex: index, lexicalItem: record.lexical_item_it, warnings }] : [];
+    });
+    const coveredInputs = new Set(validBatch.coverage.map((item) => normalize(String(item.matched_input_form_it || item.input_form_it || item.lexical_item_it || ''))));
+    if (items.some((item) => !coveredInputs.has(normalize(item)))) {
+      await this.rejectGeneratedResponse('Odpowiedź OpenAI nie opisuje zakresu analizy wszystkich wejść.', raw, ['Brakuje wpisu `coverage` dla co najmniej jednej pozycji wejściowej.'], resultId);
+    }
+    if (new Set(validBatch.lexical_senses.map(identity)).size !== validBatch.lexical_senses.length) {
+      await this.rejectGeneratedResponse('OpenAI zwróciło powtórzone znaczenia.', raw, ['W odpowiedzi występuje zduplikowana tożsamość znaczenia.'], resultId);
+    }
+    await this.log.mark(resultId, validationWarnings.length ? 'accepted_with_warnings' : 'accepted', validationWarnings.length ? validationWarnings : undefined);
+    return { ...validBatch, validationWarnings };
+  }
+}

@@ -8,16 +8,40 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { PrismaService } from '../src/database/prisma.service';
+import { REVIEW_SCHEDULER } from '../src/review-scheduler/review-scheduler.port';
+import { GRAMMAR_OBSERVATIONS } from '../src/profile/grammar-profile.port';
+import { STUDY_SELECTION } from '../src/study/study-selection.port';
+import { EXERCISE_CATALOG } from '../src/exercise-catalog/exercise-catalog.port';
+import { EXERCISE_VALIDATOR } from '../src/exercise-catalog/exercise-validator.port';
+import { MEANING_CATALOG } from '../src/meaning-catalog/meaning-catalog.port';
 import { ClozeService } from '../src/cloze/cloze.service';
+import { PrismaGenerationContext } from './helpers/prisma-generation-context';
 import { ExerciseGenerator } from '../src/exercise-generation/openai-exercise-generator';
+import { FsrsReviewScheduler } from '../src/review-scheduler/fsrs-review-scheduler';
+import { PrismaExerciseJobStore } from '../src/cloze/prisma-exercise-job-store';
+import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-generation.worker';
+import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
+import { ANSWER_EVALUATOR } from '../src/answer-evaluation/answer-evaluator.port';
+import { DefaultAnswerEvaluator } from '../src/answer-evaluation/default-answer-evaluator';
+import { ExerciseContentValidator } from '../src/exercise-catalog/exercise-content';
+import { PrismaExerciseCatalog } from '../src/exercise-catalog/prisma-exercise-catalog';
+import { GrammarObservationsAdapter } from '../src/profile/grammar-observations.adapter';
 import { projectTaxonomyForGeneration } from '../src/exercise-generation/taxonomy-generation-input';
 import { FsrsService } from '../src/fsrs/fsrs.service';
-import { StudyService } from '../src/study/study.service';
+import { makeFsrsService } from './helpers/fsrs-service';
+import { makeStudyService } from './helpers/study-service';
 import { readGrammarProfile } from '../src/profile/grammar-observations';
 import type { CompetenceProfile } from '../src/profile/profile.types';
 
 function makeClozeService(prisma: any, input: any, fsrs: any, study?: any) {
-  return new ClozeService(prisma, fsrs, study, new ExerciseGenerator(prisma, input));
+  const generator = new ExerciseGenerator(input, new PrismaGenerationContext(prisma), new ExerciseContentValidator());
+  const catalog = new PrismaExerciseCatalog(prisma);
+  const worker = new ExerciseGenerationWorker(new PrismaExerciseJobStore(prisma), catalog, generator, new ExerciseContentValidator());
+  const service = new ClozeService(prisma, new FsrsReviewScheduler(prisma, fsrs), study, new GrammarObservationsAdapter(), catalog, new PrismaMeaningCatalog(prisma), new ExerciseContentValidator(), new DefaultAnswerEvaluator());
+  return { service, worker };
 }
 
 function exercise(id: string, position: number) {
@@ -45,24 +69,62 @@ test('active session and concurrent formal assignments preserve FSRS and grammar
     prisma = new PrismaClient();
     const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
     await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
-    const fsrs = new FsrsService(prisma as never);
-    const service = makeClozeService(prisma as never, {} as never, fsrs, new StudyService(prisma as never, fsrs));
+    const fsrs = makeFsrsService(prisma as never);
+    const realScheduler = new FsrsReviewScheduler(prisma as never, fsrs);
+    const realGrammar = new GrammarObservationsAdapter();
+    const realStudy = makeStudyService(prisma as never, fsrs);
+    let selections = 0;
+    const selection = { selectForCloze: async (...args: Parameters<typeof realStudy.selectForCloze>) => { selections++; return realStudy.selectForCloze(...args); } };
+    let reviews = 0, observations = 0, evaluations = 0;
+    const defaultEvaluator = new DefaultAnswerEvaluator();
+    const evaluator = { evaluate: (...args: Parameters<typeof defaultEvaluator.evaluate>) => { evaluations++; return defaultEvaluator.evaluate(...args); } };
+    let failObservation = true;
+    const scheduler = {
+      prepare: () => realScheduler.prepare(), reviewSnapshot: () => realScheduler.reviewSnapshot(),
+      hasNewReview: (...args: Parameters<typeof realScheduler.hasNewReview>) => realScheduler.hasNewReview(...args),
+      applyReview: async (...args: Parameters<typeof realScheduler.applyReview>) => { reviews++; await realScheduler.applyReview(...args); },
+    };
+    const grammar = {
+      mistakeCount: (...args: Parameters<typeof realGrammar.mistakeCount>) => realGrammar.mistakeCount(...args),
+      record: async (...args: Parameters<typeof realGrammar.record>) => { observations++; if (failObservation) { failObservation = false; throw new Error('test profile failure'); } await realGrammar.record(...args); },
+    };
+    @Module({ providers: [ClozeService,
+      { provide: PrismaService, useValue: prisma },
+      { provide: REVIEW_SCHEDULER, useValue: scheduler },
+      { provide: GRAMMAR_OBSERVATIONS, useValue: grammar },
+      { provide: STUDY_SELECTION, useValue: selection },
+      { provide: EXERCISE_CATALOG, useValue: new PrismaExerciseCatalog(prisma as never) },
+      { provide: MEANING_CATALOG, useValue: new PrismaMeaningCatalog(prisma as never) },
+      { provide: EXERCISE_VALIDATOR, useValue: new ExerciseContentValidator() },
+      { provide: ANSWER_EVALUATOR, useValue: evaluator },
+    ] })
+    class AlternativeReviewModules {}
+    const app = await NestFactory.createApplicationContext(AlternativeReviewModules, { logger: false });
+    const service = app.get(ClozeService);
     const first = await service.createSession(1, 'new');
     const second = await service.createSession(1, 'new');
     await prisma.clozeSession.update({ where: { id: second.id }, data: { updatedAt: new Date(Date.now() + 1000) } });
     assert.equal((await service.activeSession())?.id, second.id);
     const answer = { eventId: randomUUID(), position: 0, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 };
+    await assert.rejects(() => service.answer(second.id, answer), /test profile failure/);
+    assert.equal(await prisma.fsrsReview.count(), 0);
+    assert.equal(await prisma.clozeAttempt.count(), 0);
     await service.answer(second.id, answer);
     await service.answer(second.id, answer);
     // Event identity, not clock resolution or a backdated timestamp, determines freshness.
     await prisma.fsrsReview.updateMany({ data: { createdAt: new Date('2000-01-01T00:00:00Z') } });
     await assert.rejects(() => service.answer(first.id, { ...answer, eventId: randomUUID() }), (error: any) => error.status === 409);
     assert.equal(await prisma.fsrsReview.count(), 1);
+    assert.equal(selections, 2);
+    assert.ok(evaluations >= 3);
+    assert.equal(reviews, 2);
+    assert.equal(observations, 2);
     assert.equal(await prisma.clozeAttempt.count(), 1);
     assert.equal((await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT count(*) as count FROM GrammarObservation`)[0].count, 1n);
     assert.equal(await prisma.clozeSession.count(), 2);
     const failed = await prisma.clozeSession.create({ data: { selectedIdsJson: JSON.stringify([sense.id]), status: 'failed', updatedAt: new Date(Date.now() + 2000) } });
     assert.equal((await service.activeSession())?.id, failed.id, 'newest failed preparation should not be hidden by an older active session');
+    await app.close();
   } finally {
     await prisma?.$disconnect();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
@@ -106,17 +168,19 @@ test('ten selected senses with five ready sets request one five-sense AI batch',
       ids.push(sense.id);
       if (index < 5) for (let position = 1; position <= 4; position += 1) await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position, contentJson: JSON.stringify(exercise(sense.id, position)) } });
     }
-    const fsrs = new FsrsService(prisma as never);
+    const fsrs = makeFsrsService(prisma as never);
     const batches: string[][] = [];
     const substitute = { generate: async (requested: string[]) => {
       batches.push(requested);
       return { results: requested.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) };
     } };
-    const service = new ClozeService(prisma as never, fsrs, new StudyService(prisma as never, fsrs), substitute as never);
+    const catalog = new PrismaExerciseCatalog(prisma as never);
+    const worker = new ExerciseGenerationWorker(new PrismaExerciseJobStore(prisma as never), catalog, substitute as never, new ExerciseContentValidator());
+    const service = new ClozeService(prisma as never, new FsrsReviewScheduler(prisma as never, fsrs), makeStudyService(prisma as never, fsrs), new GrammarObservationsAdapter(), catalog, new PrismaMeaningCatalog(prisma as never), new ExerciseContentValidator(), new DefaultAnswerEvaluator());
     const session = await service.createSession(10, 'new');
     assert.equal(session.status, 'queued');
     assert.deepEqual(session.generation, { processed: 0, total: 5 });
-    await (service as unknown as { runNext: () => Promise<void> }).runNext();
+    await worker.runNext();
     assert.deepEqual(batches, [ids.slice(5)]);
     assert.equal((await service.session(session.id)).status, 'ready');
     assert.equal(await prisma.clozeExercise.count(), 40);
@@ -140,16 +204,16 @@ test('failed AI batch can retry missing exercises in the same session', async ()
     }
     prisma = new PrismaClient();
     const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: '{}' } });
-    const fsrs = new FsrsService(prisma as never);
-    const service = makeClozeService(prisma as never, {} as never, fsrs, new StudyService(prisma as never, fsrs));
+    const fsrs = makeFsrsService(prisma as never);
+    const { service, worker } = makeClozeService(prisma as never, {} as never, fsrs, makeStudyService(prisma as never, fsrs));
     let requests = 0;
-    (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate = async (ids) => {
+    (worker as unknown as { generator: { generate: (ids: string[]) => Promise<any> } }).generator.generate = async (ids) => {
       requests += 1;
       if (requests === 1) throw new Error('Nie udało się połączyć z OpenAI.');
       return { results: ids.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) };
     };
     const started = await service.createSession(1, 'new');
-    await (service as unknown as { runNext: () => Promise<void> }).runNext();
+    await worker.runNext();
     const failed = await service.session(started.id);
     assert.equal(failed.status, 'ready');
     assert.equal(failed.missingCount, 1);
@@ -158,7 +222,7 @@ test('failed AI batch can retry missing exercises in the same session', async ()
     const retried = await service.retryMissing(started.id);
     assert.equal(retried.status, 'queued');
     assert.deepEqual(retried.generation, { processed: 0, total: 1 });
-    await (service as unknown as { runNext: () => Promise<void> }).runNext();
+    await worker.runNext();
     const ready = await service.session(started.id);
     assert.equal(ready.status, 'ready');
     assert.equal(ready.missingCount, 0);
@@ -227,8 +291,8 @@ test('generation call validates a four-slot batch with Polish sentences', async 
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua', part_of_speech: 'noun', definition_it: 'pausa', definition_pl: 'wytchnienie', usage: { register: 'neutral', patterns_it: [], collocations_it: [], constraints_pl: [] } }] }) };
-    const service = makeClozeService({ $queryRaw: async () => [{ eventId: 'grammar-1', taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'incorrect', weight: 0.5, mistakeCount: 1, observedAt: '2026-12-09T12:00:00.000Z' }] } as never, input as never, {} as never);
-    const result = await (service as unknown as { generate: (ids: string[]) => Promise<typeof batch> }).generate([id]);
+    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [{ eventId: 'grammar-1', taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'incorrect', weight: 0.5, mistakeCount: 1, observedAt: '2026-12-09T12:00:00.000Z' }] } as never), new ExerciseContentValidator());
+    const result = await service.generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.match(request.instructions, /sentence_pl/);
     assert.equal(JSON.parse(request.input).lexical_senses[0].id, id);
@@ -239,10 +303,10 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     assert.equal(JSON.parse(request.input).competence_profile.competencies.find((c: any) => c.taxonomy_node_id === original.taxonomy_node_id).beta, original.beta + 0.5);
     assert.equal(logged[0][0], '[Cloze generation response]');
     (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative = { fragments: { word: 'pausa' } };
-    await assert.rejects(() => (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate([id]), { status: 502 });
+    await assert.rejects(() => service.generate([id]), { status: 502 });
     delete (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative;
     delete batch.results[0].slots[0].exercise.sentence_pl;
-    await assert.rejects(() => (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate([id]), { status: 502 });
+    await assert.rejects(() => service.generate([id]), { status: 502 });
   } finally {
     globalThis.fetch = oldFetch;
     console.info = oldInfo;
@@ -272,8 +336,8 @@ test('cloze generation retrieves a completed background response before validati
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
-    const service = makeClozeService({ $queryRaw: async () => [] } as never, input as never, {} as never, {} as never);
-    const result = await (service as unknown as { generate: (ids: string[]) => Promise<typeof batch> }).generate([id]);
+    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+    const result = await service.generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.deepEqual(calls.map((call) => call.method), ['POST', 'GET', 'GET']);
     assert.match(calls[1].url, /\/responses\/resp-test$/);
@@ -292,8 +356,8 @@ test('cloze generation distinguishes rejected API keys, exhausted quota and tran
   const logs: unknown[][] = [];
   const id = 'sense-test';
   const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'pagnotta' }] }) };
-  const service = makeClozeService({ $queryRaw: async () => [] } as never, input as never, {} as never, {} as never);
-  const generate = () => (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate([id]);
+  const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+  const generate = () => service.generate([id]);
   process.env.OPENAI_API_KEY = 'test-key';
   console.error = (...args: unknown[]) => { logs.push(args); };
   try {
@@ -330,17 +394,17 @@ test('cloze session stores generated exercises, grades each selected sense once 
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: '{}' } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'sollievo', detailsJson: '{}' } });
     for (let position = 1; position <= 4; position += 1) await prisma.clozeExercise.create({ data: { lexicalSenseId: first.id, position, contentJson: JSON.stringify(exercise(first.id, position)) } });
-    const fsrs = new FsrsService(prisma as never);
-    const study = new StudyService(prisma as never, fsrs);
-    const service = makeClozeService(prisma as never, {} as never, fsrs, study);
-    (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate = async (requested) => ({ results: requested.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) });
+    const fsrs = makeFsrsService(prisma as never);
+    const study = makeStudyService(prisma as never, fsrs);
+    const { service, worker } = makeClozeService(prisma as never, {} as never, fsrs, study);
+    (worker as unknown as { generator: { generate: (ids: string[]) => Promise<any> } }).generator.generate = async (requested) => ({ results: requested.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) });
     const interrupted = await prisma.clozeSession.create({ data: { selectedIdsJson: JSON.stringify([first.id, second.id]), status: 'failed' } });
     const interruptedBefore = await service.session(interrupted.id);
     const created = await service.createSession(2, 'new');
     assert.equal(created.status, 'queued');
     assert.deepEqual(created.generation, { processed: 0, total: 1 });
     assert.equal((await service.listSessions())[0].status, 'queued');
-    await (service as unknown as { runNext: () => Promise<void> }).runNext();
+    await worker.runNext();
     assert.equal(await prisma.clozeExercise.count(), 8);
     const ready = await service.session(created.id);
     assert.deepEqual((await service.session(interrupted.id)).generation, interruptedBefore.generation, 'later generated exercises changed interrupted job progress');
@@ -478,13 +542,13 @@ test('reset during cloze generation cancels the worker without writing exercises
     }
     prisma = new PrismaClient();
     const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: '{}' } });
-    const fsrs = new FsrsService(prisma as never);
-    const service = makeClozeService(prisma as never, {} as never, fsrs, new StudyService(prisma as never, fsrs));
+    const fsrs = makeFsrsService(prisma as never);
+    const { service, worker } = makeClozeService(prisma as never, {} as never, fsrs, makeStudyService(prisma as never, fsrs));
     let unblock!: () => void;
     let started!: () => void;
     const paused = new Promise<void>((resolve) => { unblock = resolve; });
     const entered = new Promise<void>((resolve) => { started = resolve; });
-    (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate = async (requested) => {
+    (worker as unknown as { generator: { generate: (ids: string[]) => Promise<any> } }).generator.generate = async (requested) => {
       started();
       await paused;
       return { results: requested.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) };
@@ -493,12 +557,12 @@ test('reset during cloze generation cancels the worker without writing exercises
     assert.equal(created.status, 'queued');
     const errors: unknown[][] = [];
     console.error = (...args: unknown[]) => { errors.push(args); };
-    const worker = (service as unknown as { runNext: () => Promise<void> }).runNext();
+    const running = worker.runNext();
     await entered;
     assert.deepEqual((await service.session(created.id)).generation, { processed: 0, total: 1 });
-    await new StudyService(prisma as never, fsrs).reset();
+    await makeStudyService(prisma as never, fsrs).reset();
     unblock();
-    await worker;
+    await running;
     const p2025 = errors.some((entry) => entry.some((value) => value instanceof Error && String((value as { code?: string }).code) === 'P2025'));
     assert.equal(p2025, false, 'worker logged P2025 after session deletion');
     assert.equal(await prisma.clozeSession.count(), 0);
@@ -528,15 +592,15 @@ test('exhausted cloze exercises cause a new four-exercise batch', async () => {
     prisma = new PrismaClient();
     const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: '{}' } });
     const firstExercise = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
-    const fsrs = new FsrsService(prisma as never);
-    const service = makeClozeService(prisma as never, {} as never, fsrs, new StudyService(prisma as never, fsrs));
+    const fsrs = makeFsrsService(prisma as never);
+    const { service, worker } = makeClozeService(prisma as never, {} as never, fsrs, makeStudyService(prisma as never, fsrs));
     let calls = 0;
-    (service as unknown as { generate: (ids: string[]) => Promise<unknown> }).generate = async (requested) => {
+    (worker as unknown as { generator: { generate: (ids: string[]) => Promise<any> } }).generator.generate = async (requested) => {
       calls += 1;
       return { results: requested.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) };
     };
     const resolvedWithoutAi = await prisma.clozeSession.create({ data: { selectedIdsJson: JSON.stringify([sense.id]), selectedKindsJson: JSON.stringify({ [sense.id]: 'new' }), status: 'queued', generationRequested: true, generationProcessed: 0 } });
-    await (service as unknown as { runNext: () => Promise<void> }).runNext();
+    await worker.runNext();
     assert.equal((await prisma.clozeSession.findUniqueOrThrow({ where: { id: resolvedWithoutAi.id } })).generationRequested, false);
     assert.equal(calls, 0);
     const oldSession = await service.createSession(1, 'new');
@@ -554,7 +618,7 @@ test('exhausted cloze exercises cause a new four-exercise batch', async () => {
     await prisma.fsrsState.update({ where: { id: state.id }, data: { dueAt: new Date(card.dueAt), schedulerData: JSON.stringify(card) } });
     const created = await service.createSession(undefined, 'review');
     assert.equal(created.status, 'queued');
-    await (service as unknown as { runNext: () => Promise<void> }).runNext();
+    await worker.runNext();
     const ready = await service.session(created.id);
     assert.equal(ready.status, 'ready');
     assert.equal(calls, 1);
@@ -563,6 +627,32 @@ test('exhausted cloze exercises cause a new four-exercise batch', async () => {
     const selected = await prisma.clozeExercise.findUniqueOrThrow({ where: { id: ready.current!.exerciseId } });
     assert.equal(selected.batch, 2);
     assert.equal(selected.position, 1);
+  } finally {
+    await prisma?.$disconnect();
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('exercise job restart marks running jobs failed and keeps queued jobs runnable', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'filippo-cloze-restart-'));
+  const oldUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  let prisma: PrismaClient | undefined;
+  try {
+    const root = join(process.cwd(), 'prisma', 'migrations');
+    for (const migration of (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
+      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
+      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
+    }
+    prisma = new PrismaClient();
+    const running = await prisma.clozeSession.create({ data: { selectedIdsJson: '[]', status: 'running' } });
+    const queued = await prisma.clozeSession.create({ data: { selectedIdsJson: '[]', status: 'queued' } });
+    const store = new PrismaExerciseJobStore(prisma as never);
+    await store.restart();
+    assert.equal((await prisma.clozeSession.findUnique({ where: { id: running.id } }))?.status, 'failed');
+    assert.equal((await prisma.clozeSession.findUnique({ where: { id: queued.id } }))?.status, 'queued');
+    assert.equal((await store.claimNext())?.id, queued.id);
   } finally {
     await prisma?.$disconnect();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;

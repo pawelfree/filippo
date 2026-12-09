@@ -8,7 +8,9 @@ import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
-import { StudyService } from '../src/study/study.service';
+import { makeFsrsService } from './helpers/fsrs-service';
+import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
+import { makeStudyService } from './helpers/study-service';
 
 test('a forgotten new meaning returns after the other new meanings', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-study-order-'));
@@ -26,7 +28,7 @@ test('a forgotten new meaning returns after the other new meanings', async () =>
     prisma = new PrismaClient();
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'abitazione' } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
-    const study = new StudyService(prisma as never, new FsrsService(prisma as never));
+    const study = makeStudyService(prisma as never, makeFsrsService(prisma as never));
     const initial = await study.next();
     assert.equal(initial.candidate?.lexicalSenseId, first.id);
     assert.deepEqual(await study.selectForCloze(2), [
@@ -54,7 +56,7 @@ test('a forgotten new meaning returns after the other new meanings', async () =>
     assert.equal(stillForgotten.reinforcementCount, 0);
     assert.equal(stillForgotten.candidate, null);
     const third = await prisma.lexicalSense.create({ data: { lexicalItem: 'acqua', definition: 'liquido' } });
-    const resumed = new StudyService(prisma as never, new FsrsService(prisma as never));
+    const resumed = makeStudyService(prisma as never, makeFsrsService(prisma as never));
     assert.equal((await resumed.next()).candidate?.lexicalSenseId, third.id);
     const stored = (await prisma.fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId: 'local', lexicalSenseId: first.id } } }))!;
     const card = JSON.parse(stored.schedulerData!);
@@ -96,8 +98,8 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     prisma = new PrismaClient();
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'abitazione', detailsJson: JSON.stringify({ definition_pl: 'dom', part_of_speech: 'noun' }) } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
-    const fsrs = new FsrsService(prisma as never);
-    const study = new StudyService(prisma as never, fsrs);
+    const fsrs = makeFsrsService(prisma as never);
+    const study = makeStudyService(prisma as never, fsrs);
     assert.deepEqual(await study.overview(), { dueCount: 0, reinforcementCount: 0, newCount: 2, nextDueAt: null });
 
     const firstCandidate = (await study.next()).candidate!;
@@ -162,13 +164,13 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
 
     await prisma.$disconnect();
     prisma = new PrismaClient();
-    const resumed = new StudyService(prisma as never, new FsrsService(prisma as never));
+    const resumed = makeStudyService(prisma as never, makeFsrsService(prisma as never));
     assert.equal((await resumed.next()).candidate?.lexicalSenseId, third.id);
     assert.equal((await resumed.overview()).newCount, 1);
     const parallelCandidate = (await resumed.next()).candidate!;
     const parallel = await Promise.allSettled([
       resumed.record({ eventId: randomUUID(), lexicalSenseId: third.id, presentationToken: parallelCandidate.presentationToken, rating: Rating.Good }),
-      new StudyService(prisma as never, new FsrsService(prisma as never)).record({ eventId: randomUUID(), lexicalSenseId: third.id, presentationToken: parallelCandidate.presentationToken, rating: Rating.Easy }),
+      makeStudyService(prisma as never, makeFsrsService(prisma as never)).record({ eventId: randomUUID(), lexicalSenseId: third.id, presentationToken: parallelCandidate.presentationToken, rating: Rating.Easy }),
     ]);
     assert.equal(parallel.filter((result) => result.status === 'fulfilled').length, 1);
     assert.equal((parallel.find((result) => result.status === 'rejected') as PromiseRejectedResult).reason.status, 409);
@@ -176,7 +178,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     assert.equal(await prisma.studyAttempt.count({ where: { lexicalSenseId: third.id } }), 1);
 
     const fourth = await prisma.lexicalSense.create({ data: { lexicalItem: 'libro', definition: 'opera scritta' } });
-    const restoredFsrs = new FsrsService(prisma as never);
+    const restoredFsrs = makeFsrsService(prisma as never);
     await restoredFsrs.applyReview({ reviewEventId: 'old-review', lexicalSenseId: fourth.id, rating: Rating.Good, reviewedAt: new Date(Date.now() - 60_000) });
     await prisma.studyAttempt.create({ data: { eventId: randomUUID(), lexicalSenseId: fourth.id, presentationToken: 'b'.repeat(64), kind: 'reinforcement', rating: Rating.Again, reviewedAt: new Date(Date.now() - 60_000), dayKey: '1900-01-01' } });
     assert.equal((await resumed.overview()).reinforcementCount, 0);
@@ -210,6 +212,30 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     assert.notEqual(fresh.candidate?.presentationToken, beforeReset.candidate?.presentationToken);
     await resumed.record({ eventId: randomUUID(), lexicalSenseId: fresh.candidate!.lexicalSenseId, presentationToken: fresh.candidate!.presentationToken, rating: Rating.Good });
     assert.equal(await prisma.fsrsState.count(), 1);
+  } finally {
+    await prisma?.$disconnect();
+    if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('meaning catalog finds the next available item across pages in stable order', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'filippo-study-page-'));
+  const oldUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  let prisma: PrismaClient | undefined;
+  try {
+    const root = join(process.cwd(), 'prisma', 'migrations');
+    for (const migration of (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
+      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
+      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
+    }
+    prisma = new PrismaClient();
+    await prisma.lexicalSense.createMany({ data: Array.from({ length: 105 }, (_, index) => ({ id: `page-${String(index).padStart(3, '0')}`, lexicalItem: `parola-${index}`, definition: 'znaczenie', detailsJson: '{}' })) });
+    const ordered = await prisma.lexicalSense.findMany({ select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    const catalog = new PrismaMeaningCatalog(prisma as never);
+    assert.equal((await catalog.nextNewMeaning(ordered.slice(0, 100).map((item) => item.id), [ordered[100].id]))?.id, ordered[101].id);
+    assert.equal(await catalog.nextNewMeaning(ordered.map((item) => item.id), []), null);
   } finally {
     await prisma?.$disconnect();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;

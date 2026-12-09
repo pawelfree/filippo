@@ -1,13 +1,14 @@
 # Wydzielenie modułów funkcjonalnych
 
-Status: active
+Status: implemented
 Created: 2026-12-09
+Implemented: 2026-12-09 — kryteria spełnione; specyfikację przeniesiono do implemented po lokalnej weryfikacji.
 
 ## TLDR i problem
 
-Obecne moduły Nest są w `src/features.module.ts`, ale `ClozeService` łączy sesję, ocenę, wybór i zapis ćwiczeń oraz worker generowania, a `LexicalSensesService` łączy katalog, propozycje, zlecenia i wywołanie AI. FSRS i obserwacja gramatyczna są wywoływane w transakcji sesji; generator ćwiczeń jest konstruowany w serwisie. Same nazwy modułów nie pozwalają wymienić tych funkcji. Refaktoryzacja ma ustanowić realne, sprawdzalne granice funkcjonalne, zachowując istniejące zachowanie.
+Przed zmianą moduły Nest były w `src/features.module.ts`, ale `ClozeService` łączy sesję, ocenę, wybór i zapis ćwiczeń oraz worker generowania, a `LexicalSensesService` łączył katalog, propozycje, zlecenia i wywołanie AI. FSRS i obserwacja gramatyczna były wywoływane w transakcji sesji; generator ćwiczeń był konstruowany w serwisie. Same nazwy modułów nie pozwalają wymienić tych funkcji. Refaktoryzacja ma ustanowić realne, sprawdzalne granice funkcjonalne, zachowując istniejące zachowanie.
 
-Specyfikacja rozwija granice opisane w [specyfikacji kierunkowej](2026-12-09-aplikacja-nauki-architektura.md) i [wznowieniu sesji](2026-12-09-wznowienie-i-moduly.md); zachowuje ich wymagania i nie zmienia statusu niezweryfikowanych kryteriów.
+Specyfikacja rozwija granice opisane w [specyfikacji kierunkowej](../2026-12-09-aplikacja-nauki-architektura.md) i [wznowieniu sesji](../2026-12-09-wznowienie-i-moduly.md); zachowuje ich wymagania i nie zmienia statusu niezweryfikowanych kryteriów.
 
 ## Resolved assumptions (autonomous defaults)
 
@@ -67,17 +68,17 @@ Zmiany kodu są odwracalne etapami bez migracji danych. Błędy AI i niepoprawne
 
 ## Stan realizacji
 
-- Wykonano analizę bazową, wydzielono serwerową ocenę odpowiedzi i walidację treści ćwiczeń; generator ćwiczeń ma port oraz adapter OpenAI w osobnym katalogu. Zastąpienie generatora sprawdzono w kontenerze i w teście z rzeczywistą tymczasową bazą.
-- Przegląd Dzisiaj odczytuje liczbę znaczeń przez wąski port katalogu. Pozostałe operacje katalogu nie są jeszcze wydzielone.
-- Pozostałe kroki i kryteria poniżej pozostają niezrealizowane; w szczególności sesja i worker wciąż korzystają bezpośrednio z wielu tabel, a FSRS i profil nie mają docelowych granic.
+Wydzielono katalogi znaczeń i ćwiczeń, generatory, ocenę odpowiedzi, planowanie, profil, taksonomię, sesje oraz dwa wykonawce zleceń. Składanie i tokeny opisuje [dokumentacja modułów](../../../docs/moduly-funkcjonalne.md). Konsumenci korzystają z portów, a operacje atomowe przekazują wspólną jednostkę pracy. Przekrojowy tylko do odczytu model postępów stanowi opisany wyjątek infrastrukturalny; zmiana formatu kart wymaga zgodnych silników analizy i projekcji.
+
+Testy podmieniają dostawców w kontenerze oraz sprawdzają granice, cykle, rollback, idempotencję, reset, restart i pełny przepływ na odizolowanej bazie. `npm test`: 89 testów; `npm run build`: poprawnie. W Safari sprawdzono odczyt ekranu opcji nauki; wpisywanie odpowiedzi i oceny sprawdzono w testach przeglądarkowych JSDOM, bez modyfikowania danych użytkownika. Wywołania OpenAI w testach były zastępowane kontrolowanymi odpowiedziami; nie testowano zewnętrznego API.
 
 ## Kryteria akceptacji
 
-- [ ] Wszystkie wskazane granice mają rzeczywiste funkcje i zdefiniowane kontrakty; odpowiedzialności nie pozostają w jednym dużym serwisie lub wyłącznie w nazwach.
-- [ ] Konsumenci nie korzystają z implementacji, tabel ani wewnętrznych typów innych modułów; wyjątki infrastruktury wyraźnie udokumentowane i testowane.
-- [ ] Każdy serwerowy port ma test uruchomienia konsumenta z alternatywną implementacją bez zmiany kodu konsumenta; reguły przeglądarki mają test kontraktu i integracyjny; test zależności wykrywa naruszenia granic.
-- [ ] Dotychczasowe API, dane i przepływy działają; testy obejmują odpowiedź formalną, utrwalenie, ponowienie, rollback, równoległość, reset, wznowienie i awarie generowania.
-- [ ] Pełne `npm test` i `npm run build` przechodzą; wynik przeglądu, ograniczenia i wyniki etapów zapisano w logu.
+- [x] Wszystkie wskazane granice mają rzeczywiste funkcje i zdefiniowane kontrakty; odpowiedzialności nie pozostają w jednym dużym serwisie lub wyłącznie w nazwach.
+- [x] Konsumenci nie korzystają z implementacji, tabel ani wewnętrznych typów innych modułów; wyjątki infrastruktury wyraźnie udokumentowane i testowane.
+- [x] Każdy serwerowy port ma test uruchomienia konsumenta z alternatywną implementacją bez zmiany kodu konsumenta; reguły przeglądarki mają test kontraktu i integracyjny; test zależności wykrywa naruszenia granic.
+- [x] Dotychczasowe API, dane i przepływy działają; testy obejmują odpowiedź formalną, utrwalenie, ponowienie, rollback, równoległość, reset, wznowienie i awarie generowania.
+- [x] Pełne `npm test` i `npm run build` przechodzą; wynik przeglądu, ograniczenia i wyniki etapów zapisano w logu.
 
 ## Przegląd podejścia i źródła
 

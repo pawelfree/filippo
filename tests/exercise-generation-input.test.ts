@@ -7,6 +7,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ExerciseGenerationInputController } from '../src/exercise-generation-input/exercise-generation-input.controller';
+import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
 import { ExerciseGenerationInputService } from '../src/exercise-generation-input/exercise-generation-input.service';
 
 const details = {
@@ -21,7 +22,7 @@ const record = (id: string, detailsJson = JSON.stringify(details)) => ({
 
 test('prepares schema-valid exercise input in requested order without provenance fields', async () => {
   const prisma = { lexicalSense: { findMany: async () => [record('sense-a'), record('sense-b')] } };
-  const service = new ExerciseGenerationInputService(prisma as never);
+  const service = new ExerciseGenerationInputService(new PrismaMeaningCatalog(prisma as never));
   const result = await service.prepare(['sense-b', 'sense-a']);
   assert.deepEqual(Object.keys(result), ['lexical_senses']);
   assert.deepEqual(result.lexical_senses.map((sense) => sense.id), ['sense-b', 'sense-a']);
@@ -36,12 +37,12 @@ test('prepares schema-valid exercise input in requested order without provenance
 
 test('rejects invalid IDs, missing senses and incomplete stored details', async () => {
   const prisma = { lexicalSense: { findMany: async () => [record('sense-a')] } };
-  const service = new ExerciseGenerationInputService(prisma as never);
+  const service = new ExerciseGenerationInputService(new PrismaMeaningCatalog(prisma as never));
   await assert.rejects(service.prepare([]), { status: 400 });
   await assert.rejects(service.prepare(['sense-a', 'sense-a']), { status: 400 });
   await assert.rejects(service.prepare(['sense-a', 'missing']), { status: 404 });
   const incomplete = new ExerciseGenerationInputService(
-    { lexicalSense: { findMany: async () => [record('sense-a', '{')] } } as never,
+    new PrismaMeaningCatalog({ lexicalSense: { findMany: async () => [record('sense-a', '{')] } } as never),
   );
   await assert.rejects(incomplete.prepare(['sense-a']), { status: 422 });
 });

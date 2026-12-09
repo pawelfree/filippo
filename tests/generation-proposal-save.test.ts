@@ -7,6 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { JSDOM } from 'jsdom';
 import { LexicalSensesService } from '../src/lexical-senses/lexical-senses.service';
+import { PrismaMeaningResultLog } from '../src/meaning-generation/prisma-meaning-result-log';
+import { PrismaMeaningJobStore } from '../src/meaning-generation/prisma-meaning-job-store';
+import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
+import { OpenAiMeaningGenerator } from '../src/meaning-generation/openai-meaning-generator';
 
 const proposal = {
   schema_version: '3.0.0', lexical_item_it: 'penna', language: 'it', part_of_speech: 'noun',
@@ -34,12 +38,12 @@ test('saves a structurally valid proposal without an example despite evidence wa
     const pending = await prisma.lexicalSenseGenerationProposal.create({ data: {
       jobId: job.id, senseJson: JSON.stringify(proposal), validationWarningsJson: JSON.stringify([{ recordIndex: 0, lexicalItem: 'penna', warnings: ['Brak dowodu oznaczonego `part_of_speech`.'] }]),
     } });
-    const result = await new LexicalSensesService(prisma as never).saveGenerationProposal(pending.id, { definition_pl: proposal.definition_pl, confirmedDistinct: false });
+    const result = await new LexicalSensesService(prisma as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog(prisma as never), new PrismaMeaningResultLog(prisma as never)), new PrismaMeaningCatalog(prisma as never), new PrismaMeaningJobStore(prisma as never)).saveGenerationProposal(pending.id, { definition_pl: proposal.definition_pl, confirmedDistinct: false });
     assert.equal(result.status, 'saved');
     assert.equal(await prisma.lexicalSenseGenerationProposal.count(), 0);
     assert.deepEqual(JSON.parse((await prisma.lexicalSense.findFirst())!.detailsJson!).examples, []);
     const invalid = await prisma.lexicalSenseGenerationProposal.create({ data: { jobId: job.id, senseJson: JSON.stringify({ ...proposal, lexical_item_it: 'matita', glosses_pl: [] }) } });
-    await assert.rejects(() => new LexicalSensesService(prisma as never).saveGenerationProposal(invalid.id, { definition_pl: proposal.definition_pl }), /glosses_pl/);
+    await assert.rejects(() => new LexicalSensesService(prisma as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog(prisma as never), new PrismaMeaningResultLog(prisma as never)), new PrismaMeaningCatalog(prisma as never), new PrismaMeaningJobStore(prisma as never)).saveGenerationProposal(invalid.id, { definition_pl: proposal.definition_pl }), /glosses_pl/);
   } finally {
     await prisma?.$disconnect();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;

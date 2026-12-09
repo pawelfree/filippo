@@ -142,28 +142,6 @@ function saveDraft() {
   localStorage.setItem(draftKey, value);
   if (draft?.sessionId) localStorage.setItem(`${draftKey}.${draft.sessionId}`, value);
 }
-function gapIds(exercise: any): string[] { return exercise.prompt.filter((p: any) => p.gap_id).map((p: any) => p.gap_id); }
-function keys(exercise: any): any[] { return Object.values(exercise.answer_keys || {}); }
-function redAt(exercise: any, values: Record<string, string>): number {
-  const ids = gapIds(exercise); let candidates = keys(exercise); let index = 0;
-  for (const id of ids) {
-    let prefix = '';
-    for (const char of Array.from(values[id] || '')) {
-      prefix += char;
-      candidates = candidates.filter((key: any) => (key.fragments[id] || '').startsWith(prefix));
-      if (!candidates.length) return index;
-      index++;
-    }
-    if (ids.slice(ids.indexOf(id) + 1).some((next) => !!values[next])) candidates = candidates.filter((key: any) => key.fragments[id] === (values[id] || ''));
-  }
-  return -1;
-}
-function resultFor(exercise: any, values: Record<string, string>, mistakes: number) {
-  const ids = gapIds(exercise), chosen = keys(exercise)[0];
-  const correct = !!chosen && ids.every((id) => (values[id] || '').trim() === chosen.fragments[id]);
-  const sentence = exercise.prompt.map((p: any) => p.text ?? chosen?.fragments[p.gap_id] ?? '').join('');
-  return { correct, sentence, rating: correct ? (mistakes === 0 ? 4 : mistakes === 1 ? 3 : 2) : 1 };
-}
 function paint(exercise: any) {
   if (!draft) return;
   const bad = redAt(exercise, draft.responses); let index = 0;

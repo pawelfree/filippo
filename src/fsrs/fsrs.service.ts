@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { Prisma, type FsrsConfigRevision, type FsrsReview, type FsrsState } from '@prisma/client';
 import { DefaultScheduler, Rating, type DefaultSchedulerCard, type DefaultSchedulerOptions, type DefaultSchedulerRevlog } from 'ts-fsrs';
 import { PrismaService } from '../database/prisma.service';
+import { MEANING_CATALOG, type MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
+import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
 
 const learnerId = 'local';
 const modelVersion = 'FSRS-7' as const;
@@ -59,7 +61,7 @@ function validateOverrides(value: unknown): Overrides {
 export class FsrsService {
   private readonly locks = new Map<string, Promise<void>>();
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort) {}
 
   readStoredCard(stored: FsrsState): DefaultSchedulerCard {
     if (!stored.schedulerData || stored.configRevision === null) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
@@ -153,7 +155,7 @@ export class FsrsService {
       }
       const config = await tx.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
       if (!config || config.modelVersion !== modelVersion) throw new ConflictException('Wersja modelu FSRS wymaga migracji.');
-      if (!await tx.lexicalSense.findUnique({ where: { id: input.lexicalSenseId }, select: { id: true } })) throw new NotFoundException('Nie znaleziono LexicalSense.');
+      if (!(await this.meanings.studyMeanings([input.lexicalSenseId], prismaUnitOfWork(tx))).length) throw new NotFoundException('Nie znaleziono LexicalSense.');
       const stored = await tx.fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId, lexicalSenseId: input.lexicalSenseId } } });
       if (!stored && await tx.fsrsState.findFirst({ where: { lexicalSenseId: input.lexicalSenseId } })) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
       if (stored) this.readStoredCard(stored);

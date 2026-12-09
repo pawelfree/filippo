@@ -7,8 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
-import { StudySimulationService } from '../src/study/study-simulation.service';
-import { StudyService } from '../src/study/study.service';
+import { makeFsrsService } from './helpers/fsrs-service';
+import { FsrsSimulationAdapter } from '../src/fsrs/fsrs-simulation.adapter';
+import { PrismaProgressReadModel } from '../src/progress/prisma-progress-read-model';
+import { makeStudyService } from './helpers/study-service';
 
 test('simulation is deterministic, bounded by new senses, and does not write FSRS data', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-simulation-'));
@@ -24,8 +26,8 @@ test('simulation is deterministic, bounded by new senses, and does not write FSR
       assert.equal(result.status, 0, result.stderr || result.stdout);
     }
     prisma = new PrismaClient();
-    const fsrs = new FsrsService(prisma as never);
-    const simulation = new StudySimulationService(prisma as never, fsrs);
+    const fsrs = makeFsrsService(prisma as never);
+    const simulation = new FsrsSimulationAdapter(new PrismaProgressReadModel(prisma as never), fsrs);
     const asOf = new Date('2026-10-26T12:00:00.000Z');
     const empty = await simulation.simulate({ newPerDay: 0, seed: 7 }, asOf);
     assert.equal(empty.daily.length, 30);
@@ -80,7 +82,7 @@ test('simulation is deterministic, bounded by new senses, and does not write FSR
 
     await prisma.fsrsState.update({ where: { id: state.id }, data: { schedulerData: '{broken' } });
     await assert.rejects(() => simulation.simulate({ newPerDay: 0 }, asOf), (error: any) => error.status === 409);
-    await new StudyService(prisma as never, fsrs).reset();
+    await makeStudyService(prisma as never, fsrs).reset();
     const afterReset = await simulation.simulate({ newPerDay: 0 }, asOf);
     assert.equal(afterReset.daily[0].formalMean, 0);
     assert.equal(afterReset.actualNewAvailable, 3);

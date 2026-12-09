@@ -1,14 +1,19 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { ClozeSessionPort } from './cloze-session.port';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { Rating } from 'ts-fsrs';
+import { ReviewGrade as Rating } from '../shared/review-rating';
 import { PrismaService } from '../database/prisma.service';
-import { FsrsService } from '../fsrs/fsrs.service';
-import { StudyService, dayKey } from '../study/study.service';
-import { parseJson, validContent } from '../exercise-catalog/exercise-content';
-import { EXERCISE_GENERATOR, type ExerciseGeneratorPort } from '../exercise-generation/exercise-generator.port';
-import type { Exercise, GenerationResult } from '../exercise-generation/exercise.types';
-import { recordGrammarObservation } from '../profile/grammar-observations';
-import { evaluateAnswer } from '../answer-evaluation/answer-evaluation';
+import { REVIEW_SCHEDULER, type ReviewSchedulerPort } from '../review-scheduler/review-scheduler.port';
+import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
+import { GRAMMAR_OBSERVATIONS, type GrammarObservationsPort } from '../profile/grammar-profile.port';
+import { STUDY_SELECTION, type StudySelectionPort } from '../study/study-selection.port';
+import { dayKey } from '../shared/study-day';
+import { parseJson } from '../shared/json';
+import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
+import { MEANING_CATALOG, type MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
+import { EXERCISE_CATALOG, type ExerciseCatalogPort } from '../exercise-catalog/exercise-catalog.port';
+import type { Exercise } from '../exercise-generation/exercise.types';
+import { ANSWER_EVALUATOR, type AnswerEvaluatorPort } from '../answer-evaluation/answer-evaluator.port';
 
 const maxCount = 20;
 
@@ -21,24 +26,17 @@ function publicExercise(exercise: Exercise) {
   return visible;
 }
 @Injectable()
-export class ClozeService implements OnModuleInit, OnModuleDestroy {
-  private timer?: NodeJS.Timeout;
-  private working = false;
-
+export class ClozeService implements ClozeSessionPort {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(FsrsService) private readonly fsrs: FsrsService,
-    @Inject(StudyService) private readonly study: StudyService,
-    @Inject(EXERCISE_GENERATOR) private readonly generator: ExerciseGeneratorPort,
+    @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort,
+    @Inject(STUDY_SELECTION) private readonly study: StudySelectionPort,
+    @Inject(GRAMMAR_OBSERVATIONS) private readonly grammar: GrammarObservationsPort,
+    @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort,
+    @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort,
+    @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort,
+    @Inject(ANSWER_EVALUATOR) private readonly evaluator: AnswerEvaluatorPort,
   ) {}
-
-  async onModuleInit(): Promise<void> {
-    // A crash must not restart an already-running model attempt with a fresh budget.
-    await this.prisma.clozeSession.updateMany({ where: { status: 'running' }, data: { status: 'failed' } });
-    this.timer = setInterval(() => { void this.runNext(); }, 1000);
-    void this.runNext();
-  }
-  onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
 
   async createSession(countInput: unknown, modeInput: unknown = 'all') {
     if (!['all', 'review', 'new'].includes(String(modeInput))) throw new BadRequestException('Niepoprawny tryb nauki cloze.');
@@ -47,7 +45,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     if (!Number.isInteger(count) || count < 1 || count > maxCount) throw new BadRequestException(`Podaj liczbę znaczeń od 1 do ${maxCount}.`);
     // Capture review identities before selection so an intervening review cannot
     // silently become the baseline of an already chosen assignment.
-    const baseline = await this.prisma.fsrsReview.findMany({ select: { reviewEventId: true, lexicalSenseId: true } });
+    const baseline = await this.scheduler.reviewSnapshot();
     const plan = await this.study.selectForCloze(count, mode);
     if (!plan.length) throw new BadRequestException(mode === 'review' ? 'Nie ma teraz znaczeń do powtórki.' : mode === 'new' ? 'Nie ma teraz nowych znaczeń.' : 'Na dziś nie ma znaczeń do nauki według FSRS.');
     const selected = plan.map((item) => item.lexicalSenseId);
@@ -56,15 +54,15 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     const selectionAt = new Date();
     const sessionDay = dayKey(selectionAt);
     const [existing, usage, previousAttempts, todayAttempts] = await Promise.all([
-      this.prisma.clozeExercise.findMany({ where: { lexicalSenseId: { in: selected } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] }),
-      this.prisma.clozeExerciseUsage.findMany({ where: { exercise: { lexicalSenseId: { in: selected } } }, select: { exerciseId: true } }),
+      this.exercises.findBySenses(selected),
+      this.exercises.usedForSenses(selected),
       this.prisma.clozeAttempt.findMany({ where: { lexicalSenseId: { in: selected }, reviewedAt: { lte: selectionAt } }, select: { eventId: true, lexicalSenseId: true, exerciseId: true, reviewedAt: true }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
       this.prisma.studyAttempt.findMany({ where: { lexicalSenseId: { in: selected }, dayKey: sessionDay, reviewedAt: { lte: selectionAt } }, select: { eventId: true, lexicalSenseId: true, kind: true, rating: true }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
     ]);
-    const used = new Set(usage.map((item) => item.exerciseId));
+    const used = new Set(usage);
     if (existing.some((row) => hasMultipleAnswers(row.contentJson))) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia przed nauką.');
     const assignments: Record<string, string> = {};
-    const validRows = new Map(existing.filter((row) => validContent(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => [row.id, row]));
+    const validRows = new Map(existing.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => [row.id, row]));
     const lastAttempts = new Map<string, (typeof previousAttempts)[number]>();
     for (const attempt of previousAttempts) {
       if (!lastAttempts.has(attempt.lexicalSenseId)) lastAttempts.set(attempt.lexicalSenseId, attempt);
@@ -92,8 +90,8 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
   }
 
   async resetExerciseUsage() {
-    const cleared = await this.prisma.clozeExerciseUsage.deleteMany();
-    return { cleared: cleared.count };
+    const cleared = await this.exercises.resetUsage();
+    return { cleared };
   }
 
   async retryMissing(id: string) {
@@ -147,7 +145,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     const failureIds = [...new Set(Object.keys(failures).map((key) => key.split(':')[0]))];
     const [attempts, failedSenses] = await Promise.all([
       this.prisma.clozeAttempt.findMany({ where: { sessionId: id }, select: { lexicalSenseId: true } }),
-      failureIds.length ? this.prisma.lexicalSense.findMany({ where: { id: { in: failureIds } }, select: { id: true, lexicalItem: true, definition: true, detailsJson: true } }) : Promise.resolve([]),
+      failureIds.length ? this.meanings.studyMeanings(failureIds) : Promise.resolve([]),
     ]);
     const failureLabels = Object.fromEntries(failedSenses.map((sense) => {
       const details = parseJson<Record<string, unknown>>(sense.detailsJson || '', {});
@@ -159,9 +157,9 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     const missingCount = distinct.filter((senseId) => !assignments[senseId]).length;
     const common = { id: session.id, status: session.status, requestedCount: distinct.length, completedCount, missingCount, generation: { processed: session.generationProcessed, total: session.generationTotal }, failures, failureLabels };
     if (session.status !== 'ready') return { ...common, current: null, finished: session.status === 'failed' };
-    const rows = await this.prisma.clozeExercise.findMany({ where: { lexicalSenseId: { in: distinct } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
+    const rows = await this.exercises.findBySenses(distinct);
     if (rows.some((row) => hasMultipleAnswers(row.contentJson))) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia przed nauką.');
-    const byId = new Map(rows.filter((row) => validContent(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => [row.id, row]));
+    const byId = new Map(rows.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => [row.id, row]));
     const legacy = !Object.keys(kinds).length;
     const legacyRows = new Map(rows.filter((row) => row.batch === 1 && row.position === 1 && byId.has(row.id)).map((row) => [row.lexicalSenseId, row]));
     const assigned = (senseId: string) => byId.get(assignments[senseId]) ?? (legacy ? legacyRows.get(senseId) : undefined);
@@ -184,29 +182,30 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
       || (body.mistakeCount !== undefined && (!Number.isSafeInteger(body.mistakeCount) || (body.mistakeCount as number) < 0))
       || Object.values(responses).some((value) => typeof value !== 'string' || value.length > 200)) throw new BadRequestException('Niepoprawna odpowiedź cloze.');
     const values = responses as Record<string, string>;
-    await this.fsrs.getConfig();
+    await this.scheduler.prepare();
     let result: { correct: boolean; rating: number; kind: string; sentence: string; exercise: ReturnType<typeof publicExercise> } | undefined;
     for (let retry = 0; retry < 3; retry += 1) {
       try {
         result = await this.prisma.$transaction(async (tx) => {
+          const unit = prismaUnitOfWork(tx);
           const prior = await tx.clozeAttempt.findUnique({ where: { eventId } });
           if (prior) {
             if (prior.sessionId !== id || prior.position !== position || prior.responseJson !== JSON.stringify(values) || (body.rating !== undefined && prior.rating !== body.rating)) throw new ConflictException('Identyfikator odpowiedzi został już użyty.');
-            const observations = await tx.$queryRaw<Array<{ mistakeCount: number }>>`SELECT "mistakeCount" FROM "GrammarObservation" WHERE "eventId" = ${eventId}`;
-            if (observations.length && observations[0].mistakeCount !== body.mistakeCount) throw new ConflictException('Identyfikator odpowiedzi został użyty z inną liczbą pomyłek.');
-            const priorExercise = await tx.clozeExercise.findUnique({ where: { id: prior.exerciseId } });
+            const mistakeCount = await this.grammar.mistakeCount(unit, eventId);
+            if (mistakeCount !== null && mistakeCount !== body.mistakeCount) throw new ConflictException('Identyfikator odpowiedzi został użyty z inną liczbą pomyłek.');
+            const priorExercise = await this.exercises.findById(unit, prior.exerciseId);
             if (!priorExercise) throw new ConflictException('Nie znaleziono ocenionego ćwiczenia.');
             const exercise = parseJson<Exercise>(priorExercise.contentJson, {} as Exercise);
-            if (!validContent(exercise, prior.lexicalSenseId, priorExercise.position)) throw new ConflictException('Ocenione ćwiczenie jest niepoprawne.');
+            if (!this.validator.valid(exercise, prior.lexicalSenseId, priorExercise.position)) throw new ConflictException('Ocenione ćwiczenie jest niepoprawne.');
             const studyAttempt = await tx.studyAttempt.findUnique({ where: { eventId }, select: { kind: true } });
-            return { correct: prior.correct, rating: prior.rating, kind: studyAttempt?.kind ?? 'new', sentence: evaluateAnswer(exercise, values).sentence, exercise: publicExercise(exercise) };
+            return { correct: prior.correct, rating: prior.rating, kind: studyAttempt?.kind ?? 'new', sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) };
           }
           const session = await tx.clozeSession.findUnique({ where: { id } });
           if (!session || session.status !== 'ready') throw new ConflictException('Sesja nie jest gotowa.');
           const ids = parseJson<string[]>(session.selectedIdsJson, []);
           const kinds = parseJson<Record<string, string>>(session.selectedKindsJson, {});
           const assignments = parseJson<Record<string, string>>(session.exerciseIdsJson, {});
-          const rows = await tx.clozeExercise.findMany({ where: { lexicalSenseId: { in: ids } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
+          const rows = await this.exercises.findBySenses(ids, unit);
           const legacy = !Object.keys(kinds).length;
           const byId = new Map(rows.map((row) => [row.id, row]));
           const assigned = (senseId: string) => byId.get(assignments[senseId]) ?? (legacy ? rows.find((row) => row.lexicalSenseId === senseId && row.batch === 1 && row.position === 1) : undefined);
@@ -215,8 +214,8 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           if (current !== position || current >= ids.length) throw new ConflictException('Ta pozycja sesji nie jest już aktualna.');
           const row = assigned(ids[current])!;
           const exercise = parseJson<Exercise>(row.contentJson, {} as Exercise);
-          if (!validContent(exercise, ids[current], row.position) || Object.keys(values).length !== exercise.gaps.length || exercise.gaps.some((gap) => !(gap in values))) throw new BadRequestException('Odpowiedź nie pasuje do luk ćwiczenia.');
-          const { correct } = evaluateAnswer(exercise, values);
+          if (!this.validator.valid(exercise, ids[current], row.position) || Object.keys(values).length !== exercise.gaps.length || exercise.gaps.some((gap) => !(gap in values))) throw new BadRequestException('Odpowiedź nie pasuje do luk ćwiczenia.');
+          const { correct } = this.evaluator.evaluate(exercise, values);
           const rating = body.rating === undefined ? (correct ? Rating.Easy : Rating.Again) : body.rating as 1 | 2 | 3 | 4;
           const reviewedAt = new Date();
           const previous = await tx.clozeAttempt.findFirst({ where: { sessionId: id, lexicalSenseId: ids[current] }, select: { eventId: true } });
@@ -224,22 +223,15 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           const formal = kind !== 'reinforcement';
           if (formal) {
             const snapshot = (kinds as Record<string, any>).__review_snapshot__?.[ids[current]];
-            let later: unknown;
-            if (Array.isArray(snapshot) && snapshot.every((item) => typeof item === 'string')) {
-              const known = new Set(snapshot);
-              const reviews = await tx.fsrsReview.findMany({ where: { lexicalSenseId: ids[current] }, select: { reviewEventId: true } });
-              later = reviews.some((review) => !known.has(review.reviewEventId));
-            } else {
-              later = await tx.fsrsReview.findFirst({ where: { lexicalSenseId: ids[current], createdAt: { gte: session.createdAt } }, select: { reviewEventId: true } });
-            }
+            const later = await this.scheduler.hasNewReview(unit, ids[current], snapshot, session.createdAt);
             if (later) throw new ConflictException('Przydział tej sesji jest nieaktualny: to znaczenie zostało już ocenione. Wróć do Dzisiaj i rozpocznij aktualną kolejkę.');
           }
           const reviewId = formal ? `cloze:${eventId}` : null;
-          if (reviewId) await this.fsrs.applyReviewInTransaction(tx, { reviewEventId: reviewId, lexicalSenseId: ids[current], rating, reviewedAt });
-          if (formal && body.mistakeCount !== undefined) await recordGrammarObservation(tx, { eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: body.mistakeCount as number, observedAt: reviewedAt });
+          if (reviewId) await this.scheduler.applyReview(unit, { reviewEventId: reviewId, lexicalSenseId: ids[current], rating, reviewedAt });
+          if (formal && body.mistakeCount !== undefined) await this.grammar.record(unit, { eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: body.mistakeCount as number, observedAt: reviewedAt });
           await tx.studyAttempt.create({ data: { eventId, lexicalSenseId: ids[current], presentationToken: `cloze:${id}:${current}`, kind, rating, reviewedAt, dayKey: dayKey(reviewedAt), fsrsReviewEventId: reviewId } });
           await tx.clozeAttempt.create({ data: { eventId, sessionId: id, lexicalSenseId: ids[current], exerciseId: row.id, position: current, responseJson: JSON.stringify(values), correct, rating, reviewedAt } });
-          await tx.clozeExerciseUsage.upsert({ where: { exerciseId: row.id }, create: { exerciseId: row.id, usedAt: reviewedAt }, update: {} });
+          await this.exercises.markUsed(unit, row.id, reviewedAt);
           if (rating === Rating.Again) {
             if (kind === 'due') {
               let insert = current + 1;
@@ -249,7 +241,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           }
           const changed = await tx.clozeSession.updateMany({ where: { id, cursor: session.cursor }, data: { cursor: current + 1, selectedIdsJson: JSON.stringify(ids) } });
           if (!changed.count) throw new ConflictException('Sesja zmieniła się podczas zapisu.');
-          return { correct, rating, kind, sentence: evaluateAnswer(exercise, values).sentence, exercise: publicExercise(exercise) };
+          return { correct, rating, kind, sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) };
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
         break;
       } catch (error) {
@@ -261,71 +253,5 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     return { accepted: result, ...(await this.session(id)) };
   }
 
-  private async runNext(): Promise<void> {
-    if (this.working) return;
-    this.working = true;
-    let runningId: string | null = null;
-    try {
-      const queued = await this.prisma.clozeSession.findFirst({ where: { status: 'queued' }, orderBy: { createdAt: 'asc' } });
-      if (!queued) return;
-      const claimed = await this.prisma.clozeSession.updateMany({ where: { id: queued.id, status: 'queued' }, data: { status: 'running' } });
-      if (!claimed.count) return;
-      runningId = queued.id;
-      const ids = [...new Set(parseJson<string[]>(queued.selectedIdsJson, []))];
-      const assignments = parseJson<Record<string, string>>(queued.exerciseIdsJson, {});
-      const kinds = parseJson<Record<string, string>>(queued.selectedKindsJson, {});
-      const failures: Record<string, string> = {};
-      const missing: Array<{ id: string; batch: number }> = [];
-      for (const id of ids) {
-        if (assignments[id]) continue;
-        const present = await this.prisma.clozeExercise.findMany({ where: { lexicalSenseId: id }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
-        const used = await this.prisma.clozeExerciseUsage.findMany({ where: { exercise: { lexicalSenseId: id } }, select: { exerciseId: true } });
-        const usedIds = new Set(used.map((item) => item.exerciseId));
-        const last = kinds[id] === 'due' ? await this.prisma.clozeAttempt.findFirst({ where: { lexicalSenseId: id, reviewedAt: { lte: queued.createdAt } }, select: { exerciseId: true, reviewedAt: true }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }) : null;
-        const blockedLatest = last && dayKey(last.reviewedAt) !== dayKey(queued.createdAt) ? last.exerciseId : null;
-        const available = present.find((row) => !usedIds.has(row.id) && row.id !== blockedLatest && validContent(parseJson<Exercise>(row.contentJson, {} as Exercise), id, row.position));
-        if (available) assignments[id] = available.id;
-        else missing.push({ id, batch: Math.max(0, ...present.map((row) => row.batch)) + 1 });
-      }
-      const prepared = await this.prisma.clozeSession.updateMany({ where: { id: queued.id, status: 'running' }, data: { exerciseIdsJson: JSON.stringify(assignments), generationTotal: missing.length, generationProcessed: 0 } });
-      if (!prepared.count) return;
-      for (let offset = 0; offset < missing.length; offset += 5) {
-        const group = missing.slice(offset, offset + 5);
-        let generated: GenerationResult | undefined;
-        try {
-          generated = await this.generate(group.map((item) => item.id));
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Nie udało się wygenerować ćwiczeń.';
-          for (const { id, batch } of group) for (const position of [1, 2, 3, 4]) failures[`${id}:${batch}:${position}`] = message;
-        }
-        const active = await this.prisma.$transaction(async (tx) => {
-          if (!await tx.clozeSession.findFirst({ where: { id: queued.id, status: 'running' }, select: { id: true } })) return false;
-          const results = new Map(generated?.results.map((result) => [result.lexical_sense_id, result]) ?? []);
-          for (const { id, batch } of group) {
-            for (const slot of results.get(id)?.slots ?? []) {
-              if (slot.exercise) {
-                const row = await tx.clozeExercise.create({ data: { lexicalSenseId: id, batch, position: slot.position, contentJson: JSON.stringify(slot.exercise) } });
-                if (!assignments[id]) assignments[id] = row.id;
-              } else failures[`${id}:${batch}:${slot.position}`] = slot.failure?.reason || 'Nie udało się wygenerować ćwiczenia.';
-            }
-          }
-          await tx.clozeSession.updateMany({ where: { id: queued.id, status: 'running' }, data: { failuresJson: JSON.stringify(failures), exerciseIdsJson: JSON.stringify(assignments), generationProcessed: { increment: group.length } } });
-          return true;
-        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-        if (!active) return;
-      }
-      await this.prisma.clozeSession.updateMany({ where: { id: queued.id, status: 'running' }, data: { status: 'ready', failuresJson: JSON.stringify(failures), generationRequested: missing.length > 0 } });
-    } catch (error) {
-      console.error('[Cloze generation worker]', error);
-      if (runningId) {
-        try { await this.prisma.clozeSession.updateMany({ where: { id: runningId, status: 'running' }, data: { status: 'failed' } }); }
-        catch (saveError) { console.error('[Cloze generation failure state]', saveError); }
-      }
-    }
-    finally { this.working = false; }
-  }
 
-  private async generate(ids: string[]): Promise<GenerationResult> {
-    return this.generator.generate(ids);
-  }
 }

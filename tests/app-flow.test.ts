@@ -49,6 +49,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     const dom = new JSDOM(await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8'), { url: `${base}/cloze.html?view=options`, runScripts: 'outside-only' });
     try {
       (dom.window as any).fetch = (path: string, options?: RequestInit) => fetch(`${base}${path}`, options);
+      dom.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8'));
       dom.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
       for (let attempt = 0; attempt < 30 && (dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled; attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
       assert.equal(dom.window.document.getElementById('cloze-error')!.hidden, true, dom.window.document.getElementById('cloze-error')!.textContent || 'unexpected error');

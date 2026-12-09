@@ -7,8 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { DefaultScheduler, Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
-import { StudyStatisticsService } from '../src/study/study-statistics.service';
-import { StudyService } from '../src/study/study.service';
+import { makeFsrsService } from './helpers/fsrs-service';
+import { FsrsStatisticsAdapter } from '../src/fsrs/fsrs-statistics.adapter';
+import { PrismaProgressReadModel } from '../src/progress/prisma-progress-read-model';
+import { makeStudyService } from './helpers/study-service';
 
 test('statistics separate formal reviews, first daily retention, reinforcement, and Warsaw due dates', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-statistics-'));
@@ -24,8 +26,8 @@ test('statistics separate formal reviews, first daily retention, reinforcement, 
       assert.equal(result.status, 0, result.stderr || result.stdout);
     }
     prisma = new PrismaClient();
-    const fsrs = new FsrsService(prisma as never);
-    const statistics = new StudyStatisticsService(prisma as never, fsrs);
+    const fsrs = makeFsrsService(prisma as never);
+    const statistics = new FsrsStatisticsAdapter(new PrismaProgressReadModel(prisma as never), fsrs);
     const asOf = new Date('2026-10-26T12:00:00.000Z');
     const senses = [];
     for (const item of ['casa', 'gatto', 'acqua', 'libro', 'sole', 'ponte']) {
@@ -112,7 +114,7 @@ test('statistics separate formal reviews, first daily retention, reinforcement, 
     await prisma.fsrsState.update({ where: { id: firstState.id }, data: { schedulerData: '{broken' } });
     await assert.rejects(() => statistics.memory(asOf), (error: any) => error.status === 409 && error.response.invalidCount === 1);
     assert.equal((await statistics.overview('7d', asOf)).summary.formalReviews, 4, 'memory failure must leave history available');
-    await new StudyService(prisma as never, fsrs).reset();
+    await makeStudyService(prisma as never, fsrs).reset();
     const afterReset = await statistics.overview('7d', asOf);
     assert.equal(afterReset.summary.studied, 0);
     assert.equal(afterReset.summary.newCount, 6);

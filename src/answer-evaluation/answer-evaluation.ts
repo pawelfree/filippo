@@ -1,9 +1,4 @@
-/** The information needed to evaluate a cloze response, independent of storage and generation. */
-export interface AnswerExercise {
-  prompt: Array<{ text: string } | { gap_id: string }>;
-  gaps: string[];
-  answer_keys: Record<string, { fragments: Record<string, string> }>;
-}
+import type { AnswerExercise } from './answer-evaluator.port';
 
 export function evaluateAnswer(exercise: AnswerExercise, responses: Record<string, string>): { correct: boolean; sentence: string } {
   const keys = Object.values(exercise.answer_keys);

@@ -1,13 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MEANING_CATALOG, type MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
-import { StudyService } from '../study/study.service';
-import { ClozeService } from '../cloze/cloze.service';
+import { STUDY_OVERVIEW, type StudyOverviewPort } from '../study/study-overview.port';
+import { ACTIVE_SESSION, type ActiveSessionPort } from '../cloze/active-session.port';
 
 @Injectable()
 export class TodayService {
   constructor(
-    @Inject(StudyService) private readonly study: StudyService,
-    @Inject(ClozeService) private readonly cloze: ClozeService,
+    @Inject(STUDY_OVERVIEW) private readonly study: StudyOverviewPort,
+    @Inject(ACTIVE_SESSION) private readonly cloze: ActiveSessionPort,
     @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort,
   ) {}
 

@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
-import { StudyService } from './study.service';
+import { STUDY_SESSION, type StudySessionPort } from './study-session.port';
 
 @Controller('api/study')
 export class StudyController {
-  constructor(@Inject(StudyService) private readonly study: StudyService) {}
+  constructor(@Inject(STUDY_SESSION) private readonly study: StudySessionPort) {}
 
   @Get('overview') overview() { return this.study.overview(); }
   @Get('next') next() { return this.study.next(); }

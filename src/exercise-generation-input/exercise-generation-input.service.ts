@@ -2,26 +2,10 @@ import { BadRequestException, Inject, Injectable, NotFoundException, ServiceUnav
 import Ajv2020 from 'ajv/dist/2020';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaService } from '../database/prisma.service';
+import { MEANING_CATALOG, type MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
 
-interface ExerciseSenseInput {
-  id: string;
-  lexical_item_it: string;
-  part_of_speech: string;
-  definition_it: string;
-  definition_pl: string;
-  usage: {
-    register: string;
-    patterns_it: string[];
-    collocations_it: string[];
-    constraints_pl: string[];
-  };
-  examples_it?: string[];
-}
-
-export interface ExerciseGenerationInput {
-  lexical_senses: ExerciseSenseInput[];
-}
+import type { ExerciseSenseInput, ExerciseGenerationInput } from './exercise-input.port';
+export type { ExerciseGenerationInput } from './exercise-input.port';
 
 const schema = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/generate-lexical-exercises/references/lexical_sense_input.schema.json'), 'utf8')) as object;
 const validateSenseInput = new Ajv2020().compile<ExerciseSenseInput>(schema);
@@ -29,7 +13,7 @@ const maxSenses = 100;
 
 @Injectable()
 export class ExerciseGenerationInputService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(@Inject(MEANING_CATALOG) private readonly catalog: MeaningCatalogPort) {}
 
   async prepare(idsInput: unknown): Promise<ExerciseGenerationInput> {
     if (!Array.isArray(idsInput) || idsInput.length === 0 || idsInput.length > maxSenses
@@ -41,7 +25,7 @@ export class ExerciseGenerationInputService {
 
     let records;
     try {
-      records = await this.prisma.lexicalSense.findMany({ where: { id: { in: ids } } });
+      records = await this.catalog.studyMeanings(ids);
     } catch {
       throw new ServiceUnavailableException('Nie udało się odczytać znaczeń z bazy.');
     }

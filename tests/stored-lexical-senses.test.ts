@@ -7,6 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { JSDOM } from 'jsdom';
 import { PrismaClient } from '@prisma/client';
 import { LexicalSensesService } from '../src/lexical-senses/lexical-senses.service';
+import { PrismaMeaningResultLog } from '../src/meaning-generation/prisma-meaning-result-log';
+import { PrismaMeaningJobStore } from '../src/meaning-generation/prisma-meaning-job-store';
+import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
+import { OpenAiMeaningGenerator } from '../src/meaning-generation/openai-meaning-generator';
 
 const details = {
   schema_version: '3.0.0', lexical_item_it: 'ponte', language: 'it', part_of_speech: 'noun',
@@ -32,7 +36,7 @@ test('lists, edits, and removes a stored LexicalSense', async () => {
       delete: async () => { deleted = true; return stored; },
     },
   };
-  const service = new LexicalSensesService(prisma as never);
+  const service = new LexicalSensesService(prisma as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog(prisma as never), new PrismaMeaningResultLog(prisma as never)), new PrismaMeaningCatalog(prisma as never), new PrismaMeaningJobStore(prisma as never));
 
   const listed = await service.list();
   assert.equal(listed.total, 1);
@@ -75,7 +79,7 @@ test('paginates stored senses and applies search before pagination', async () =>
         createdAt: new Date(Date.UTC(2026, 0, 23 - index)),
       } });
     }
-    const service = new LexicalSensesService(prisma as never);
+    const service = new LexicalSensesService(prisma as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog(prisma as never), new PrismaMeaningResultLog(prisma as never)), new PrismaMeaningCatalog(prisma as never), new PrismaMeaningJobStore(prisma as never));
     const secondPage = await service.list('2');
     assert.equal(secondPage.total, 23);
     assert.equal(secondPage.totalPages, 3);

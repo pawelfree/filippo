@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Inject, Param, Post } from '@nestjs/common';
-import { ClozeService } from './cloze.service';
+import { CLOZE_SESSION, type ClozeSessionPort } from './cloze-session.port';
 
 @Controller('api/cloze')
 export class ClozeController {
-  constructor(@Inject(ClozeService) private readonly cloze: ClozeService) {}
+  constructor(@Inject(CLOZE_SESSION) private readonly cloze: ClozeSessionPort) {}
 
   @Post('sessions') create(@Body() body: { count?: unknown; mode?: unknown }) { return this.cloze.createSession(body?.count, body?.mode ?? 'all'); }
   @Get('sessions') sessions() { return this.cloze.listSessions(); }

@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BadGatewayException, ConflictException, HttpException, HttpStatus, UnauthorizedException } from '@nestjs/common';
 import Ajv2020 from 'ajv/dist/2020';
-import { PrismaService } from '../database/prisma.service';
-import { ExerciseGenerationInputService } from '../exercise-generation-input/exercise-generation-input.service';
+import type { ExerciseInputPort } from '../exercise-generation-input/exercise-input.port';
 import { projectTaxonomyForGeneration } from './taxonomy-generation-input';
-import { parseJson, validContent } from '../exercise-catalog/exercise-content';
-import { readGrammarProfile } from '../profile/grammar-observations';
-import type { CompetenceProfile } from '../profile/profile.types';
+import { parseJson } from '../shared/json';
+import type { ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
+import type { GenerationContextPort } from './generation-context.port';
 
 import type { Exercise, GenerationResult } from './exercise.types';
 export type { Exercise, GenerationResult } from './exercise.types';
@@ -18,10 +16,6 @@ const reference = (name: string) => readFileSync(join(root, 'references', name),
 const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
 ajv.addSchema(JSON.parse(reference('exercise.schema.json')), 'exercise.schema.json');
 const validateResult = ajv.compile<GenerationResult>(JSON.parse(reference('generation_result.schema.json')));
-const taxonomyText = readFileSync(join(process.cwd(), '.ai/docs/grammar_taxonomy/taxonomy.json'));
-const taxonomy = JSON.parse(taxonomyText.toString()) as Record<string, any>;
-const profile = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/competence_profile/profile.json'), 'utf8')) as Record<string, any>;
-const taxonomyHash = createHash('sha256').update(taxonomyText).digest('hex');
 const model = process.env.OPENAI_EXERCISE_MODEL || process.env.OPENAI_MODEL || 'gpt-5';
 function openAiGenerationFailure(status: number, body: unknown): Error {
   const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
@@ -42,10 +36,10 @@ function openAiGenerationFailure(status: number, body: unknown): Error {
 }
 
 export class ExerciseGenerator {
-  constructor(private readonly prisma: PrismaService, private readonly input: ExerciseGenerationInputService) {}
+  constructor(private readonly input: ExerciseInputPort, private readonly source: GenerationContextPort, private readonly validator: ExerciseValidatorPort) {}
   async generate(ids: string[]): Promise<GenerationResult> {
     if (!process.env.OPENAI_API_KEY) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
-    const activeProfile = await readGrammarProfile(this.prisma, profile as CompetenceProfile);
+    const { taxonomy, taxonomyHash, profile: activeProfile } = await this.source.get();
     if (activeProfile.taxonomy?.sha256 !== taxonomyHash || activeProfile.taxonomy?.schema_version !== taxonomy.schema_version) throw new ConflictException('Profil i taksonomia mają różne wersje.');
     const lexical = (await this.input.prepare(ids)).lexical_senses;
     const context = {
@@ -102,7 +96,7 @@ export class ExerciseGenerator {
     const generated = parseJson<GenerationResult>(text || '', {} as GenerationResult);
     if (!validateResult(generated) || generated.results.length !== ids.length || new Set(generated.results.map((result) => result.lexical_sense_id)).size !== ids.length || generated.results.some((result) => !ids.includes(result.lexical_sense_id))) throw new BadGatewayException('OpenAI zwróciło niepoprawną serię ćwiczeń.');
     const exerciseIds = generated.results.flatMap((result) => result.slots.flatMap((slot) => slot.exercise ? [slot.exercise.exercise_id] : []));
-    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4 || result.slots.some((slot) => slot.exercise && !validContent(slot.exercise, result.lexical_sense_id, slot.position)))) throw new BadGatewayException('OpenAI zwróciło niespójne ćwiczenia.');
+    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4 || result.slots.some((slot) => slot.exercise && !this.validator.valid(slot.exercise, result.lexical_sense_id, slot.position)))) throw new BadGatewayException('OpenAI zwróciło niespójne ćwiczenia.');
     return generated;
   }
 }

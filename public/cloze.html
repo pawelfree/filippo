@@ -41,7 +41,7 @@
           <button id="cloze-start-submit" type="submit" disabled>Rozpocznij nowe</button>
         </form>
         <p id="cloze-overview-note" class="hint"></p>
-        <p class="hint">Po błędzie w cloze utrwalenie używa tego samego ćwiczenia. Powtórka po wcześniejszym dniu używa kolejnego ćwiczenia.</p>
+        <p class="hint">Po ocenie Again utrwalenie używa tego samego ćwiczenia. Powtórka po wcześniejszym dniu używa kolejnego ćwiczenia.</p>
       </section>
       <section id="cloze-session" class="lexical-panel" hidden>
         <div class="section-heading"><span>Sesja cloze</span><h2 id="cloze-progress">Przygotowywanie…</h2></div>
@@ -64,7 +64,9 @@
             <p class="cloze-label">Prawidłowe zdanie</p>
             <p id="cloze-solution" class="cloze-solution"></p>
             <p id="cloze-rating" class="cloze-rating"></p>
-            <button id="cloze-next" type="button">Następne ćwiczenie</button>
+            <div id="cloze-ratings" class="cloze-ratings" aria-label="Wybierz ocenę">
+              <button type="button" data-rating="1">Again</button><button type="button" data-rating="2">Hard</button><button type="button" data-rating="3">Good</button><button type="button" data-rating="4">Easy</button>
+            </div>
           </div>
         </article>
         <div class="actions"><button id="cloze-new" class="secondary" type="button">Nowa sesja</button><button id="cloze-generation-retry" type="button" hidden>Ponów brakujące ćwiczenia</button><button id="cloze-retry" class="secondary" type="button" hidden>Ponów zapis odpowiedzi</button></div>

@@ -22,13 +22,16 @@ const retry = document.getElementById('cloze-retry') as HTMLButtonElement;
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
 const rating = document.getElementById('cloze-rating')!;
-const nextButton = document.getElementById('cloze-next') as HTMLButtonElement;
+const ratings = document.getElementById('cloze-ratings')!;
 const jobTabs = document.getElementById('cloze-job-tabs')!;
 const jobs = document.getElementById('cloze-jobs')!;
 const historyRefresh = document.getElementById('cloze-history-refresh') as HTMLButtonElement;
 const sessionKey = 'filippo.cloze.session';
 const pendingKey = 'filippo.cloze.pending';
 const feedbackKey = 'filippo.cloze.feedback';
+const draftKey = 'filippo.cloze.draft';
+let draft: any = null;
+try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { localStorage.removeItem(draftKey); }
 let sessionId = localStorage.getItem(sessionKey);
 let pending: any = null;
 try { pending = JSON.parse(localStorage.getItem(pendingKey) || 'null'); } catch { localStorage.removeItem(pendingKey); }
@@ -103,18 +106,116 @@ function showFailures(items: Record<string, string>, labels: Record<string, stri
 function generationProgress(data: any) {
   return data.generation?.processed == null || data.generation?.total == null ? 'Brak zapisanego postępu' : `${data.generation.processed} z ${data.generation.total} znaczeń wymagających ćwiczeń`;
 }
+function displayExercise(exercise: any) {
+  const prompt: any[] = [], groups: Array<{ id: string; gaps: string[]; separators: string[] }> = [];
+  const parts = exercise.prompt;
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i].gap_id) { prompt.push(parts[i]); continue; }
+    const gaps = [parts[i].gap_id], separators: string[] = [];
+    while (i + 1 < parts.length) {
+      const next = parts[i + 1];
+      if (next.gap_id) { separators.push(' '); gaps.push(next.gap_id); i++; continue; }
+      if (typeof next.text === 'string' && /^\s+$/.test(next.text) && parts[i + 2]?.gap_id) {
+        separators.push(next.text); gaps.push(parts[i + 2].gap_id); i += 2; continue;
+      }
+      break;
+    }
+    const id = gaps.length === 1 ? gaps[0] : `joined:${JSON.stringify(gaps)}`;
+    groups.push({ id, gaps, separators }); prompt.push({ gap_id: id });
+  }
+  const answer_keys = Object.fromEntries(Object.entries(exercise.answer_keys || {}).map(([id, value]: [string, any]) => [id, {
+    fragments: Object.fromEntries(groups.map((group) => [group.id, group.gaps.map((gap, i) => `${i ? group.separators[i - 1] : ''}${value.fragments[gap]}`).join('')]))
+  }]));
+  return { ...exercise, prompt, answer_keys, groups };
+}
+function originalResponses(exercise: any, display: any, values: Record<string, string>) {
+  const matching = Object.entries(display.answer_keys).find(([, key]: [string, any]) => display.groups.every((group: any) => (values[group.id] || '').trim() === key.fragments[group.id]));
+  if (matching) return { ...exercise.answer_keys[matching[0]].fragments };
+  const result: Record<string, string> = {};
+  for (const group of display.groups) {
+    const value = values[group.id] || '';
+    if (group.gaps.length === 1) { result[group.gaps[0]] = value; continue; }
+    const words = value.trim().split(/\s+/);
+    group.gaps.forEach((gap: string, index: number) => { result[gap] = index === group.gaps.length - 1 ? words.slice(index).join(' ') : words[index] || ''; });
+  }
+  return result;
+}
+function saveDraft() { localStorage.setItem(draftKey, JSON.stringify(draft)); }
+function gapIds(exercise: any): string[] { return exercise.prompt.filter((p: any) => p.gap_id).map((p: any) => p.gap_id); }
+function keys(exercise: any): any[] { return Object.values(exercise.answer_keys || {}); }
+function redAt(exercise: any, values: Record<string, string>): number {
+  const ids = gapIds(exercise); let candidates = keys(exercise); let index = 0;
+  for (const id of ids) {
+    let prefix = '';
+    for (const char of Array.from(values[id] || '')) {
+      prefix += char;
+      candidates = candidates.filter((key: any) => (key.fragments[id] || '').startsWith(prefix));
+      if (!candidates.length) return index;
+      index++;
+    }
+    if (ids.slice(ids.indexOf(id) + 1).some((next) => !!values[next])) candidates = candidates.filter((key: any) => key.fragments[id] === (values[id] || ''));
+  }
+  return -1;
+}
+function distance(a: string, b: string): number {
+  const x = Array.from(a), y = Array.from(b); let row = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 0; i < x.length; i++) { const next = [i + 1]; for (let j = 0; j < y.length; j++) next.push(Math.min(next[j] + 1, row[j + 1] + 1, row[j] + (x[i] === y[j] ? 0 : 1))); row = next; }
+  return row[y.length];
+}
+function resultFor(exercise: any, values: Record<string, string>, mistakes: number) {
+  const ids = gapIds(exercise), variants = keys(exercise);
+  const correct = variants.some((key: any) => ids.every((id) => (values[id] || '').trim() === key.fragments[id]));
+  let chosen = variants[0], best = Infinity;
+  for (const key of variants) { const score = ids.reduce((n, id) => n + distance(values[id] || '', key.fragments[id] || ''), 0); if (score < best) { best = score; chosen = key; } }
+  const sentence = exercise.prompt.map((p: any) => p.text ?? chosen?.fragments[p.gap_id] ?? '').join('');
+  return { correct, sentence, rating: correct ? (mistakes === 0 ? 4 : mistakes === 1 ? 3 : 2) : 1 };
+}
+function paint(exercise: any) {
+  if (!draft) return;
+  const bad = redAt(exercise, draft.responses); let index = 0;
+  for (const input of prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')) {
+    const output = input.nextElementSibling as HTMLElement; output.replaceChildren();
+    for (const char of Array.from(input.value)) { const span = document.createElement('span'); span.textContent = char; span.className = bad >= 0 && index >= bad ? 'cloze-wrong' : 'cloze-correct'; output.append(span); index++; }
+    input.setAttribute('aria-description', bad >= 0 ? 'Odpowiedź zawiera błędny fragment.' : 'Wpisany fragment pasuje do odpowiedzi.');
+  }
+}
 function renderExercise(exercise: any) {
   polish.textContent = exercise.sentence_pl;
   prompt.replaceChildren();
   for (const part of exercise.prompt) {
     if (typeof part.text === 'string') { const span = document.createElement('span'); span.textContent = part.text; prompt.append(span); }
     else {
-      const input = document.createElement('input'); input.className = 'cloze-gap'; input.type = 'text'; input.required = true;
+      const input = document.createElement('input'); input.className = 'cloze-gap'; input.type = 'text';
       input.autocomplete = 'off'; input.spellcheck = false; input.dataset.gap = part.gap_id;
-      input.setAttribute('aria-label', `Luka ${part.gap_id}`); prompt.append(input);
+      input.setAttribute('aria-label', `Luka ${part.gap_id}`); const wrap = document.createElement('span'); wrap.className = 'cloze-gap-wrap'; const typed = document.createElement('span'); typed.className = 'cloze-typed'; typed.setAttribute('aria-hidden', 'true'); wrap.append(input, typed); prompt.append(wrap);
+      input.value = draft?.responses?.[part.gap_id] || '';
+      input.style.width = `${Math.max(9, Array.from(input.value).length + 2)}ch`;
+      input.addEventListener('focus', () => input.setSelectionRange(input.value.length, input.value.length));
+      input.addEventListener('click', () => input.setSelectionRange(input.value.length, input.value.length));
+      input.addEventListener('beforeinput', (event: InputEvent) => {
+        const ids = gapIds(exercise), id = input.dataset.gap!, later = ids.slice(ids.indexOf(id) + 1).some((key) => !!draft.responses[key]);
+        if (later || input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length || (event.inputType.startsWith('delete') && event.inputType !== 'deleteContentBackward')) event.preventDefault();
+      });
+      input.addEventListener('input', () => {
+        if (!draft || draft.stage !== 'typing') return;
+        const id = input.dataset.gap!, before = draft.responses[id] || '', after = input.value;
+        if (!after.startsWith(before) && !before.startsWith(after)) { input.value = before; return; }
+        if (after.length > before.length) {
+          let partial = before;
+          for (const char of Array.from(after.slice(before.length))) {
+            const oldBad = redAt(exercise, { ...draft.responses, [id]: partial }); partial += char;
+            const values = { ...draft.responses, [id]: partial }, bad = redAt(exercise, values);
+            const total = gapIds(exercise).reduce((n, gap) => n + Array.from(values[gap] || '').length, 0);
+            if (oldBad < 0) draft.redCounted = false;
+            if (bad >= 0 && !draft.redCounted && total > 1) { draft.mistakes++; draft.redCounted = true; }
+          }
+        }
+        draft.responses[id] = after; input.style.width = `${Math.max(9, Array.from(after).length + 2)}ch`; if (redAt(exercise, draft.responses) < 0) draft.redCounted = false; saveDraft(); paint(exercise);
+      });
     }
   }
   card.hidden = false;
+  paint(exercise);
 }
 function renderHistory() {
   jobTabs.replaceChildren(); jobs.replaceChildren();
@@ -189,31 +290,48 @@ function render(data: any) {
     return;
   }
   generation.textContent = data.missingCount && data.completedCount ? 'Brakujące znaczenia wrócą w kolejnej sesji.' : '';
-  if (feedback?.sessionId === sessionId && feedback.accepted?.exercise) {
-    progress.textContent = `${feedback.accepted.kind === 'reinforcement' ? 'Utrwalenie · ' : ''}Przećwiczono ${Math.min(data.completedCount, data.requestedCount)} z ${data.requestedCount} znaczeń`;
-    renderExercise(feedback.accepted.exercise);
-    for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) {
-      input.value = feedback.responses?.[input.dataset.gap!] ?? '';
-      input.disabled = true;
-    }
-    submit.hidden = true;
-    solution.textContent = feedback.accepted.sentence;
-    rating.textContent = `Ocena: ${feedback.accepted.correct ? 'Easy — poprawnie' : 'Again — błędnie'}`;
-    nextButton.textContent = data.finished ? 'Zakończ sesję' : 'Następne ćwiczenie';
-    feedbackPanel.hidden = false;
-    setStatus('Ocena zapisana. Sprawdź prawidłowe zdanie.');
-    return;
-  }
   if (data.finished || !current) {
     progress.textContent = data.missingCount ? 'Nie udało się przygotować wszystkich ćwiczeń' : 'Sesja zakończona';
     setStatus(data.missingCount ? 'Część ćwiczeń nie powstała.' : 'Sesja zakończona.');
     return;
   }
   progress.textContent = current.kind === 'reinforcement' ? 'Utrwalenie' : `Ćwiczenie ${Math.min(data.completedCount + 1, data.requestedCount)} z ${data.requestedCount}`;
-  renderExercise(current.exercise);
+  if (!draft || draft.sessionId !== sessionId || draft.position !== current.position) { draft = { sessionId, position: current.position, responses: {}, mistakes: 0, stage: 'typing' }; saveDraft(); }
+  const display = displayExercise(current.exercise);
+  for (const group of display.groups) {
+    if (group.gaps.length > 1 && draft.responses[group.id] === undefined && group.gaps.some((id: string) => draft.responses[id] !== undefined)) {
+      draft.responses[group.id] = group.gaps.map((id: string, i: number) => `${i ? group.separators[i - 1] : ''}${draft.responses[id] || ''}`).join('');
+      for (const id of group.gaps) delete draft.responses[id];
+    }
+  }
+  saveDraft(); renderExercise(display);
+  if (draft.stage === 'rating') showRating();
   prompt.querySelector('input')?.focus();
   setStatus('Wpisz osobno każde brakujące słowo.');
   setBusy(false);
+}
+function showRating() {
+  if (!current || !draft) return;
+  const result = resultFor(displayExercise(current.exercise), draft.responses, draft.mistakes);
+  const reinforcement = current.kind === 'reinforcement';
+  draft.proposed = reinforcement ? (result.correct ? 3 : 1) : result.rating; saveDraft();
+  for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = true;
+  solution.textContent = result.sentence;
+  const labels = ['','Again','Hard','Good','Easy'];
+  rating.textContent = `Proponowana ocena: ${reinforcement && draft.proposed === 3 ? 'OK' : labels[draft.proposed]} — ${result.correct ? 'poprawnie' : 'błędnie'}`;
+  for (const button of ratings.querySelectorAll<HTMLButtonElement>('button')) {
+    const value = Number(button.dataset.rating);
+    button.hidden = reinforcement && (value === 2 || value === 4);
+    if (value === 3) button.textContent = reinforcement ? 'OK' : 'Good';
+    button.setAttribute('aria-pressed', String(value === draft.proposed));
+  }
+  feedbackPanel.hidden = false; submit.hidden = true;
+  setStatus('Wybierz ocenę lub naciśnij Enter, aby potwierdzić propozycję.');
+}
+function chooseRating(value: number) {
+  if (!current || !draft || busy || pending || draft.stage !== 'rating') return;
+  pending = { eventId: crypto.randomUUID(), position: current.position, responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value };
+  localStorage.setItem(pendingKey, JSON.stringify(pending)); void sendPending();
 }
 async function load() {
   if (!sessionId || busy) return;
@@ -234,10 +352,8 @@ async function sendPending() {
     setBusy(true);
     setStatus('Zapisywanie odpowiedzi…');
     const data = await request(`/api/cloze/sessions/${encodeURIComponent(sessionId)}/answers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pending) });
-    const answered = pending;
     pending = null; localStorage.removeItem(pendingKey); setError('');
-    feedback = { sessionId, eventId: answered.eventId, position: answered.position, responses: answered.responses, accepted: data.accepted };
-    localStorage.setItem(feedbackKey, JSON.stringify(feedback));
+    draft = null; localStorage.removeItem(draftKey); feedback = null; localStorage.removeItem(feedbackKey);
     render(data);
   } catch (cause: any) {
     if (cause.status === 409 || cause.status === 400 || cause.status === 404) {
@@ -263,13 +379,13 @@ startForm.addEventListener('submit', (event) => {
 });
 reviewStart.addEventListener('click', () => { void startSession({ mode: 'review' }); });
 answerForm.addEventListener('submit', (event) => {
-  event.preventDefault(); if (!current || busy || pending || feedback) return;
+  event.preventDefault(); if (!current || busy || pending || !draft) return;
   const responses: Record<string, string> = {};
   for (const input of prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')) responses[input.dataset.gap!] = input.value;
-  pending = { eventId: crypto.randomUUID(), position: current.position, responses };
-  localStorage.setItem(pendingKey, JSON.stringify(pending));
-  void sendPending();
+  draft.responses = responses; draft.stage = 'rating'; saveDraft(); showRating();
 });
+ratings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
 retry.addEventListener('click', () => { void sendPending(); });
 generationRetry.addEventListener('click', async () => {
   if (!sessionId || busy || generationPending) return;
@@ -280,19 +396,9 @@ generationRetry.addEventListener('click', async () => {
   } catch (cause: any) { setError(cause.message); }
   finally { setBusy(false); }
 });
-nextButton.addEventListener('click', async () => {
-  if (!sessionId || busy || !feedback) return;
-  try {
-    nextButton.disabled = true;
-    const data = await request(`/api/cloze/sessions/${encodeURIComponent(sessionId)}`);
-    feedback = null; localStorage.removeItem(feedbackKey);
-    render(data); setError('');
-  } catch (cause: any) { setError(cause.message); }
-  finally { nextButton.disabled = false; }
-});
 newButton.addEventListener('click', () => {
   if (busy || pending || generationPending) return;
-  sessionId = null; feedback = null; localStorage.removeItem(sessionKey); localStorage.removeItem(feedbackKey);
+  sessionId = null; feedback = null; draft = null; localStorage.removeItem(sessionKey); localStorage.removeItem(feedbackKey); localStorage.removeItem(draftKey);
   if (timer) clearTimeout(timer);
   sessionPanel.hidden = true; startPanel.hidden = false; setError(''); setStatus('');
   void loadHistory();

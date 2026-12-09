@@ -1,5 +1,9 @@
 # Lessons learned
 
+- Sąsiadujące luki wielowyrazowego wyrażenia pokazuj jako jedno pole, ale zachowuj identyfikatory poszczególnych luk przy zapisie i sprawdzaj jeden pełny wariant odpowiedzi. Stały tekst pomiędzy lukami nadal rozdziela pola; zobacz [wdrożenie](runs/2026-12-09-cloze-adjacent-gaps.md).
+
+- W cloze faktyczną poprawność odpowiedzi przechowuj osobno od wybranej oceny FSRS: uczeń może nadpisać propozycję, a utrwalenie wynika z formalnej oceny Again. Wpisywanie ze wskazówką wymaga liczenia ciągów błędów, których usunięcie nie cofa licznika. Zobacz [wdrożenie](runs/2026-12-09-implement-cloze-feedback-fsrs.md).
+
 - Gdy generator ma wybierać cele z całej taksonomii, nie filtruj z góry kategorii ani poziomów CEFR. Przesyłaj pełny zbiór identyfikatorów i znaczenia reguł, a odrzucaj tylko redakcyjne metadane; przy porównaniu rozmiaru podawaj osobno pełny plik i wcześniejszy ograniczony wycinek, bo poszerzenie zakresu może zwiększyć rzeczywiste żądanie. Zobacz [pomiar](runs/2026-11-03-complete-compact-cloze-taxonomy.md).
 
 - Długie żądania Responses API uruchamiaj w tle i pobieraj po identyfikatorze; timeout połączenia HTTP może nastąpić mimo późniejszego wyniku widocznego w logu OpenAI. Odczyt ponawiaj bez nowego żądania generowania i ogranicz całkowity czas oczekiwania; zobacz [naprawę cloze](runs/2026-11-03-cloze-background-response.md).
@@ -48,7 +52,7 @@ Read this index before working on related areas. Add concise, evidence-based les
 
 - Statystyki FSRS odczytuj z migawki kart i ocen: pierwsza formalna ocena znaczenia w dniu Warszawy wyznacza skuteczność, a lokalne utrwalenia licz osobno. Prawdopodobieństwo przypomnienia licz z pełnej karty i przypisanej jej rewizji konfiguracji; błąd tej części nie powinien ukrywać historii. Sprawdzono w [teście statystyk](../tests/study-statistics.test.ts).
 
-- Oczekujące utrwalenie twórz po formalnej ocenie `Again`, ale nie po `Again` w samym utrwaleniu. W przeciwnym razie błędne odpowiedzi tworzą niekończącą się lokalną kolejkę i blokują nowe znaczenia. Dotyczy [ograniczenia utrwaleń](runs/2026-10-26-limit-study-reinforcement.md).
+- Ekran „Nauka” tworzy utrwalenie po formalnej ocenie `Again`, ale nie ponawia go po `Again` w samym utrwaleniu. W cloze użytkownik wybrał inną zasadę: `Again` przy utrwaleniu ponawia ćwiczenie do czasu `OK`, bez kolejnej oceny FSRS. Zobacz [ograniczenie Nauki](runs/2026-10-26-limit-study-reinforcement.md) i [powtarzanie cloze](runs/2026-12-09-cloze-repeat-reinforcement.md).
 
 - W kolejce nauki rozróżniaj utrwalenie po należnej powtórce od utrwalenia po pierwszym pokazaniu nowego znaczenia. Wspólny priorytet dla obu sprawiał, że błędnie ocenione nowe znaczenie wracało natychmiast przed pozostałymi nowymi. Dotyczy [kolejności nauki](runs/2026-10-26-study-reinforcement-order.md).
 

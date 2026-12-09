@@ -7,6 +7,9 @@ import { FsrsService, type FsrsRating } from '../fsrs/fsrs.service';
 
 type StudyDb = PrismaService | Prisma.TransactionClient;
 type Kind = 'due' | 'reinforcement' | 'new';
+function awaitsReinforcement(attempt: StudyAttempt): boolean {
+  return attempt.rating === Rating.Again && (attempt.kind !== 'reinforcement' || attempt.presentationToken.startsWith('cloze:'));
+}
 type ClozeSelection = 'all' | 'review' | 'new';
 type Counts = { dueCount: number; reinforcementCount: number; newCount: number; nextDueAt: Date | null };
 type Candidate = { lexicalSenseId: string; sense: Record<string, unknown>; kind: Kind; presentationToken: string };
@@ -62,7 +65,7 @@ export class StudyService {
     const incomplete = await db.fsrsState.findFirst({ where: { OR: [{ learnerId: { not: learnerId } }, { schedulerData: null }, { configRevision: null }] }, select: { id: true } });
     if (incomplete) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
     const dueIds = new Set(due.map((state) => state.lexicalSenseId));
-    const pending = [...today.latest.values()].filter((attempt) => attempt.rating === Rating.Again && attempt.kind !== 'reinforcement' && !dueIds.has(attempt.lexicalSenseId) && !excluded.has(attempt.lexicalSenseId)).sort((a, b) => a.reviewedAt.getTime() - b.reviewedAt.getTime() || a.eventId.localeCompare(b.eventId));
+    const pending = [...today.latest.values()].filter((attempt) => awaitsReinforcement(attempt) && !dueIds.has(attempt.lexicalSenseId) && !excluded.has(attempt.lexicalSenseId)).sort((a, b) => a.reviewedAt.getTime() - b.reviewedAt.getTime() || a.eventId.localeCompare(b.eventId));
     const pendingStates = pending.length ? await db.fsrsState.findMany({ where: { learnerId, lexicalSenseId: { in: pending.map((item) => item.lexicalSenseId) } }, include: { lexicalSense: true } }) : [];
     const pendingById = new Map(pendingStates.map((state) => [state.lexicalSenseId, state]));
     const reinforcement = pending.filter((attempt) => pendingById.has(attempt.lexicalSenseId));
@@ -129,7 +132,7 @@ export class StudyService {
     ]);
     if (!state && anyState) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
     if (state) this.fsrs.readStoredCard(state);
-    const kind: Kind = !state ? 'new' : state.dueAt <= now ? 'due' : last?.rating === Rating.Again && last.kind !== 'reinforcement' ? 'reinforcement' : 'new';
+    const kind: Kind = !state ? 'new' : state.dueAt <= now ? 'due' : last && awaitsReinforcement(last) ? 'reinforcement' : 'new';
     if (state && kind === 'new') throw new ConflictException('To znaczenie nie jest jeszcze dostępne do oceny.');
     return { kind, state, lastEventId: last?.eventId ?? null };
   }

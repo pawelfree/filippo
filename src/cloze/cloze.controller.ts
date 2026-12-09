@@ -9,6 +9,6 @@ export class ClozeController {
   @Get('sessions') sessions() { return this.cloze.listSessions(); }
   @Get('sessions/:id') session(@Param('id') id: string) { return this.cloze.session(id); }
   @Post('sessions/:id/retry-generation') retryGeneration(@Param('id') id: string) { return this.cloze.retryMissing(id); }
-  @Post('sessions/:id/answers') answer(@Param('id') id: string, @Body() body: { eventId?: unknown; position?: unknown; responses?: unknown }) { return this.cloze.answer(id, body); }
+  @Post('sessions/:id/answers') answer(@Param('id') id: string, @Body() body: { eventId?: unknown; position?: unknown; responses?: unknown; rating?: unknown }) { return this.cloze.answer(id, body); }
   @Post('exercise-usage/reset') resetExerciseUsage() { return this.cloze.resetExerciseUsage(); }
 }

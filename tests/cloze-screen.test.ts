@@ -5,6 +5,89 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 
+test('cloze reinforcement offers Again and OK and confirms the default with Enter', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+    const card = { kind: 'reinforcement', position: 0, exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+    const started = { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false };
+    const sent: any[] = [];
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 1, newCount: 0 };
+      if (path === '/api/cloze/sessions' && !options?.method) return [];
+      if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
+      return started;
+    } });
+    window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    const visible = [...window.document.querySelectorAll<HTMLButtonElement>('#cloze-ratings button')].filter((button) => !button.hidden);
+    assert.deepEqual(visible.map((button) => button.textContent), ['Again', 'OK']);
+    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /OK/);
+    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(sent[0].rating, 3);
+  } finally { dom.window.close(); }
+});
+
+test('cloze counts incorrect runs and lets the learner confirm the proposed FSRS rating', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+    const card = { position: 0, exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+    const started = { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false };
+    const sent: any[] = [];
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 0, newCount: 1 };
+      if (path === '/api/cloze/sessions' && !options?.method) return [];
+      if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
+      return started;
+    } });
+    window.eval(script);
+    (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+    const enter = (value: string) => { input.value = value; input.dispatchEvent(new window.Event('input', { bubbles: true })); };
+    enter('x'); enter(''); enter('c'); enter('ca'); enter('cax'); enter('caxa');
+    assert.equal(window.document.querySelectorAll('.cloze-wrong').length, 2);
+    enter('ca'); enter('cas'); enter('casx'); enter('cas'); enter('casa');
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Hard/);
+    assert.equal(sent.length, 0);
+    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(sent[0].rating, 2);
+  } finally { dom.window.close(); }
+});
+
+test('cloze keeps nonadjacent gaps separate and does not mix answer variants', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    const card = { position: 0, exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } }, b: { fragments: { g1: 'due', g2: 'mani', g3: 'tue' } } }, prompt: [{ gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' sono ' }, { gap_id: 'g3' }] } };
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/sessions' && !options?.method ? [] : { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false } });
+    window.eval(script);
+    (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const inputs = [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')];
+    assert.equal(inputs.length, 2);
+    inputs[0].value = 'una mano'; inputs[1].value = 'tue';
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+  } finally { dom.window.close(); }
+});
+
 test('cloze start separates reviews from new meanings', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
@@ -33,7 +116,7 @@ test('cloze start separates reviews from new meanings', async () => {
   } finally { dom.window.close(); }
 });
 
-test('cloze screen renders Polish sentence and one input per gap, then finishes fixed selection', async () => {
+test('cloze joins adjacent gaps and saves the selected complete answer variant', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8');
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
@@ -41,7 +124,7 @@ test('cloze screen renders Polish sentence and one input per gap, then finishes 
     const { window } = dom;
     Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
     const submitted: any[] = [];
-    const card = { position: 0, exerciseId: 'ex-1', exercise: { sentence_pl: 'Deszcz dał nam wytchnienie.', prompt: [{ text: 'La pioggia ha dato ' }, { gap_id: 'g1' }, { text: ' ' }, { gap_id: 'g2' }, { text: '.' }] } };
+    const card = { position: 0, exerciseId: 'ex-1', exercise: { sentence_pl: 'Deszcz dał nam wytchnienie.', answer_keys: { a: { fragments: { g1: 'una', g2: 'tregua' } }, b: { fragments: { g1: 'un', g2: 'riposo' } } }, prompt: [{ text: 'La pioggia ha dato ' }, { gap_id: 'g1' }, { text: ' ' }, { gap_id: 'g2' }, { text: '.' }] } };
     let answered = false;
     (window as any).fetch = async (_path: string, options?: RequestInit) => {
       if (_path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: answered ? 0 : 1 }) };
@@ -63,18 +146,17 @@ test('cloze screen renders Polish sentence and one input per gap, then finishes 
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Deszcz dał nam wytchnienie.');
     const inputs = [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')];
-    assert.equal(inputs.length, 2);
-    inputs[0].value = 'una'; inputs[1].value = 'tregua';
+    assert.equal(inputs.length, 1);
+    inputs[0].value = 'un riposo';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(submitted[0].responses, { g1: 'una', g2: 'tregua' });
-    assert.equal(window.document.getElementById('cloze-card')!.hidden, false);
-    assert.equal(window.document.getElementById('cloze-session-new')!.textContent, '0');
-    assert.match(window.document.getElementById('cloze-feedback')!.textContent!, /La pioggia ha dato una tregua\./);
-    assert.match(window.document.getElementById('cloze-feedback')!.textContent!, /Easy/);
-    assert.equal(window.document.getElementById('cloze-next')!.hidden, false);
-    (window.document.getElementById('cloze-next') as HTMLButtonElement).click();
+    assert.equal(submitted.length, 0);
+    assert.match(window.document.getElementById('cloze-feedback')!.textContent!, /La pioggia ha dato un riposo/);
+    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(submitted[0].responses, { g1: 'un', g2: 'riposo' });
+    assert.equal(submitted[0].rating, 4);
+    assert.equal(window.document.getElementById('cloze-session-new')!.textContent, '0');
     assert.equal(window.document.getElementById('cloze-card')!.hidden, true);
     assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Sesja zakończona');
   } finally { dom.window.close(); }
@@ -108,7 +190,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
   try {
     const { window } = dom;
     Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
-    const first = { position: 0, exercise: { sentence_pl: 'Krótka przerwa.', prompt: [{ text: 'La ' }, { gap_id: 'word' }, { text: ' è breve.' }] } };
+    const first = { position: 0, exercise: { sentence_pl: 'Krótka przerwa.', answer_keys: { a: { fragments: { word: 'tregua' } } }, prompt: [{ text: 'La ' }, { gap_id: 'word' }, { text: ' è breve.' }] } };
     const second = { position: 1, exercise: { sentence_pl: 'Długi dzień.', prompt: [{ text: 'Il ' }, { gap_id: 'word' }, { text: ' è lungo.' }] } };
     const started = { id: 'session-2', status: 'ready', requestedCount: 2, completedCount: 0, generation: { processed: 2, total: 2 }, failures: {}, current: first, finished: false };
     const advanced = { ...started, completedCount: 1, current: second };
@@ -132,18 +214,18 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     assert.equal((window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value, 'errore');
     assert.equal(window.document.getElementById('cloze-solution')!.textContent, 'La tregua è breve.');
     assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
-    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Przećwiczono 1 z 2 znaczeń');
+    assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie 1 z 2');
     const resume = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
     try {
       resume.window.localStorage.setItem('filippo.cloze.session', 'session-2');
-      resume.window.localStorage.setItem('filippo.cloze.feedback', window.localStorage.getItem('filippo.cloze.feedback')!);
-      (resume.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/cloze/sessions' ? [] : path === '/api/study/overview' ? { dueCount: 1, reinforcementCount: 0, newCount: 1 } : advanced });
+      resume.window.localStorage.setItem('filippo.cloze.draft', window.localStorage.getItem('filippo.cloze.draft')!);
+      (resume.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/cloze/sessions' ? [] : path === '/api/study/overview' ? { dueCount: 1, reinforcementCount: 0, newCount: 1 } : started });
       resume.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(resume.window.document.getElementById('cloze-polish')!.textContent, 'Krótka przerwa.');
       assert.equal(resume.window.document.getElementById('cloze-solution')!.textContent, 'La tregua è breve.');
     } finally { resume.window.close(); }
-    (window.document.getElementById('cloze-next') as HTMLButtonElement).click();
+    (window.document.querySelector('[data-rating="1"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Długi dzień.');
     assert.equal(window.document.getElementById('cloze-feedback')!.hidden, true);

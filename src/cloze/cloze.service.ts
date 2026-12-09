@@ -54,7 +54,7 @@ function openAiGenerationFailure(status: number, body: unknown): Error {
   return new BadGatewayException(`OpenAI zwróciło błąd HTTP ${status}.`);
 }
 function publicExercise(exercise: Exercise) {
-  const { answer_keys: _answers, success_checks_by_answer_key: _checks, ...visible } = exercise;
+  const { success_checks_by_answer_key: _checks, ...visible } = exercise;
   return visible;
 }
 function correctSentence(exercise: Exercise, responses: Record<string, string>): string {
@@ -129,7 +129,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
       const last = lastAttempts.get(id);
       if (!last || validRows.get(last.exerciseId)?.lexicalSenseId !== id) continue;
       const latestStudy = lastTodayAttempt.get(id);
-      const failedHere = kinds[id] === 'reinforcement' && latestStudy?.eventId === last.eventId && latestStudy.kind !== 'reinforcement' && latestStudy.rating === Rating.Again;
+      const failedHere = kinds[id] === 'reinforcement' && latestStudy?.eventId === last.eventId && latestStudy.rating === Rating.Again;
       if ((failedHere || kinds[id] === 'due') && dayKey(last.reviewedAt) === sessionDay) assignments[id] = last.exerciseId;
       else if (kinds[id] === 'due') blockedLatest.add(last.exerciseId);
     }
@@ -212,12 +212,13 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
     return { ...common, current: { position: index, kind, exerciseId: row.id, exercise: publicExercise(exercise) }, finished: false };
   }
 
-  async answer(id: string, body: { eventId?: unknown; position?: unknown; responses?: unknown }) {
+  async answer(id: string, body: { eventId?: unknown; position?: unknown; responses?: unknown; rating?: unknown }) {
     const eventId = body?.eventId;
     const position = body?.position;
     const responses = body?.responses;
     if (typeof eventId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)
       || !Number.isInteger(position) || typeof responses !== 'object' || responses === null || Array.isArray(responses)
+      || (body.rating !== undefined && ![1, 2, 3, 4].includes(body.rating as number))
       || Object.values(responses).some((value) => typeof value !== 'string' || value.length > 200)) throw new BadRequestException('Niepoprawna odpowiedź cloze.');
     const values = responses as Record<string, string>;
     await this.fsrs.getConfig();
@@ -227,7 +228,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
         result = await this.prisma.$transaction(async (tx) => {
           const prior = await tx.clozeAttempt.findUnique({ where: { eventId } });
           if (prior) {
-            if (prior.sessionId !== id || prior.position !== position || prior.responseJson !== JSON.stringify(values)) throw new ConflictException('Identyfikator odpowiedzi został już użyty.');
+            if (prior.sessionId !== id || prior.position !== position || prior.responseJson !== JSON.stringify(values) || (body.rating !== undefined && prior.rating !== body.rating)) throw new ConflictException('Identyfikator odpowiedzi został już użyty.');
             const priorExercise = await tx.clozeExercise.findUnique({ where: { id: prior.exerciseId } });
             if (!priorExercise) throw new ConflictException('Nie znaleziono ocenionego ćwiczenia.');
             const exercise = parseJson<Exercise>(priorExercise.contentJson, {} as Exercise);
@@ -251,7 +252,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           const exercise = parseJson<Exercise>(row.contentJson, {} as Exercise);
           if (!validContent(exercise, ids[current], row.position) || Object.keys(values).length !== exercise.gaps.length || exercise.gaps.some((gap) => !(gap in values))) throw new BadRequestException('Odpowiedź nie pasuje do luk ćwiczenia.');
           const correct = Object.values(exercise.answer_keys).some((key) => exercise.gaps.every((gap) => values[gap].trim() === key.fragments[gap]));
-          const rating = correct ? Rating.Easy : Rating.Again;
+          const rating = body.rating === undefined ? (correct ? Rating.Easy : Rating.Again) : body.rating as 1 | 2 | 3 | 4;
           const reviewedAt = new Date();
           const previous = await tx.clozeAttempt.findFirst({ where: { sessionId: id, lexicalSenseId: ids[current] }, select: { eventId: true } });
           const kind = previous ? 'reinforcement' : kinds[ids[current]] ?? 'new';
@@ -261,7 +262,7 @@ export class ClozeService implements OnModuleInit, OnModuleDestroy {
           await tx.studyAttempt.create({ data: { eventId, lexicalSenseId: ids[current], presentationToken: `cloze:${id}:${current}`, kind, rating, reviewedAt, dayKey: dayKey(reviewedAt), fsrsReviewEventId: reviewId } });
           await tx.clozeAttempt.create({ data: { eventId, sessionId: id, lexicalSenseId: ids[current], exerciseId: row.id, position: current, responseJson: JSON.stringify(values), correct, rating, reviewedAt } });
           await tx.clozeExerciseUsage.upsert({ where: { exerciseId: row.id }, create: { exerciseId: row.id, usedAt: reviewedAt }, update: {} });
-          if (rating === Rating.Again && formal) {
+          if (rating === Rating.Again) {
             if (kind === 'due') {
               let insert = current + 1;
               while (insert < ids.length && kinds[ids[insert]] !== 'new') insert += 1;

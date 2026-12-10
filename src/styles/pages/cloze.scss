@@ -96,7 +96,8 @@
 .cloze-gap-wrap {
   display:inline-block;
   position:relative;
-  vertical-align:middle
+  vertical-align:middle;
+  margin:govuk.govuk-spacing(2)
 }
 .cloze-gap {
   color:transparent;

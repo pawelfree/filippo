@@ -127,10 +127,11 @@
     const s = data.scheduled || {};
     const horizon = data.scheduleRange === '7d' ? 7 : 30;
     const node = document.getElementById('schedule-summary')!;
-    node.replaceChildren(metric('Zaległe', count(s.overdue)), metric('Dziś — później', count(s.today)), metric(`Poza kolejnymi ${horizon} dniami`, count(s.beyond)));
+    const days = Array.isArray(s.days) ? s.days : [];
+    const scheduledTotal = days.reduce((total: number, day: AnyRecord) => total + (Number(day.count) || 0), 0);
+    node.replaceChildren(metric('Zaległe', count(s.overdue)), metric('Dziś — później', count(s.today)), metric(`Zaplanowane w ciągu ${horizon} dni`, count(scheduledTotal)), metric(`Poza kolejnymi ${horizon} dniami`, count(s.beyond)));
     document.getElementById('schedule-as-of')!.textContent = `Zapisane terminy na migawkę ${formatMoment(data.asOf)}. Minione terminy są ujęte w zaległych; lista pokazuje terminy od teraz.`;
     document.getElementById('schedule-caption')!.textContent = `Zapisane terminy w ${horizon} dniach od dziś`;
-    const days = Array.isArray(s.days) ? s.days : [];
     setTableRows('schedule-table', days.map((d: AnyRecord, index: number) => [index === 0 ? `Dziś (${formatDay(d.day)})` : formatDay(d.day), count(d.count)]));
   }
   function renderMemory(data: AnyRecord) {

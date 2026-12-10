@@ -93,6 +93,7 @@ Mała próba daje niestabilny procent, więc mianownik jest zawsze widoczny. Zap
 - [x] Historia pokazuje formalne oceny według dni; lokalne utrwalenia są oddzielone.
 - [x] Skuteczność ogólna liczy najwyżej pierwszą formalną ocenę znaczenia w dniu Warszawy; skuteczność due liczy wszystkie należne powtórki.
 - [x] Kalendarz pokazuje bieżące zapisane terminy, osobno zaległości i przyszłość, bez symulowania kolejnych terminów.
+- [x] Podsumowanie pokazuje liczbę zapisanych terminów w wybranych 7 lub 30 dniach od dziś, bez zaległych, przed liczbą terminów poza zakresem. Dodano 10.12.2026.
 - [x] Trudność i stabilność pochodzą z kart; R jest obliczane przez bibliotekę na chwilę odczytu z rewizją karty. Suma R jest pokazana jako szacowana liczba pamiętanych znaczeń.
 - [x] Odczyt nie zmienia FSRS; po ocenie lub resecie kolejny odczyt pokazuje nowy stan.
 - [x] Wykresy mają dostępne odpowiedniki liczbowe, a brak historii nie jest przedstawiany jako 0% skuteczności.

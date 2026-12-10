@@ -4,6 +4,28 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 
+test('schedule totals the selected days including today and excluding overdue and beyond', async () => {
+  const html = await readFile(join(process.cwd(), 'public/study-statistics.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/study-statistics.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/study-statistics.html', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async (path: string) => ({ ok: true, json: async () => {
+      if (path.endsWith('/memory')) return { asOf: '2026-10-25T12:00:00Z', count: 0, distributions: {} };
+      const short = path.includes('schedule=7d');
+      return { asOf: '2026-10-25T12:00:00Z', scheduleRange: short ? '7d' : '30d', summary: {}, retention: {}, history: [], scheduled: { overdue: 5, today: 2, beyond: 9, days: [{ day: '2026-10-25', count: 2 }, { day: '2026-10-26', count: short ? 3 : 7 }] } };
+    } });
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const cards = () => [...dom.window.document.querySelectorAll('#schedule-summary .statistics-card')].map((card) => card.textContent?.replace(/\s+/g, ' ').trim());
+    assert.match(cards()[2]!, /Zaplanowane w ciągu 30 dni\s*9/);
+    assert.match(cards()[3]!, /Poza kolejnymi 30 dniami/);
+    const select = dom.window.document.getElementById('schedule-range') as HTMLSelectElement;
+    select.value = '7d'; select.dispatchEvent(new dom.window.Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(cards()[2]!, /Zaplanowane w ciągu 7 dni\s*5/);
+  } finally { dom.window.close(); }
+});
+
 test('schedule shows today as its first day even when no review is due', async () => {
   const html = await readFile(join(process.cwd(), 'public/study-statistics.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/study-statistics.js'), 'utf8');

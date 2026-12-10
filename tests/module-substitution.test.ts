@@ -170,6 +170,7 @@ const resetCalls: string[] = [];
 const contexts: unknown[] = [];
 @Module({ providers: [
   StudyService, ExerciseGenerationInputService, FsrsStatisticsAdapter,
+  { provide: EXERCISE_VALIDATOR, useValue: { valid: () => true } },
   { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService },
   { provide: PrismaService, useValue: {
     $transaction: async (run: (tx: object) => Promise<unknown>) => run({ studyAttempt: { deleteMany: async () => { resetCalls.push('attempts'); } } }),

@@ -6,6 +6,7 @@ export interface StudyNext extends StudyCounts { candidate: StudyCandidate | nul
 export interface StudyAnswerInput { eventId?: unknown; lexicalSenseId?: unknown; presentationToken?: unknown; rating?: unknown }
 export interface StudyQueuePort {
   overview(): Promise<StudyCounts>;
+  clozeOverview(): Promise<StudyCounts>;
   next(): Promise<StudyNext>;
   record(body: StudyAnswerInput): Promise<StudyNext & { accepted: { eventId: string; kind: StudyKind; rating: number; reviewedAt: Date } }>;
   reset(): Promise<StudyCounts>;

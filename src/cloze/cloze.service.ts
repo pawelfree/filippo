@@ -49,6 +49,7 @@ export class ClozeService implements ClozeAssignmentPort {
     const valid = rows.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), id, row.position));
     const current = pickExercise(valid, used, last, selected.kind, at);
     if (!current && rows.length) throw new ConflictException('Zapisane ćwiczenia dla tego znaczenia są niepoprawne.');
+    if (!current) throw new ConflictException('Ćwiczenie nie jest jeszcze dostępne.');
     const assignment = await this.prisma.clozeAssignment.create({ data: {
       lexicalSenseId: id, exerciseId: current?.id, kind: selected.kind, status: current ? 'ready' : 'preparing', createdAt: at,
       reviewSnapshotJson: JSON.stringify(baseline.filter((review) => review.lexicalSenseId === id).map((review) => review.reviewEventId)),
@@ -64,8 +65,16 @@ export class ClozeService implements ClozeAssignmentPort {
       this.prisma.clozeAssignment.findMany({ where: { status: { in: ['preparing', 'ready', 'failed'] } }, include: { generationJob: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] }),
       this.scheduler.reviewSnapshot(),
     ]);
-    const row = rows.find((item) => !this.superseded(item, reviews));
-    return row ? { id: row.id, status: row.status === 'preparing' ? (row.generationJob?.status === 'running' ? 'running' : 'queued') : row.status, updatedAt: row.updatedAt } : null;
+    for (const row of rows) {
+      if (this.superseded(row, reviews)) continue;
+      if (row.status === 'preparing' || row.status === 'failed') {
+        const resolved = await this.get(row.id);
+        if (resolved.finished) continue;
+        return { id: row.id, status: resolved.status, updatedAt: row.updatedAt };
+      }
+      return { id: row.id, status: row.status, updatedAt: row.updatedAt };
+    }
+    return null;
   }
   async get(id: string) {
     let row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
@@ -73,7 +82,7 @@ export class ClozeService implements ClozeAssignmentPort {
     if ((row.status === 'failed' || row.status === 'preparing') && this.superseded(row, await this.scheduler.reviewSnapshot())) {
       return { id, status: 'ready', generation: { processed: 0, total: 0 }, failures: {}, failureLabels: {}, finished: true, current: null };
     }
-    if ((row.status === 'failed' || row.status === 'preparing') && (!row.generationJob || row.generationJob.status !== 'running')) {
+    if (row.status === 'failed' || row.status === 'preparing') {
       const [rows, used, last] = await Promise.all([
         this.exercises.findBySenses([row.lexicalSenseId]), this.exercises.usedForSenses([row.lexicalSenseId]),
         this.prisma.clozeAttempt.findFirst({ where: { lexicalSenseId: row.lexicalSenseId, reviewedAt: { lte: row.createdAt } }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
@@ -85,6 +94,7 @@ export class ClozeService implements ClozeAssignmentPort {
         row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
         if (!row) throw new NotFoundException('Nie znaleziono ćwiczenia.');
       }
+      if (!available) return { id, status: 'ready', generation: { processed: 0, total: 0 }, failures: {}, failureLabels: {}, finished: true, current: null };
     }
     const job = row.generationJob, failures = row.status === 'ready' || row.status === 'answered' ? {} : parseJson<Record<string, string>>(job?.failuresJson || '{}', {});
     const senses = Object.keys(failures).length ? await this.meanings.studyMeanings([row.lexicalSenseId]) : [];
@@ -101,8 +111,9 @@ export class ClozeService implements ClozeAssignmentPort {
   }
   async retry(id: string) {
     const current = await this.get(id);
-    if (current.finished) throw new ConflictException('To znaczenie zostało już ocenione.');
-    if (current.status === 'ready') return current;
+    const row = await this.prisma.clozeAssignment.findUnique({ where: { id } });
+    if (!row || row.status === 'answered' || this.superseded(row, await this.scheduler.reviewSnapshot())) throw new ConflictException('To znaczenie zostało już ocenione.');
+    if (row.status === 'ready') return current;
     await this.prisma.$transaction(async (tx) => {
       const assignment = await tx.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
       if (!assignment || !assignment.generationJob) throw new NotFoundException('Nie znaleziono zlecenia.');

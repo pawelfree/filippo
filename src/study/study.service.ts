@@ -6,6 +6,9 @@ import { PrismaService } from '../database/prisma.service';
 import { REVIEW_SCHEDULER, type ReviewSchedulerPort, type ReviewRating, type ScheduledState } from '../review-scheduler/review-scheduler.port';
 import { MEANING_CATALOG, type MeaningCatalogPort, type StudyMeaning } from '../meaning-catalog/meaning-catalog.port';
 import { EXERCISE_CATALOG, type ExerciseCatalogPort } from '../exercise-catalog/exercise-catalog.port';
+import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
+import type { Exercise } from '../exercise-generation/exercise.types';
+import { parseJson } from '../shared/json';
 import { CLOZE_RESET, type ClozeResetPort } from '../cloze/cloze-reset.port';
 import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
 import { ReviewGrade as Rating } from '../shared/review-rating';
@@ -37,7 +40,21 @@ function publicSense(sense: StudyMeaning): Record<string, unknown> {
 
 @Injectable()
 export class StudyService implements StudyQueuePort {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort, @Inject(CLOZE_RESET) private readonly clozeReset: ClozeResetPort, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort, @Inject(CLOZE_RESET) private readonly clozeReset: ClozeResetPort, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort, @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {}
+
+  private async readySenses(): Promise<Set<string>> {
+    const records = await this.exercises.all();
+    return new Set(records.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => row.lexicalSenseId));
+  }
+
+  async clozeOverview(): Promise<Counts> {
+    await this.scheduler.prepare();
+    const now = new Date();
+    const [ready, due, scheduled, future] = await Promise.all([this.readySenses(), this.scheduler.due(now, []), this.scheduler.allScheduled(), this.scheduler.futureDue(now)]);
+    await this.scheduler.assertComplete();
+    const known = new Set(scheduled);
+    return { dueCount: due.filter((state) => ready.has(state.lexicalSenseId)).length, reinforcementCount: 0, newCount: [...ready].filter((id) => !known.has(id)).length, nextDueAt: future };
+  }
 
   private async todayAttempts(db: StudyDb, day: string): Promise<{ latest: Map<string, StudyAttempt> }> {
     const attempts = await db.studyAttempt.findMany({ where: { dayKey: day }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] });
@@ -82,7 +99,7 @@ export class StudyService implements StudyQueuePort {
   async selectForCloze(limit: number, selection: ClozeSelection = 'all', preferReady = false): Promise<Array<{ lexicalSenseId: string; kind: Kind }>> {
     await this.scheduler.prepare();
     const selected: Array<{ lexicalSenseId: string; kind: Kind }> = [];
-    const deferred: Array<{ lexicalSenseId: string; kind: Kind }> = [];
+    const ready = preferReady ? await this.readySenses() : null;
     const excluded = new Set<string>();
     const now = new Date();
     while (selected.length < limit) {
@@ -90,15 +107,11 @@ export class StudyService implements StudyQueuePort {
       if (!candidate) break;
       // Do not skip a due review in favour of a new meaning: the learner must
       // still approve the transition from reviews to new material.
-      if (selection === 'all' && candidate.kind === 'new' && deferred.some((item) => item.kind === 'due')) break;
       excluded.add(candidate.lexicalSenseId);
-      if (preferReady && !(await this.exercises.findBySenses([candidate.lexicalSenseId])).length) {
-        deferred.push({ lexicalSenseId: candidate.lexicalSenseId, kind: candidate.kind });
-        continue;
-      }
+      if (ready && !ready.has(candidate.lexicalSenseId)) continue;
       selected.push({ lexicalSenseId: candidate.lexicalSenseId, kind: candidate.kind });
     }
-    return [...selected, ...deferred].slice(0, limit);
+    return selected;
   }
 
   async reset(): Promise<Counts> {

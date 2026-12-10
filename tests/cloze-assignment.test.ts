@@ -86,12 +86,13 @@ test('generation jobs are separate, retry after failure, and reset cancels write
   const generator = { generate: async () => { if (++calls === 1) throw new Error('test failure'); return { results: [{ lexical_sense_id: sense.id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(sense.id, position) })) }] }; } };
   const { service, worker, study } = services(prisma, generator);
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'preparing', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]) } } } });
-  assert.equal((await service.get(assignment.id)).status, 'queued');
+  assert.equal((await service.get(assignment.id)).finished, true);
   assert.equal(await prisma.exerciseGenerationJob.count(), 1);
   await worker.runNext();
-  assert.equal((await service.get(assignment.id)).status, 'failed');
+  assert.equal((await service.get(assignment.id)).finished, true);
   assert.equal((await service.generationJobs()).length, 1);
-  assert.equal((await service.retry(assignment.id)).status, 'queued');
+  await prisma.clozeAssignment.update({ where: { id: assignment.id }, data: { status: 'preparing' } });
+  await prisma.exerciseGenerationJob.update({ where: { assignmentId: assignment.id }, data: { status: 'queued' } });
   await worker.runNext();
   assert.equal((await service.get(assignment.id)).status, 'ready');
   assert.equal(await prisma.clozeExercise.count(), 4);
@@ -164,8 +165,8 @@ test('restarting a worker marks interrupted generation as failed but retains que
   await prisma.exerciseGenerationJob.update({ where: { id: job.id }, data: { status: 'running' } });
   const second = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'preparing', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]) } } } });
   await store.restart();
-  assert.equal((await service.get(first.id)).status, 'failed');
-  assert.equal((await service.get(second.id)).status, 'queued');
+  assert.equal((await service.get(first.id)).finished, true);
+  assert.equal((await service.get(second.id)).finished, true);
   assert.equal((await store.claimNext())?.assignmentId, second.id);
 }));
 

@@ -82,7 +82,7 @@ export class ExerciseInputModule {}
 export class FsrsModule {}
 @Module({ imports: [TaxonomyModule, ProfileModule], providers: [PrismaExerciseCatalog, { provide: EXERCISE_CATALOG, useExisting: PrismaExerciseCatalog }, { provide: EXERCISE_VALIDATOR, useFactory: (taxonomy: GrammarTaxonomyPort, profile: GrammarProfilePort) => new ExerciseContentValidator(taxonomy.getAll(), profile.baseline()), inject: [GRAMMAR_TAXONOMY, GRAMMAR_PROFILE] }], exports: [EXERCISE_CATALOG, EXERCISE_VALIDATOR] })
 export class ExerciseCatalogModule {}
-@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, StudyService, { provide: STUDY_QUEUE, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useExisting: StudyService }], exports: [STUDY_QUEUE, STUDY_SELECTION, STUDY_OVERVIEW] })
+@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, StudyService, { provide: STUDY_QUEUE, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useFactory: (study: StudyService) => ({ overview: () => study.clozeOverview() }), inject: [StudyService] }], exports: [STUDY_QUEUE, STUDY_SELECTION, STUDY_OVERVIEW] })
 export class StudyModule {}
 @Module({ imports: [FsrsModule], controllers: [StudyStatisticsController, StudySimulationController], providers: [StudyStatisticsService, StudySimulationService] })
 export class ProgressModule {}

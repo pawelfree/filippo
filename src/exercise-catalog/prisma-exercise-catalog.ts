@@ -8,6 +8,7 @@ import type { ExerciseCatalogPort } from './exercise-catalog.port';
 @Injectable()
 export class PrismaExerciseCatalog implements ExerciseCatalogPort {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+  all(unit?: UnitOfWork) { return (unit ? prismaTransaction(unit) : this.db).clozeExercise.findMany(); }
   findBySenses(ids: string[], unit?: UnitOfWork) {
     return (unit ? prismaTransaction(unit) : this.db).clozeExercise.findMany({ where: { lexicalSenseId: { in: ids } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
   }

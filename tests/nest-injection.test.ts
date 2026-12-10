@@ -80,6 +80,7 @@ test('meaning processing uses substituted catalog and generator', async () => {
 });
 
 @Module({ providers: [StudyService,
+  { provide: EXERCISE_VALIDATOR, useValue: { valid: () => true } },
   { provide: PrismaService, useValue: { studyAttempt: { findMany: async () => [] } } },
   { provide: CLOZE_RESET, useValue: {} },
   { provide: EXERCISE_CATALOG, useValue: {} },

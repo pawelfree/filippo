@@ -3,6 +3,7 @@ import type { Exercise } from '../exercise-generation/exercise.types';
 export const EXERCISE_CATALOG = Symbol('EXERCISE_CATALOG');
 export interface ExerciseRecord { id: string; lexicalSenseId: string; batch: number; position: number; contentJson: string }
 export interface ExerciseCatalogPort {
+  all(unit?: UnitOfWork): Promise<ExerciseRecord[]>;
   findBySenses(ids: string[], unit?: UnitOfWork): Promise<ExerciseRecord[]>;
   usedForSenses(ids: string[]): Promise<string[]>;
   findById(unit: UnitOfWork, id: string): Promise<ExerciseRecord | null>;

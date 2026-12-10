@@ -1,8 +1,8 @@
 (() => {
-  type Row = { day: string; formalMean: number; formalP10: number; formalP90: number; newMean: number; reinforcementMean: number };
+  type Row = { day: string; formalMean: number; formalP10: number; formalP90: number; newMean: number };
   type Result = {
     asOf: string; timeZone: string; horizonDays: number; runs: number; seed: number; newPerDay: number;
-    actualNewAvailable: number; assumptions: { dueReviewsCompleted: boolean; newAfterDueAtEndOfDay: boolean; reinforcementDelayMinutes: number; positiveRatingSource: string; newRatingSource: string; pendingReinforcements: number };
+    actualNewAvailable: number; assumptions: { dueReviewsCompleted: boolean; newAfterDueAtEndOfDay: boolean; positiveRatingSource: string; newRatingSource: string };
     sampleSizes: { formal: number; positive: number; firstNew: number }; warnings: string[]; daily: Row[];
   };
   const form = document.getElementById('simulation-form') as HTMLFormElement;
@@ -46,7 +46,6 @@
     document.getElementById('simulation-summary')!.replaceChildren(
       metric('Średnio formalnych powtórek', decimal(total('formalMean')), 'Łącznie w 30 dniach'),
       metric('Nowe znaczenia', integer(Math.round(total('newMean'))), `Dostępne teraz: ${integer(data.actualNewAvailable)}`),
-      metric('Średnio lokalnych utrwaleń', decimal(total('reinforcementMean')), 'Dodatkowe próby po Again'),
     );
     const assumptions = document.getElementById('simulation-assumptions')!;
     assumptions.replaceChildren();
@@ -67,10 +66,10 @@
     const table = document.querySelector('#simulation-table tbody')!;
     table.replaceChildren();
     const maximum = Math.max(1, ...data.daily.map((day) => day.formalP90));
-    if (!data.daily.some((day) => day.formalMean || day.newMean || day.reinforcementMean)) {
+    if (!data.daily.some((day) => day.formalMean || day.newMean)) {
       chart.append(el('p', 'statistics-empty', 'Brak pracy w tym scenariuszu.'));
       const tr = el('tr'); const td = el('td', 'statistics-empty', 'Brak pracy w tym scenariuszu.');
-      td.colSpan = 6; tr.append(td); table.append(tr);
+      td.colSpan = 5; tr.append(td); table.append(tr);
       return;
     }
     for (const day of data.daily) {

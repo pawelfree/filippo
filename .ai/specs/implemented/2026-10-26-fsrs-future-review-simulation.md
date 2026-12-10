@@ -101,3 +101,6 @@ Brak blokujących. Użytkownik wybrał automatyczne losowanie według FSRS, prop
 - [Statystyki rzeczywiste](2026-10-26-fsrs-learning-statistics.md)
 - [Ekran Nauka](2026-10-26-study-screen.md)
 - [Integracja FSRS](2026-10-26-fsrs-integration.md)
+# Aktualizacja 2026-12-10
+
+Kategoria lokalnych utrwaleń i jej obliczenia zostały usunięte; aktualne wymagania opisuje [specyfikacja usunięcia utrwaleń](2026-12-10-usuniecie-utrwalen-statystyki.md). Pozostała treść zachowuje opis wcześniejszej wersji.

@@ -113,7 +113,8 @@
   gap:govuk.govuk-spacing(1);
   max-height:map.get(govuk.$govuk-breakpoints, mobile);
   overflow:auto;
-  padding:govuk.govuk-spacing(2) 0
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3) govuk.govuk-spacing(2) 0;
+  scrollbar-gutter:stable
 }
 .history-day {
   display:grid;
@@ -139,19 +140,22 @@
   min-width:govuk.govuk-spacing(1)
 }
 .history-bar.again,.legend-dot.again {
-  background:govuk.govuk-colour("red", $variant: "shade-25")
+  background:govuk.govuk-colour("red")
 }
 .history-bar.hard,.legend-dot.hard {
-  background:govuk.govuk-colour("orange", $variant: "shade-25")
+  background:govuk.govuk-colour("orange")
 }
 .history-bar.good,.legend-dot.good {
-  background:govuk.govuk-colour("green", $variant: "shade-25")
+  background:govuk.govuk-colour("blue")
 }
 .history-bar.easy,.legend-dot.easy {
-  background:govuk.govuk-colour("teal", $variant: "shade-25")
+  background:govuk.govuk-colour("green", $variant: "shade-25")
 }
-.history-bar.reinforcement,.legend-dot.reinforcement {
-  background:govuk.govuk-functional-colour("text")
+.statistics-chart[data-highlight="again"] .history-bar:not(.again),
+.statistics-chart[data-highlight="hard"] .history-bar:not(.hard),
+.statistics-chart[data-highlight="good"] .history-bar:not(.good),
+.statistics-chart[data-highlight="easy"] .history-bar:not(.easy) {
+  background:govuk.govuk-colour("black", $variant: "tint-80")
 }
 .history-total {
   text-align:right;
@@ -166,10 +170,19 @@
   color:govuk.govuk-functional-colour("secondary-text");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
 }
-.chart-legend>span {
-  display:flex;
+.chart-legend[hidden] {
+  display:none
+}
+.lexical-panel button.history-legend-item:not(.govuk-button) {
+  display:inline-flex;
   align-items:center;
-  gap:govuk.govuk-spacing(1)
+  gap:govuk.govuk-spacing(1);
+  padding:govuk.govuk-spacing(1);
+  border:0;
+  background:transparent;
+  color:govuk.govuk-functional-colour("text");
+  font:inherit;
+  cursor:pointer
 }
 .legend-dot {
   display:inline-block;

@@ -7,7 +7,6 @@
   const add = document.getElementById('today-add') as HTMLAnchorElement;
   const counters = {
     due: document.getElementById('today-due')!,
-    reinforcement: document.getElementById('today-reinforcement')!,
     fresh: document.getElementById('today-new')!,
   };
   let dueTimer: number | undefined;
@@ -35,7 +34,7 @@
     }
     try {
       const overview = await get('/api/today');
-      if (![overview.dueCount, overview.reinforcementCount, overview.newCount].every((n) => Number.isInteger(n) && n >= 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
+      if (![overview.dueCount, overview.newCount].every((n) => Number.isInteger(n) && n >= 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
       let id = localStorage.getItem('filippo.cloze.assignment');
       let resumable = false;
       let staleAssignment = false;
@@ -50,7 +49,7 @@
       if (requestId !== requestNumber) return;
       const active = overview.activeAssignment;
       if (active && typeof active.id === 'string') { id = active.id; resumable = true; }
-      const availableReview = overview.dueCount + overview.reinforcementCount > 0;
+      const availableReview = overview.dueCount > 0;
       const availableNew = overview.newCount > 0;
       let empty = false;
       if (!resumable && !availableReview && !availableNew && !overview.nextDueAt) {
@@ -58,7 +57,6 @@
         empty = overview.vocabularyCount === 0;
       }
       counters.due.textContent = String(overview.dueCount);
-      counters.reinforcement.textContent = String(overview.reinforcementCount);
       counters.fresh.textContent = String(overview.newCount);
       primary.hidden = !resumable && !availableReview && !availableNew;
       primary.textContent = resumable ? 'Kontynuuj naukę' : availableReview ? 'Powtórz teraz' : 'Ucz się nowych';

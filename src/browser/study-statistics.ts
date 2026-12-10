@@ -60,9 +60,12 @@
   function renderHistory(data: AnyRecord) {
     const history = Array.isArray(data.history) ? data.history : [];
     const chart = document.getElementById('history-chart')!;
+    const legend = document.getElementById('history-legend')!;
     chart.replaceChildren();
+    legend.replaceChildren(); legend.hidden = true;
+    delete chart.dataset.highlight;
     const series = [
-      ['Again', 'again', 'again'], ['Hard', 'hard', 'hard'], ['Good', 'good', 'good'], ['Easy', 'easy', 'easy'], ['Utrwalenia', 'reinforcements', 'reinforcement'],
+      ['Again', 'again', 'again'], ['Hard', 'hard', 'hard'], ['Good', 'good', 'good'], ['Easy', 'easy', 'easy'],
     ];
     const max = Math.max(1, ...history.map((d: AnyRecord) => series.reduce((sum, [, key]) => sum + (Number(d[key]) || 0), 0)));
     const hasHistory = history.some((day: AnyRecord) => series.some(([, key]) => Number(day[key]) > 0));
@@ -88,12 +91,23 @@
       row.title = `${day.day}: ${series.map(([label, key]) => `${label} ${count(day[key])}`).join(', ')}`;
       chart.append(row);
     });
-    const legend = el('div', 'chart-legend');
+    let hovered: string | null = null, focused: string | null = null;
+    const highlight = () => {
+      const selected = focused || hovered;
+      if (selected) chart.dataset.highlight = selected; else delete chart.dataset.highlight;
+    };
     for (const [label, , className] of series) {
-      const item = el('span'); item.append(el('i', `legend-dot ${className}`), document.createTextNode(label)); legend.append(item);
+      const item = el('button', 'history-legend-item'); item.type = 'button';
+      item.setAttribute('aria-label', `Wyróżnij oceny ${label} na wykresie`);
+      item.append(el('i', `legend-dot ${className}`), document.createTextNode(label));
+      item.addEventListener('mouseenter', () => { hovered = className; highlight(); });
+      item.addEventListener('mouseleave', () => { hovered = null; highlight(); });
+      item.addEventListener('focus', () => { focused = className; highlight(); });
+      item.addEventListener('blur', () => { focused = null; highlight(); });
+      legend.append(item);
     }
-    chart.append(legend);
-    setTableRows('history-table', history.map((d: AnyRecord) => [formatDay(d.day), count(d.again), count(d.hard), count(d.good), count(d.easy), count(d.reinforcements)]));
+    legend.hidden = false;
+    setTableRows('history-table', history.map((d: AnyRecord) => [formatDay(d.day), count(d.again), count(d.hard), count(d.good), count(d.easy)]));
   }
   function renderRetention(data: AnyRecord) {
     const retention = data.retention || {};
@@ -158,6 +172,7 @@
       pageError.hidden = true;
     } catch (cause) {
       for (const id of ['summary', 'history-chart', 'retention', 'schedule-summary']) document.getElementById(id)!.replaceChildren();
+      document.getElementById('history-legend')!.hidden = true;
       for (const id of ['history-as-of', 'schedule-as-of', 'retention-range']) document.getElementById(id)!.textContent = '';
       setTableRows('history-table', []);
       setTableRows('schedule-table', []);

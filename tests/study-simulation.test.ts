@@ -31,7 +31,7 @@ test('simulation is deterministic, bounded by new senses, and does not write FSR
     const asOf = new Date('2026-10-26T12:00:00.000Z');
     const empty = await simulation.simulate({ newPerDay: 0, seed: 7 }, asOf);
     assert.equal(empty.daily.length, 30);
-    assert.ok(empty.daily.every((day) => day.formalMean === 0 && day.newMean === 0 && day.reinforcementMean === 0));
+    assert.ok(empty.daily.every((day) => day.formalMean === 0 && day.newMean === 0));
     assert.equal(await prisma.fsrsConfigRevision.count(), 0, 'empty simulation must not initialize configuration');
     assert.equal((await simulation.simulate({ newPerDay: 1 }, asOf)).actualNewAvailable, 0);
     await assert.rejects(() => simulation.simulate({ newPerDay: -1 }, asOf), (error: any) => error.status === 400);

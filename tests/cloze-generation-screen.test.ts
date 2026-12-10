@@ -29,7 +29,7 @@ test('history never substitutes session size for a missing generation total', as
   const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
   try {
     (dom.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview'
-      ? { dueCount: 0, reinforcementCount: 0, newCount: 0 }
+      ? { dueCount: 0, newCount: 0 }
       : [{ id: 'older', createdAt: '2026-11-03T10:00:00.000Z', status: 'failed', requestedCount: 10, generation: { processed: 2 }, failures: {} }] });
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -47,7 +47,7 @@ test('refresh requested during a history read starts another read', async () => 
     const first = new Promise<void>((resolve) => { release = resolve; });
     let reads = 0;
     (dom.window as any).fetch = async (path: string) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 0 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, newCount: 0 }) };
       reads += 1;
       if (reads === 1) await first;
       return { ok: true, json: async () => [] };

@@ -106,9 +106,6 @@
 .simulation-legend-new::before {
   background:govuk.govuk-colour("red", $variant: "shade-25")!important
 }
-.simulation-legend-reinforcement::before {
-  background:govuk.govuk-functional-colour("text")!important
-}
 .simulation-chart {
   max-height:map.get(govuk.$govuk-breakpoints, mobile);
   overflow:auto;

@@ -22,12 +22,12 @@ function makeScreen(overview: unknown, options: { session?: unknown; assignmentI
 }
 
 test('today offers continuation before due reviews and new material', async () => {
-  const dom = makeScreen({ dueCount: 2, reinforcementCount: 1, newCount: 4, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
+  const dom = makeScreen({ dueCount: 2, newCount: 4, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
   try {
     await tick();
     assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
     assert.equal(dom.window.document.getElementById('today-due')!.textContent, '2');
-    assert.equal(dom.window.document.getElementById('today-reinforcement')!.textContent, '1');
+
     assert.equal(dom.window.document.getElementById('today-new')!.textContent, '4');
     assert.equal(dom.window.document.querySelectorAll('#today-actions a:not([hidden])').length, 1);
     assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /resume=session/);
@@ -45,7 +45,7 @@ test('today explains an outdated server that returns HTML instead of API data', 
 });
 
 test('today offers a server session after local state is lost', async () => {
-  const dom = makeScreen({ dueCount: 1, reinforcementCount: 0, newCount: 0 }, { active: { id: 'server-session', status: 'ready' } });
+  const dom = makeScreen({ dueCount: 1, newCount: 0 }, { active: { id: 'server-session', status: 'ready' } });
   try {
     await tick();
     assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
@@ -55,10 +55,10 @@ test('today offers a server session after local state is lost', async () => {
 
 test('today distinguishes reviews, new material, empty vocabulary and a future review', async () => {
   for (const [overview, options, expected, addVisible] of [
-    [{ dueCount: 1, reinforcementCount: 0, newCount: 3, nextDueAt: null }, {}, 'Powtórz teraz', false],
-    [{ dueCount: 0, reinforcementCount: 0, newCount: 3, nextDueAt: null }, {}, 'Ucz się nowych', false],
-    [{ dueCount: 0, reinforcementCount: 0, newCount: 0, nextDueAt: null }, { total: 0 }, '', true],
-    [{ dueCount: 0, reinforcementCount: 0, newCount: 0, nextDueAt: '2026-12-10T12:00:00.000Z' }, {}, '', false],
+    [{ dueCount: 1, newCount: 3, nextDueAt: null }, {}, 'Powtórz teraz', false],
+    [{ dueCount: 0, newCount: 3, nextDueAt: null }, {}, 'Ucz się nowych', false],
+    [{ dueCount: 0, newCount: 0, nextDueAt: null }, { total: 0 }, '', true],
+    [{ dueCount: 0, newCount: 0, nextDueAt: '2026-12-10T12:00:00.000Z' }, {}, '', false],
   ] as const) {
     const dom = makeScreen(overview, options);
     try {
@@ -91,7 +91,7 @@ test('today refreshes at the due time, every ten minutes and when the tab become
     (window as any).clearTimeout = () => {};
     (window as any).setInterval = (callback: () => void, ms: number) => { periodic = callback; interval = ms; return 2; };
     (window as any).fetch = async () => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => {
-      calls++; return { dueCount: due ? 1 : 0, reinforcementCount: 0, newCount: 0, nextDueAt: due ? null : new Date(Date.now() + 60_000).toISOString(), activeAssignment: null, vocabularyCount: 1 };
+      calls++; return { dueCount: due ? 1 : 0, newCount: 0, nextDueAt: due ? null : new Date(Date.now() + 60_000).toISOString(), activeAssignment: null, vocabularyCount: 1 };
     } });
     window.eval(script); await tick();
     assert.equal(interval, 600_000);
@@ -113,7 +113,7 @@ test('today ignores an older delayed refresh after a newer response', async () =
     const { window } = dom;
     let periodic: (() => void) | undefined, release: ((value: any) => void) | undefined, requests = 0;
     (window as any).setInterval = (callback: () => void) => { periodic = callback; return 1; };
-    const response = (count: number) => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => ({ dueCount: count, reinforcementCount: 0, newCount: 0, nextDueAt: null, activeAssignment: null, vocabularyCount: 1 }) });
+    const response = (count: number) => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => ({ dueCount: count, newCount: 0, nextDueAt: null, activeAssignment: null, vocabularyCount: 1 }) });
     (window as any).fetch = async () => { requests++; return requests === 2 ? new Promise((resolve) => { release = resolve; }) : response(requests === 1 ? 0 : 2); };
     window.eval(script); await tick();
     periodic!(); periodic!(); await tick();

@@ -6,9 +6,8 @@ export interface MemoryState {
 }
 export interface SchedulerConfig { revision: number; modelVersion: string; overridesJson: string; createdAt: Date }
 export interface ReviewSnapshot { reviewEventId: string; lexicalSenseId: string; rating: number; reviewedAt: Date; studyAttempt: { kind: string } | null }
-export interface AttemptSnapshot { lexicalSenseId: string; rating: number; kind: string; reviewedAt: Date; eventId: string }
 export interface ProgressReadModel {
-  overview(asOf: Date): Promise<{ total: number; states: Array<{ dueAt: Date }>; reviews: ReviewSnapshot[]; reinforcements: Array<{ reviewedAt: Date }> }>;
+  overview(asOf: Date): Promise<{ total: number; states: Array<{ dueAt: Date }>; reviews: ReviewSnapshot[] }>;
   memory(): Promise<{ states: MemoryState[]; configurations: SchedulerConfig[] }>;
-  simulation(asOf: Date, historyFrom: Date, today: string): Promise<{ states: MemoryState[]; available: Array<{ id: string }>; config: SchedulerConfig | null; reviews: Array<{ rating: number; reviewedAt: Date; studyAttempt: { kind: string } | null }>; attempts: AttemptSnapshot[] }>;
+  simulation(asOf: Date, historyFrom: Date): Promise<{ states: MemoryState[]; available: Array<{ id: string }>; config: SchedulerConfig | null; reviews: Array<{ rating: number; reviewedAt: Date; studyAttempt: { kind: string } | null }> }>;
 }

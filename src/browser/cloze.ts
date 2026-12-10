@@ -62,12 +62,10 @@ async function loadOverview() {
     const data = await request('/api/study/overview');
     if (requestNumber !== overviewRequest) return false;
     document.getElementById('cloze-overview-due')!.textContent = String(data.dueCount);
-    document.getElementById('cloze-overview-reinforcement')!.textContent = String(data.reinforcementCount);
     document.getElementById('cloze-overview-new')!.textContent = String(data.newCount);
     document.getElementById('cloze-current-due')!.textContent = String(data.dueCount);
-    document.getElementById('cloze-current-reinforcement')!.textContent = String(data.reinforcementCount);
     document.getElementById('cloze-current-new')!.textContent = String(data.newCount);
-    availableReview = data.dueCount + data.reinforcementCount > 0;
+    availableReview = data.dueCount > 0;
     availableNew = data.newCount > 0;
     nextDueAt = data.nextDueAt || null;
     if (overviewTimer !== undefined) window.clearTimeout(overviewTimer);
@@ -82,7 +80,7 @@ async function loadOverview() {
     return true;
   } catch (cause: any) {
     if (requestNumber !== overviewRequest) return false;
-    for (const id of ['cloze-overview-due', 'cloze-overview-reinforcement', 'cloze-overview-new', 'cloze-current-due', 'cloze-current-reinforcement', 'cloze-current-new']) document.getElementById(id)!.textContent = 'Błąd';
+    for (const id of ['cloze-overview-due', 'cloze-overview-new', 'cloze-current-due', 'cloze-current-new']) document.getElementById(id)!.textContent = 'Błąd';
     availableReview = false; availableNew = false; setBusy(busy);
     overviewNote.textContent = 'Nie udało się pobrać liczników.';
     setError(`Nie udało się pobrać liczników: ${cause.message}`);

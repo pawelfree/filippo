@@ -4,7 +4,7 @@ export interface Ratio { success: number; total: number; rate: number | null }
 export interface StatisticsOverview {
   asOf: string; timeZone: string; historyRange: string; scheduleRange: string;
   summary: { total: number; studied: number; newCount: number; dueNow: number; formalReviews: number };
-  history: Array<{ day: string; again: number; hard: number; good: number; easy: number; reinforcements: number }>;
+  history: Array<{ day: string; again: number; hard: number; good: number; easy: number }>;
   retention: { overall: Ratio; due: Ratio };
   scheduled: { overdue: number; today: number; days: Array<{ day: string; count: number }>; beyond: number };
 }
@@ -14,9 +14,9 @@ export interface MemoryOverview {
 }
 export interface SimulationResult {
   asOf: string; timeZone: string; horizonDays: number; runs: number; seed: number; newPerDay: number; actualNewAvailable: number;
-  assumptions: { dueReviewsCompleted: boolean; newAfterDueAtEndOfDay: boolean; reinforcementDelayMinutes: number; positiveRatingSource: string; newRatingSource: string; pendingReinforcements: number };
+  assumptions: { dueReviewsCompleted: boolean; newAfterDueAtEndOfDay: boolean; positiveRatingSource: string; newRatingSource: string };
   sampleSizes: { formal: number; positive: number; firstNew: number }; warnings: string[];
-  daily: Array<{ day: string; formalMean: number; formalP10: number; formalP90: number; newMean: number; reinforcementMean: number }>;
+  daily: Array<{ day: string; formalMean: number; formalP10: number; formalP90: number; newMean: number }>;
 }
 export interface StatisticsEnginePort {
   overview(history?: string, asOf?: Date, schedule?: string): Promise<StatisticsOverview>;

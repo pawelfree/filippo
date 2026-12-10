@@ -15,9 +15,9 @@ import { ReviewGrade as Rating } from '../shared/review-rating';
 import { dayKey } from '../shared/study-day';
 
 type StudyDb = PrismaService | Prisma.TransactionClient;
-type Kind = 'due' | 'reinforcement' | 'new';
+type Kind = 'due' | 'new';
 type ClozeSelection = 'all' | 'review' | 'new';
-type Counts = { dueCount: number; reinforcementCount: number; newCount: number; nextDueAt: Date | null };
+type Counts = { dueCount: number; newCount: number; nextDueAt: Date | null };
 type Candidate = { lexicalSenseId: string; sense: Record<string, unknown>; kind: Kind; presentationToken: string };
 type Next = Counts & { candidate: Candidate | null };
 
@@ -53,7 +53,7 @@ export class StudyService implements StudyQueuePort {
     const [ready, due, scheduled, future] = await Promise.all([this.readySenses(), this.scheduler.due(now, []), this.scheduler.allScheduled(), this.scheduler.futureDue(now)]);
     await this.scheduler.assertComplete();
     const known = new Set(scheduled);
-    return { dueCount: due.filter((state) => ready.has(state.lexicalSenseId)).length, reinforcementCount: 0, newCount: [...ready].filter((id) => !known.has(id)).length, nextDueAt: future };
+    return { dueCount: due.filter((state) => ready.has(state.lexicalSenseId)).length, newCount: [...ready].filter((id) => !known.has(id)).length, nextDueAt: future };
   }
 
   private async todayAttempts(db: StudyDb, day: string): Promise<{ latest: Map<string, StudyAttempt> }> {
@@ -80,7 +80,7 @@ export class StudyService implements StudyQueuePort {
     const selected = selectedSense ? { kind: (selectedState ? 'due' : 'new') as Kind, sense: selectedSense, state: selectedState } : null;
     if (selected?.state) await this.scheduler.validateState(selected.state.lexicalSenseId, unit);
     return {
-      dueCount: due.length, reinforcementCount: 0, newCount, nextDueAt: future,
+      dueCount: due.length, newCount, nextDueAt: future,
       candidate: selected ? {
         lexicalSenseId: selected.sense.id, sense: publicSense(selected.sense), kind: selected.kind,
         presentationToken: token(selected.sense.id, selected.kind, selected.state?.version ?? null, today.latest.get(selected.sense.id)?.eventId ?? null, day, revision),

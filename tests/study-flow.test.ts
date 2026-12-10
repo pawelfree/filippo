@@ -36,7 +36,7 @@ test('a forgotten meaning returns only when FSRS says it is due', async () => {
       { lexicalSenseId: second.id, kind: 'new' },
     ]);
     const forgotten = await study.record({ eventId: randomUUID(), lexicalSenseId: first.id, presentationToken: initial.candidate!.presentationToken, rating: Rating.Again });
-    assert.equal(forgotten.reinforcementCount, 0);
+
     assert.equal(forgotten.newCount, 1);
     assert.equal(forgotten.candidate?.lexicalSenseId, second.id);
     assert.equal(forgotten.candidate?.kind, 'new');
@@ -61,7 +61,7 @@ test('a forgotten meaning returns only when FSRS says it is due', async () => {
     assert.deepEqual(await resumed.selectForCloze(3, 'review'), [{ lexicalSenseId: first.id, kind: 'due' }]);
     assert.deepEqual(await resumed.selectForCloze(3, 'new'), [{ lexicalSenseId: third.id, kind: 'new' }]);
     const dueAgain = await resumed.record({ eventId: randomUUID(), lexicalSenseId: first.id, presentationToken: due.candidate!.presentationToken, rating: Rating.Again });
-    assert.equal(dueAgain.reinforcementCount, 0);
+
     assert.equal(dueAgain.candidate?.lexicalSenseId, third.id);
     assert.equal(await prisma.fsrsReview.count(), 3);
   } finally {
@@ -89,7 +89,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
     const fsrs = makeFsrsService(prisma as never);
     const study = makeStudyService(prisma as never, fsrs);
-    assert.deepEqual(await study.overview(), { dueCount: 0, reinforcementCount: 0, newCount: 2, nextDueAt: null });
+    assert.deepEqual(await study.overview(), { dueCount: 0, newCount: 2, nextDueAt: null });
 
     const firstCandidate = (await study.next()).candidate!;
     assert.equal(firstCandidate.lexicalSenseId, first.id);
@@ -111,7 +111,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     const secondCandidate = (await study.next()).candidate!;
     assert.equal(secondCandidate.lexicalSenseId, second.id);
     const again = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: secondCandidate.presentationToken, rating: Rating.Again });
-    assert.equal(again.reinforcementCount, 0);
+
     assert.equal(again.candidate, null);
     assert.equal(await prisma.fsrsReview.count(), 2);
 
@@ -127,7 +127,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     assert.equal(due.candidate?.lexicalSenseId, second.id);
     const nextAgain = await study.record({ eventId: randomUUID(), lexicalSenseId: second.id, presentationToken: due.candidate!.presentationToken, rating: Rating.Again });
     assert.equal(await prisma.fsrsReview.count(), 3);
-    assert.equal(nextAgain.reinforcementCount, 0);
+
     const promotedState = (await prisma.fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId: 'local', lexicalSenseId: second.id } } }))!;
     const promotedCard = JSON.parse(promotedState.schedulerData!);
     promotedCard.dueAt = new Date(Date.now() - 1000).toISOString();
@@ -165,7 +165,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     const restoredFsrs = makeFsrsService(prisma as never);
     await restoredFsrs.applyReview({ reviewEventId: 'old-review', lexicalSenseId: fourth.id, rating: Rating.Good, reviewedAt: new Date(Date.now() - 60_000) });
     await prisma.studyAttempt.create({ data: { eventId: randomUUID(), lexicalSenseId: fourth.id, presentationToken: 'b'.repeat(64), kind: 'reinforcement', rating: Rating.Again, reviewedAt: new Date(Date.now() - 60_000), dayKey: '1900-01-01' } });
-    assert.equal((await resumed.overview()).reinforcementCount, 0);
+
 
     const fifth = await prisma.lexicalSense.create({ data: { lexicalItem: 'sole', definition: 'stella' } });
     const beforeReset = await resumed.next();
@@ -182,7 +182,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     assert.equal((await restoredFsrs.getConfig()).revision, configBeforeReset.revision);
     await prisma.$executeRawUnsafe('DROP TRIGGER abort_study_reset');
     const afterReset = await resumed.reset();
-    assert.deepEqual(afterReset, { dueCount: 0, reinforcementCount: 0, newCount: 5, nextDueAt: null });
+    assert.deepEqual(afterReset, { dueCount: 0, newCount: 5, nextDueAt: null });
     assert.equal(await prisma.lexicalSense.count(), 5);
     assert.equal(await prisma.fsrsState.count(), 0);
     assert.equal(await prisma.fsrsReview.count(), 0);

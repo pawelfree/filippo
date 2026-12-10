@@ -18,7 +18,7 @@ test('study options open the selection form without reopening or changing the sa
       const calls: string[] = [];
       (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
         calls.push(`${options?.method || 'GET'} ${path}`);
-        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 3 }) };
         if (path === '/api/today') return { ok: true, json: async () => ({ activeAssignment: null }) };
         return { ok: true, json: async () => [] };
       };
@@ -47,7 +47,7 @@ test('study options start the selected new session while preserving the previous
     dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(saved));
     const posts: unknown[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 3 }) };
       if (path === '/api/today') return { ok: true, json: async () => ({ activeAssignment: { id: 'old', status: 'ready' } }) };
       if (options?.method === 'POST') { posts.push(JSON.parse(String(options.body))); return { ok: true, json: async () => ({ id: 'new', status: 'ready', requestedCount: 1, completedCount: 1, missingCount: 0, failures: {}, current: null, finished: true }) }; }
       return { ok: true, json: async () => [] };
@@ -71,7 +71,7 @@ test('study options prevent a second session while preparation is running', asyn
     let posts = 0;
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
       if (options?.method === 'POST') posts++;
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 3 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 3 }) };
       if (path === '/api/today') return { ok: true, json: async () => ({ activeAssignment: { id: 'old', status: 'running' } }) };
       return { ok: true, json: async () => [] };
     };
@@ -92,7 +92,7 @@ test('study options stay blocked when the session state cannot be checked', asyn
   try {
     (dom.window as any).fetch = async (path: string) => {
       if (path === '/api/today') throw new Error('offline');
-      return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 3 }) };
+      return { ok: true, json: async () => ({ dueCount: 0, newCount: 3 }) };
     };
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -112,7 +112,7 @@ test('legacy and foreign pending answers are preserved and never sent to a diffe
       let posts = 0;
       (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
         if (options?.method === 'POST') posts++;
-        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 0 }) };
         return { ok: true, json: async () => [] };
       };
       dom.window.eval(script);
@@ -135,7 +135,7 @@ test('switching sessions preserves the old local draft', async () => {
     dom.window.localStorage.setItem('filippo.cloze.draft', JSON.stringify(old));
     const current = { position: 0, kind: 'new', exercise: { sentence_pl: 'Przerwa.', answer_keys: { a: { fragments: { word: 'tregua' } } }, prompt: [{ gap_id: 'word' }] } };
     (dom.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview'
-      ? { dueCount: 0, reinforcementCount: 0, newCount: 1 }
+      ? { dueCount: 0, newCount: 1 }
       : path === '/api/cloze/assignments' ? [] : { id: 'new', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current, finished: false } });
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -153,7 +153,7 @@ test('review shortcut starts only when there is no saved session', async () => {
       const posts: unknown[] = [];
       if (saved) dom.window.localStorage.setItem('filippo.cloze.assignment', 'existing');
       (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
-        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 0 }) };
         if (options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
         if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
         return { ok: true, json: async () => ({ id: 'existing', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: null, finished: !saved }) };
@@ -175,7 +175,7 @@ test('review shortcut starts after a locally saved session has finished', async 
     dom.window.localStorage.setItem('filippo.cloze.assignment', 'finished');
     const posts: unknown[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 0 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 0 }) };
       if (path === '/api/cloze/assignments' && options?.method === 'POST') posts.push(JSON.parse(String(options.body)));
       if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
       return { ok: true, json: async () => ({ id: 'finished', status: 'ready', requestedCount: 1, completedCount: 1, missingCount: 0, failures: {}, current: null, finished: true }) };
@@ -193,11 +193,11 @@ test('a previously assigned exercise offers four FSRS ratings and confirms with 
   try {
     const { window } = dom;
     Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
-    const card = { kind: 'reinforcement', position: 0, exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+    const card = { kind: 'due', position: 0, exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
     const started = { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false };
     const sent: any[] = [];
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
-      if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 1, newCount: 0 };
+      if (path === '/api/study/overview') return { dueCount: 1, newCount: 0 };
       if (path === '/api/cloze/assignments' && !options?.method) return [];
       if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
       return started;
@@ -228,7 +228,7 @@ test('cloze counts incorrect runs and lets the learner confirm the proposed FSRS
     const started = { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false };
     const sent: any[] = [];
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
-      if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 0, newCount: 1 };
+      if (path === '/api/study/overview') return { dueCount: 0, newCount: 1 };
       if (path === '/api/cloze/assignments' && !options?.method) return [];
       if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
       return started;
@@ -257,7 +257,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
   try {
     const { window } = dom;
     const card = { position: 0, exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' sono ' }, { gap_id: 'g3' }] } };
-    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false } });
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false } });
     window.eval(script);
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -276,7 +276,7 @@ test('cloze start separates reviews from new meanings', async () => {
   try {
     const posts: any[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 1, newCount: 2 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 2 }) };
       if (path === '/api/cloze/assignments' && options?.method === 'POST') {
         posts.push(JSON.parse(String(options.body)));
         return { ok: true, json: async () => ({ id: `session-${posts.length}`, status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: null, finished: true }) };
@@ -286,7 +286,7 @@ test('cloze start separates reviews from new meanings', async () => {
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(dom.window.document.getElementById('cloze-overview-due')!.textContent, '1');
-    assert.equal(dom.window.document.getElementById('cloze-overview-reinforcement')!.textContent, '1');
+
     (dom.window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(posts[0], { mode: 'all' });
@@ -308,7 +308,7 @@ test('cloze joins adjacent gaps and saves the single complete answer', async () 
     const card = { position: 0, exerciseId: 'ex-1', exercise: { sentence_pl: 'Deszcz dał nam wytchnienie.', answer_keys: { a: { fragments: { g1: 'una', g2: 'tregua' } } }, prompt: [{ text: 'La pioggia ha dato ' }, { gap_id: 'g1' }, { text: ' ' }, { gap_id: 'g2' }, { text: '.' }] } };
     let answered = false;
     (window as any).fetch = async (_path: string, options?: RequestInit) => {
-      if (_path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: answered ? 0 : 1 }) };
+      if (_path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, newCount: answered ? 0 : 1 }) };
       if (_path === '/api/cloze/overview') return { ok: false, status: 404, json: async () => ({ message: 'Nie znaleziono zasobu.' }) };
       if (_path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
       if (options?.method === 'POST' && _path.endsWith('/answers')) {
@@ -351,7 +351,7 @@ test('missing saved cloze session returns to the start form', async () => {
     const { window } = dom;
     window.localStorage.setItem('filippo.cloze.assignment', 'deleted-session');
     (window as any).fetch = async (path: string) => path === '/api/study/overview'
-      ? { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 1 }) }
+      ? { ok: true, json: async () => ({ dueCount: 0, newCount: 1 }) }
       : path === '/api/cloze/assignments'
       ? { ok: true, json: async () => [] }
       : { ok: false, status: 404, json: async () => ({ message: 'Nie znaleziono sesji cloze.' }) };
@@ -377,7 +377,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     const advanced = { ...started, completedCount: 1, current: second };
     let answered = false;
     (window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, reinforcementCount: 0, newCount: 1 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 1, newCount: 1 }) };
       if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [] };
       if (path.endsWith('/answers')) {
         answered = true;
@@ -400,7 +400,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     try {
       resume.window.localStorage.setItem('filippo.cloze.assignment', 'session-2');
       resume.window.localStorage.setItem('filippo.cloze.draft', window.localStorage.getItem('filippo.cloze.draft')!);
-      (resume.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/cloze/assignments' ? [] : path === '/api/study/overview' ? { dueCount: 1, reinforcementCount: 0, newCount: 1 } : started });
+      (resume.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/cloze/assignments' ? [] : path === '/api/study/overview' ? { dueCount: 1, newCount: 1 } : started });
       resume.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(resume.window.document.getElementById('cloze-polish')!.textContent, 'Krótka przerwa.');
@@ -422,7 +422,7 @@ test('queued cloze session shows generation progress separately from study progr
     const { window } = dom;
     const running = { id: 'session-1', status: 'running', requestedCount: 5, completedCount: 0, generation: { processed: 2, total: 5 }, failures: {}, current: null, finished: false };
     (window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 2, reinforcementCount: 1, newCount: 3 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 2, newCount: 3 }) };
       return { ok: true, json: async () => path === '/api/cloze/assignments' && !options?.method ? [{ ...running, createdAt: '2026-11-03T10:00:00.000Z' }] : running };
     };
     window.eval(script);
@@ -434,7 +434,7 @@ test('queued cloze session shows generation progress separately from study progr
     assert.equal(window.document.getElementById('cloze-new')!.textContent, 'Poczekaj');
     assert.equal(window.document.getElementById("cloze-history"), null);
     assert.equal(window.document.getElementById("cloze-overview-due")!.textContent, "2");
-    assert.equal(window.document.getElementById("cloze-current-reinforcement")!.textContent, "1");
+
   } finally { dom.window.close(); }
 });
 
@@ -446,7 +446,7 @@ test('generation failure is shown once per meaning and offers a retry', async ()
     let retried = 0;
     const failure = { id: 'session-failed', status: 'failed', requestedCount: 10, completedCount: 0, missingCount: 1, generation: { processed: 1, total: 5 }, failures: Object.fromEntries([1, 2, 3, 4].map((position) => [`sense:1:${position}`, 'Nie udało się połączyć z OpenAI.'])), failureLabels: { sense: 'pagnotta — utrzymanie' }, current: null, finished: true };
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 1 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, newCount: 1 }) };
       if (path === '/api/cloze/assignments' && !options?.method) return { ok: true, json: async () => [{ ...failure, createdAt: '2026-11-03T10:00:00.000Z' }] };
       if (path.endsWith('/retry-generation')) {
         retried += 1;
@@ -484,7 +484,7 @@ test('failed study overview shows an error instead of empty cloze counters', asy
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(dom.window.document.getElementById('cloze-overview-due')!.textContent, 'Błąd');
-    assert.equal(dom.window.document.getElementById('cloze-current-reinforcement')!.textContent, 'Błąd');
+
     assert.match(dom.window.document.getElementById('cloze-overview-note')!.textContent!, /Nie udało się pobrać liczników/);
   } finally { dom.window.close(); }
 });
@@ -499,7 +499,7 @@ test('learning continues with the next FSRS exercise after an answer', async () 
     let creates = 0;
     const card = (id: string, word: string) => ({ id, status: 'ready', requestedCount: 1, completedCount: 0, missingCount: 0, failures: {}, finished: false, current: { position: 0, kind: 'due', exercise: { sentence_pl: word, answer_keys: { a: { fragments: { g: word } } }, prompt: [{ gap_id: 'g' }] } } });
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
-      if (path === '/api/study/overview') return { dueCount: 1, reinforcementCount: 0, newCount: 0, nextDueAt: null };
+      if (path === '/api/study/overview') return { dueCount: 1, newCount: 0, nextDueAt: null };
       if (path === '/api/cloze/assignments' && options?.method === 'POST') { creates++; return creates === 1 ? card('one', 'casa') : card('two', 'gatto'); }
       if (path.endsWith('/answers')) return { ...card('one', 'casa'), current: null, finished: true, completedCount: 1 };
       return [];
@@ -530,7 +530,7 @@ test('a rejected old pending answer remains saved until the learner discards it'
     window.localStorage.setItem('filippo.cloze.pending', JSON.stringify(pending));
     (window as any).fetch = async (path: string) => {
       if (path.endsWith('/answers')) return { ok: false, status: 409, json: async () => ({ message: 'Ta pozycja jest nieaktualna.' }) };
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, reinforcementCount: 0, newCount: 0 }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, newCount: 0 }) };
       return { ok: true, json: async () => ({ id: 'old', status: 'ready', current: null, finished: true, requestedCount: 1, completedCount: 1, missingCount: 0, failures: {} }) };
     };
     window.eval(script);
@@ -552,7 +552,7 @@ for (const scenario of ['accept', 'decline', 'new-only'] as const) {
       let creates = 0, answered = false;
       const card = (id: string, word: string, kind: string) => ({ id, status: 'ready', failures: {}, finished: false, current: { kind, exercise: { sentence_pl: word, answer_keys: { a: { fragments: { g: word } } }, prompt: [{ gap_id: 'g' }] } } });
       (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
-        if (path === '/api/study/overview') return { dueCount: !answered && scenario !== 'new-only' ? 1 : 0, reinforcementCount: 0, newCount: 1, nextDueAt: null };
+        if (path === '/api/study/overview') return { dueCount: !answered && scenario !== 'new-only' ? 1 : 0, newCount: 1, nextDueAt: null };
         if (path === '/api/cloze/assignments' && options?.method === 'POST') { creates++; return creates === 1 ? card('one', 'casa', scenario === 'new-only' ? 'new' : 'due') : card('two', 'gatto', 'new'); }
         if (path.endsWith('/answers')) { answered = true; return { ...card('one', 'casa', 'due'), current: null, finished: true }; }
         return [];
@@ -592,7 +592,7 @@ test('review-to-new question survives reload after the last review', async () =>
     window.localStorage.setItem('filippo.cloze.assignment', 'finished');
     let creates = 0;
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
-      if (path === '/api/study/overview') return { dueCount: 0, reinforcementCount: 0, newCount: 1, nextDueAt: null };
+      if (path === '/api/study/overview') return { dueCount: 0, newCount: 1, nextDueAt: null };
       if (options?.method === 'POST') { creates++; return {}; }
       return { id: 'finished', status: 'ready', failures: {}, finished: true, current: null };
     } });
@@ -610,7 +610,7 @@ test('incomplete answer warns before rating, recolors on edit and warns again if
   try {
     const { window } = dom;
     const card = { kind: 'new', exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
-    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
+    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
     window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
@@ -647,7 +647,7 @@ test('completing an incomplete answer restores coloring and proceeds to its earn
     Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
     const sent: any[] = [];
     const card = { kind: 'new', exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
-    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => { if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { id: 's', status: 'ready', finished: true, current: null }; } return path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : []; } });
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => { if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { id: 's', status: 'ready', finished: true, current: null }; } return path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : []; } });
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -670,7 +670,7 @@ test('a multi-field answer with text still warns when another field is empty', a
   try {
     const { window } = dom;
     const card = { kind: 'new', exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'casa', g2: 'mia' } } }, prompt: [{ gap_id: 'g1' }, { text: ' è ' }, { gap_id: 'g2' }] } };
-    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
+    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await new Promise((resolve) => setTimeout(resolve, 0));
     const form = window.document.getElementById('cloze-answer-form') as HTMLFormElement;
@@ -692,7 +692,7 @@ test('an empty answer immediately opens rating with Again', async () => {
   try {
     const { window } = dom;
     const card = { kind: 'new', exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
-    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
+    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
@@ -708,7 +708,7 @@ test('a typing mistake and an incomplete submission together lead to Hard', asyn
   try {
     const { window } = dom;
     const card = { kind: 'new', exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
-    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, reinforcementCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
+    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await new Promise((resolve) => setTimeout(resolve, 0));
     const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!, form = window.document.getElementById('cloze-answer-form') as HTMLFormElement;
@@ -732,7 +732,7 @@ test('review availability refreshes at the due time, every ten minutes and when 
     (window as any).clearTimeout = () => {};
     (window as any).setInterval = (callback: () => void, ms: number) => { periodic = callback; interval = ms; return 2; };
     (window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') { calls++; return { ok: true, json: async () => ({ dueCount: due ? 1 : 0, reinforcementCount: 0, newCount: 0, nextDueAt: due ? null : new Date(Date.now() + 60_000).toISOString() }) }; }
+      if (path === '/api/study/overview') { calls++; return { ok: true, json: async () => ({ dueCount: due ? 1 : 0, newCount: 0, nextDueAt: due ? null : new Date(Date.now() + 60_000).toISOString() }) }; }
       if (options?.method === 'POST') posts++;
       return { ok: true, json: async () => [] };
     };
@@ -762,7 +762,7 @@ test('waiting after completed learning starts one due review and does not replac
     (window as any).setInterval = (callback: () => void) => { periodic = callback; return 1; };
     const card = { kind: 'due', exerciseId: 'ex', exercise: { sentence_pl: 'Przerwa.', answer_keys: { a: { fragments: { word: 'tregua' } } }, prompt: [{ gap_id: 'word' }] } };
     (window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: due ? 1 : 0, reinforcementCount: 0, newCount: 0, nextDueAt: null }) };
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: due ? 1 : 0, newCount: 0, nextDueAt: null }) };
       if (options?.method === 'POST') { posts++; return { ok: true, json: async () => ({ id: 'next', status: 'ready', finished: false, failures: {}, current: card }) }; }
       return { ok: true, json: async () => ({ id: 'finished', status: 'ready', finished: true, failures: {}, current: null }) };
     };

@@ -58,7 +58,7 @@ test('one assignment records each FSRS review and only the first grammar observa
   await assert.rejects(() => service.answer(first.id, { ...payload, rating: Rating.Good }));
   assert.equal(await prisma.fsrsReview.count(), 1);
   assert.equal(await prisma.grammarObservation.count(), 1);
-  assert.equal((await study.overview()).reinforcementCount, 0);
+
   const state = await prisma.fsrsState.findFirstOrThrow({ where: { lexicalSenseId: sense.id } });
   const card = JSON.parse(state.schedulerData!); card.dueAt = new Date(Date.now() - 1000).toISOString();
   await prisma.fsrsState.update({ where: { id: state.id }, data: { dueAt: new Date(card.dueAt), schedulerData: JSON.stringify(card) } });

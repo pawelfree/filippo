@@ -49,16 +49,16 @@ export class FsrsStatisticsAdapter implements StatisticsEnginePort {
     }
     const selected = history as HistoryRange;
     const selectedSchedule = schedule as ScheduleRange;
-    const { total, states, reviews, reinforcements } = await this.data.overview(asOf);
+    const { total, states, reviews } = await this.data.overview(asOf);
       const today = dayKey(asOf);
       const first = selected === 'all'
-        ? [reviews[0]?.reviewedAt, ...reinforcements.map((item) => item.reviewedAt)]
+        ? [reviews[0]?.reviewedAt]
           .filter((date): date is Date => !!date)
           .map(dayKey).sort()[0] ?? today
         : shiftDay(today, -(rangeDays[selected as keyof typeof rangeDays] - 1));
       const days: string[] = [];
       for (let day = first; day <= today; day = shiftDay(day, 1)) days.push(day);
-      const byDay = new Map(days.map((day) => [day, { day, again: 0, hard: 0, good: 0, easy: 0, reinforcements: 0 }]));
+      const byDay = new Map(days.map((day) => [day, { day, again: 0, hard: 0, good: 0, easy: 0 }]));
       const firstReviews = new Set<string>();
       let retained = 0;
       let retainedTotal = 0;
@@ -83,10 +83,6 @@ export class FsrsStatisticsAdapter implements StatisticsEnginePort {
         firstReviews.add(key);
         retainedTotal += 1;
         if (review.rating !== Rating.Again) retained += 1;
-      }
-      for (const attempt of reinforcements) {
-        const bucket = byDay.get(dayKey(attempt.reviewedAt));
-        if (bucket) bucket.reinforcements += 1;
       }
       const scheduledDays = Array.from({ length: scheduleDays[selectedSchedule] }, (_, index) => ({
         day: shiftDay(today, index), count: 0,

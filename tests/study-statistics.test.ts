@@ -12,7 +12,7 @@ import { FsrsStatisticsAdapter } from '../src/fsrs/fsrs-statistics.adapter';
 import { PrismaProgressReadModel } from '../src/progress/prisma-progress-read-model';
 import { makeStudyService } from './helpers/study-service';
 
-test('statistics separate formal reviews, first daily retention, reinforcement, and Warsaw due dates', async () => {
+test('statistics separate formal reviews, first daily retention and Warsaw due dates', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-statistics-'));
   const previousUrl = process.env.DATABASE_URL;
   process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
@@ -85,7 +85,7 @@ test('statistics separate formal reviews, first daily retention, reinforcement, 
       due: { success: 1, total: 2, rate: 1 / 2 },
     });
     assert.deepEqual(result.history.find((day) => day.day === '2026-10-26'), {
-      day: '2026-10-26', again: 1, hard: 1, good: 0, easy: 1, reinforcements: 1,
+      day: '2026-10-26', again: 1, hard: 1, good: 0, easy: 1,
     });
     assert.deepEqual(result.scheduled.days[0], { day: '2026-10-26', count: 1 });
     assert.deepEqual(result.scheduled.days[1], { day: '2026-10-27', count: 1 });

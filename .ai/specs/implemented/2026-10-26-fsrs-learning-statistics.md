@@ -109,3 +109,6 @@ Brak blokujących dla tej specyfikacji. Użytkownik wybrał osobną specyfikacj�
 - [Ekran Nauka](2026-10-26-study-screen.md)
 - [Integracja FSRS](2026-10-26-fsrs-integration.md)
 - [Symulacja przyszłych powtórek](2026-10-26-fsrs-future-review-simulation.md)
+# Aktualizacja 2026-12-10
+
+Kategoria lokalnych utrwaleń i jej agregacja zostały usunięte; aktualne wymagania opisuje [specyfikacja usunięcia utrwaleń](2026-12-10-usuniecie-utrwalen-statystyki.md). Pozostała treść zachowuje opis wcześniejszej wersji.

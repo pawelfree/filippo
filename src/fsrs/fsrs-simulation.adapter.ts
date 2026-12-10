@@ -12,7 +12,7 @@ const maxMilliseconds = 5_000;
 const dayFormatter = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
 type Grade = typeof Rating.Again | typeof Rating.Hard | typeof Rating.Good | typeof Rating.Easy;
 type Scheduler = Awaited<ReturnType<typeof DefaultScheduler>>;
-type DayCounts = { formal: number; newCount: number; reinforcement: number };
+type DayCounts = { formal: number; newCount: number };
 
 function dayKey(date: Date): string {
   const parts = Object.fromEntries(dayFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
@@ -83,7 +83,7 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
 
     const today = dayKey(asOf);
     const historyFrom = dayStart(shiftDay(today, -29));
-    const snapshot = await this.data.simulation(asOf, historyFrom, today);
+    const snapshot = await this.data.simulation(asOf, historyFrom);
 
     if (snapshot.states.length > 2_000 || snapshot.available.length > 20_000) throw new ServiceUnavailableException('Zbyt wiele kart do bezpiecznego obliczenia scenariusza.');
     if ((!snapshot.config || snapshot.config.modelVersion !== 'FSRS-7') && (snapshot.states.length || ((newPerDay as number) > 0 && snapshot.available.length))) {
@@ -109,8 +109,6 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
     if ((newPerDay as number) > 0 && snapshot.available.length && !newGrades.length && allGrades.length) warnings.push('Brak pierwszych ocen nowych znaczeń: użyto wszystkich formalnych ocen z ostatnich 30 dni.');
     if ((newPerDay as number) > 0 && snapshot.available.length && !allGrades.length) warnings.push('Brak formalnych ocen z ostatnich 30 dni: nowe znaczenia otrzymują Good.');
 
-    const pending = 0;
-
     const startedAt = Date.now();
     let eventCount = 0;
     const allRuns: DayCounts[][] = [];
@@ -125,7 +123,7 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
         if (Date.now() - startedAt > maxMilliseconds) throw new ServiceUnavailableException('Scenariusz przekroczył limit czasu obliczeń. Zmniejsz liczbę nowych znaczeń dziennie.');
         const day = shiftDay(firstDay, offset);
         const dayEnd = dayStart(shiftDay(day, 1));
-        const bucket: DayCounts = { formal: 0, newCount: 0, reinforcement: offset === 0 ? pending : 0 };
+        const bucket: DayCounts = { formal: 0, newCount: 0 };
         while (true) {
           let selected = -1;
           let due = dayEnd.getTime();
@@ -175,10 +173,8 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
       assumptions: {
         dueReviewsCompleted: true,
         newAfterDueAtEndOfDay: true,
-        reinforcementDelayMinutes: 1,
         positiveRatingSource: positive.length ? 'positive-formal-30d' : 'good-fallback',
         newRatingSource: newGrades.length ? 'first-new-30d' : allGrades.length ? 'all-formal-30d' : 'good-fallback',
-        pendingReinforcements: pending,
       },
       sampleSizes: { formal: allGrades.length, positive: positive.length, firstNew: newGrades.length },
       warnings,
@@ -187,7 +183,6 @@ export class FsrsSimulationAdapter implements SimulationEnginePort {
         return {
           day: shiftDay(firstDay, index), formalMean: formal.mean, formalP10: formal.p10, formalP90: formal.p90,
           newMean: aggregate(allRuns.map((run) => run[index].newCount)).mean,
-          reinforcementMean: aggregate(allRuns.map((run) => run[index].reinforcement)).mean,
         };
       }),
     };

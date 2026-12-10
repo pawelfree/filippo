@@ -152,8 +152,8 @@ function paint(exercise: any) {
   const bad = redAt(exercise, draft.responses); let index = 0;
   for (const input of prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')) {
     const output = input.nextElementSibling as HTMLElement; output.replaceChildren();
-    for (const char of Array.from(input.value)) { const span = document.createElement('span'); span.textContent = char; span.className = bad >= 0 && index >= bad ? 'cloze-wrong' : 'cloze-correct'; output.append(span); index++; }
-    input.setAttribute('aria-description', bad >= 0 ? 'Odpowiedź zawiera błędny fragment.' : 'Wpisany fragment pasuje do odpowiedzi.');
+    for (const char of Array.from(input.value)) { const span = document.createElement('span'); span.textContent = char; span.className = draft.incompleteWarning || (bad >= 0 && index >= bad) ? 'cloze-wrong' : 'cloze-correct'; output.append(span); index++; }
+    input.setAttribute('aria-description', draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : bad >= 0 ? 'Odpowiedź zawiera błędny fragment.' : 'Wpisany fragment pasuje do odpowiedzi.');
   }
 }
 function resizeAnswer(input: HTMLInputElement) {
@@ -184,6 +184,7 @@ function renderExercise(exercise: any) {
         if (!draft || draft.stage !== 'typing') return;
         const id = input.dataset.gap!, before = draft.responses[id] || '', after = input.value;
         if (!after.startsWith(before) && !before.startsWith(after)) { input.value = before; return; }
+        if (after !== before && draft.incompleteWarning) { draft.incompleteWarning = false; setStatus('Wpisz osobno każde brakujące słowo.'); }
         if (after.length > before.length) {
           let partial = before;
           for (const char of Array.from(after.slice(before.length))) {
@@ -254,7 +255,7 @@ function render(data: any) {
   }
   saveDraft(); renderExercise(display);
   if (draft.stage === 'rating') showRating();
-  setStatus('Wpisz osobno każde brakujące słowo.');
+  setStatus(draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : 'Wpisz osobno każde brakujące słowo.');
   setBusy(false);
   if (draft.stage === 'typing' && !pending) prompt.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
 }
@@ -375,7 +376,18 @@ answerForm.addEventListener('submit', (event) => {
   event.preventDefault(); if (!current || busy || pending || !draft) return;
   const responses: Record<string, string> = {};
   for (const input of prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')) responses[input.dataset.gap!] = input.value;
-  draft.responses = responses; draft.stage = 'rating'; saveDraft(); showRating();
+  const exercise = displayExercise(current.exercise);
+  const changed = gapIds(exercise).some((id) => (responses[id] || '') !== (draft.responses[id] || ''));
+  if (changed) draft.incompleteWarning = false;
+  draft.responses = responses;
+  const hasText = Object.values(responses).some((value) => value.trim().length > 0);
+  if (hasText && isIncomplete(exercise, responses) && !draft.incompleteWarning) {
+    if (!draft.incompleteMistakeCounted) { draft.mistakes++; draft.incompleteMistakeCounted = true; }
+    draft.incompleteWarning = true; saveDraft(); paint(exercise);
+    setStatus('Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.');
+    return;
+  }
+  draft.incompleteWarning = false; draft.stage = 'rating'; saveDraft(); showRating();
 });
 ratings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
 document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });

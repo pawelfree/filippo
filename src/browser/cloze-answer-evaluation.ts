@@ -14,6 +14,10 @@ function redAt(exercise: any, values: Record<string, string>): number {
   }
   return -1;
 }
+function isIncomplete(exercise: any, values: Record<string, string>): boolean {
+  const chosen = keys(exercise)[0];
+  return !!chosen && gapIds(exercise).some((id) => Array.from((values[id] || '').trim()).length < Array.from(chosen.fragments[id] || '').length);
+}
 function resultFor(exercise: any, values: Record<string, string>, mistakes: number) {
   const ids = gapIds(exercise), chosen = keys(exercise)[0];
   const correct = !!chosen && ids.every((id) => (values[id] || '').trim() === chosen.fragments[id]);

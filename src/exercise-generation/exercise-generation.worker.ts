@@ -33,11 +33,14 @@ export class ExerciseGenerationWorker implements OnModuleInit, OnModuleDestroy {
       const valid = present.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), job.lexicalSenseId, row.position));
       const sameDay = last && dayKey(last.reviewedAt) === dayKey(job.createdAt);
       const available = (sameDay ? valid.find((row) => row.id === last.exerciseId) : undefined)
-        ?? valid.find((row) => !used.includes(row.id) && row.id !== last?.exerciseId);
+        ?? valid.find((row) => !used.includes(row.id) && row.id !== last?.exerciseId)
+        ?? valid.find((row) => row.id !== last?.exerciseId)
+        ?? valid[0];
       if (available) {
         await this.jobs.complete(job.id, async () => ({ exerciseId: available.id, failures: {} }));
         return;
       }
+      if (present.length) throw new Error('Zapisane ćwiczenia dla tego znaczenia są niepoprawne.');
       const batch = Math.max(0, ...present.map((row) => row.batch)) + 1;
       const generated = await this.generator.generate([job.lexicalSenseId]);
       await this.jobs.complete(job.id, async (unit) => {

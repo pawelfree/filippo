@@ -141,7 +141,7 @@ const meaningFailures: string[] = [];
     claimNext: async () => { if (!runExercise) return null; runExercise = false; return { id: 'alternate-exercise', assignmentId: 'a1', lexicalSenseId: 's1', kind: 'new', createdAt: new Date() }; },
     complete: async (id: string, apply: (unit: object) => Promise<unknown>) => { await apply({}); exerciseCompletions.push(id); return true; },
   } },
-  { provide: EXERCISE_CATALOG, useValue: { findBySenses: async () => [{ id: 'old', lexicalSenseId: 's1', batch: 1, position: 1, contentJson: '{}' }], usedForSenses: async () => [], save: async () => ({ id: 'e1' }) } },
+  { provide: EXERCISE_CATALOG, useValue: { findBySenses: async () => [{ id: 'old', lexicalSenseId: 's1', batch: 1, position: 1, contentJson: '{"exercise_id":"old"}' }], usedForSenses: async () => [], save: async () => ({ id: 'e1' }) } },
   { provide: EXERCISE_GENERATOR, useValue: { generate: async () => ({ results: [{ lexical_sense_id: 's1', slots: [{ position: 1, exercise: { exercise_id: 'new' } }] }] }) } },
   { provide: EXERCISE_VALIDATOR, useValue: { valid: (exercise: { exercise_id?: string }, id: string) => { validatorCalls.push(id); return !!exercise.exercise_id; } } },
   { provide: MEANING_JOB_STORE, useValue: {
@@ -161,7 +161,7 @@ test('Nest workers use substituted stores and propagate generator failure', asyn
     runMeaning = true;
     await (app.get(MeaningGenerationWorker) as unknown as { runNextJob(): Promise<void> }).runNextJob();
     assert.deepEqual(exerciseCompletions, ['alternate-exercise']);
-    assert.deepEqual(validatorCalls, ['s1', 's1']);
+    assert.deepEqual(validatorCalls, ['s1']);
     assert.deepEqual(meaningFailures, ['alternate failure']);
   } finally { await app.close(); }
 });

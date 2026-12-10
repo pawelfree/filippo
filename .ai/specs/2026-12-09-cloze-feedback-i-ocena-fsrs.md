@@ -9,6 +9,8 @@ Updated: 2026-12-09 — zasady utrwalania i sesji zastąpiono przez [naukę wył
 Updated: 2026-12-09 — utrwalenie ma wybór Again/OK; Again ponawia zadanie w sesji bez zmiany FSRS. Zobacz [wdrożenie](../runs/2026-12-09-cloze-repeat-reinforcement.md).
 Updated: 2026-12-09 — reguły wielu wariantów i najbliższego wariantu zastąpiono jednym kluczem odpowiedzi oraz aktualizacją profilu zgodnie z [nową specyfikacją](implemented/2026-12-09-single-answer-grammar-profile.md).
 
+Updated: 2026-12-10 — pierwsze zatwierdzenie niepustej niepełnej odpowiedzi oznacza cały wpis na czerwono i liczy się raz jako pomyłka; drugie bez zmiany przechodzi do ocen. Każda zmiana tekstu przywraca zwykłe kolorowanie i ponownie uruchamia ten mechanizm. Zobacz [run](../runs/2026-12-10-niepelna-odpowiedz-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.
@@ -16,15 +18,15 @@ Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywany
 ## Ustalone decyzje
 
 - Dowolna liczba prób pierwszej litery całej odpowiedzi nie obniża oceny.
-- Po pierwszym Enterze pokaż jedyną poprawną odpowiedź.
+- Po zatwierdzeniu kompletnej odpowiedzi albo ponownym zatwierdzeniu niepełnej pokaż jedyną poprawną odpowiedź.
 
 ## Zamierzone zachowanie
 
 - Podczas wpisywania litery poprawne są zielone, a błędne czerwone; po pierwszej czerwonej kolejne są czerwone, nawet gdy odpowiadają rozwiązaniu. Taki ciąg czerwonych liter jest jednym błędem. Po usunięciu błędnej litery i poprawieniu jej nowa pomyłka jest kolejnym błędem. Edycja odbywa się od końca; nie można poprawiać liter w środku odpowiedzi.
 - Pierwsza litera całej odpowiedzi ma wyjątek od obniżania oceny. Zielony oznacza dopasowanie do jedynej poprawnej odpowiedzi.
-- Pierwszy Enter kończy wpisywanie. Częściowa odpowiedź jest błędna. Przy formalnej próbie aplikacja pokazuje Again, Hard, Good i Easy; przy utrwaleniu tylko Again i OK. Uczeń może wybrać inną ocenę niż proponowana.
+- Pusta odpowiedź od razu przechodzi do oceny z propozycją Again. Pierwsze zatwierdzenie niepustej niepełnej odpowiedzi dodaje jedną pomyłkę i oznacza cały wpis jako błędny, pozostawiając go do edycji; dalsza edycja i kolejne ostrzeżenia dla tego wpisu nie dodają tej pomyłki ponownie; następne zatwierdzenie bez zmiany kończy wpisywanie. Zmiana tekstu usuwa ostrzeżenie i następne zatwierdzenie ponownie sprawdza kompletność. Częściowa odpowiedź skierowana do oceny jest błędna. Przy formalnej próbie aplikacja pokazuje Again, Hard, Good i Easy; przy utrwaleniu tylko Again i OK. Uczeń może wybrać inną ocenę niż proponowana.
 - Ostatecznie błędna lub częściowa odpowiedź proponuje Again. Poprawna odpowiedź bez błędów objętych licznikiem proponuje Easy; z jednym błędem Good, z większą liczbą Hard.
-- Drugi Enter potwierdza proponowaną ocenę. Kliknięcie innej oceny natychmiast ją zapisuje. Aplikacja przechodzi do następnego znaczenia albo kończy sesję, jeśli nic więcej nie pozostało.
+- Enter na etapie ocen potwierdza proponowaną ocenę. Kliknięcie innej oceny natychmiast ją zapisuje. Aplikacja przechodzi do następnego znaczenia albo kończy sesję, jeśli nic więcej nie pozostało.
 - Wybrana ocena jest podstawą aktualizacji FSRS z zachowaniem poniższych reguł kolejki i utrwaleń.
 
 ## Szczegółowe reguły i projekt
@@ -33,7 +35,7 @@ Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywany
 - Jeśli pierwszy znak jest błędny, czerwony ciąg obejmujący również znaki po pierwszej pozycji jest jedną pomyłką. Po jego usunięciu i poprawieniu nowy czerwony ciąg jest kolejną pomyłką. Licznik nie cofa się przy usuwaniu.
 - Sąsiadujące luki, także oddzielone wyłącznie białymi znakami, tworzą jedno pole na pełne wyrażenie. Luki rozdzielone stałym tekstem mają osobne pola. Warianty porównuje się w całości, a zapis używa oryginalnych identyfikatorów luk. Kolejność pól jest kolejnością w zdaniu. Uczeń przechodzi do następnego pola klawiszem Tab lub dotknięciem; nie ma automatycznego przejścia zależnego od długości odpowiedzi. Aby poprawić wcześniejsze pole, trzeba usunąć późniejsze znaki. Wklejony tekst trafia do bieżącego pola i jest traktowany jako sekwencja kolejnych znaków. Wstawianie, zastępowanie i usuwanie w środku nie jest możliwe.
 - Po zakończeniu wpisywania pokazuje się jedyne poprawne rozwiązanie.
-- Stan ekranu: wpisywanie, wybór oceny, zapisywanie/przejście dalej. Przed wyborem oceny nie zapisuje się przeglądu FSRS ani nie przesuwa kursora. Przycisk ekranowy zastępuje pierwszy Enter na urządzeniach dotykowych; drugi Enter zatwierdza propozycję, a kliknięcie dowolnej oceny natychmiast ją zapisuje.
+- Stan ekranu: wpisywanie, wybór oceny, zapisywanie/przejście dalej. Przed wyborem oceny nie zapisuje się przeglądu FSRS ani nie przesuwa kursora. Przycisk ekranowy zastępuje Enter na urządzeniach dotykowych; Enter na etapie ocen zatwierdza propozycję, a kliknięcie dowolnej oceny natychmiast ją zapisuje.
 - Wybrana ocena i poprawność są odrębne. Użytkownik może wybrać dowolną dostępną ocenę po błędnej odpowiedzi. Formalna ocena Again powoduje utrwalenie; wybranie innej oceny nie tworzy utrwalenia z tego powodu. Utrwalenie pokazuje Again/OK (domyślnie Again dla błędnej, OK dla poprawnej odpowiedzi). Again przy utrwaleniu ponownie dodaje to samo ćwiczenie do sesji; OK je kończy. Utrwalenie nie tworzy kolejnej formalnej oceny FSRS.
 - Odczyt danych dla bieżącego ćwiczenia może udostępnić jego klucze przeglądarce do kolorowania; jest to świadomy kompromis, a nie ochrona przed podejrzeniem odpowiedzi. Klucze nieprzydzielonych ćwiczeń pozostają niedostępne.
 - Istniejący endpoint odpowiedzi przyjmuje wybraną ocenę i dane potrzebne do odtworzenia propozycji; serwer sprawdza poprawność pełnej odpowiedzi, zakres oceny i aktualną pozycję. W jednej transakcji zapisuje próbę, wybraną ocenę, stan FSRS i przesuwa kursor. Ten sam identyfikator i dane oznaczają bezpieczne ponowienie; inne dane to konflikt.
@@ -43,7 +45,7 @@ Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywany
 
 - Dla `casa` wpis `ca`, potem `x` i `a` daje zielone `ca`, czerwone `xa` i jeden błąd. Usunięcie `xa`, wpisanie `s`, a potem błędnego `x` daje drugi błąd. Po poprawieniu całej odpowiedzi proponowane jest Hard.
 - Wielokrotna pomyłka przy pierwszej literze, a potem `casa` bez innych błędów, daje Easy.
-- Pusty wpis daje Again i pierwsze rozwiązanie. `cas` jest częściowe, daje Again i pokazuje najbliższe rozwiązanie `casa`.
+- Pusty wpis od razu proponuje Again. `cas` najpierw wywołuje ostrzeżenie o niepełnej odpowiedzi; ponowne zatwierdzenie bez edycji proponuje Again i pokazuje rozwiązanie `casa`.
 
 ## Zakres i kryteria akceptacji
 

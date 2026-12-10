@@ -9,12 +9,19 @@ import { dayKey } from '../shared/study-day';
 import { parseJson } from '../shared/json';
 import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
 import { MEANING_CATALOG, type MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
-import { EXERCISE_CATALOG, type ExerciseCatalogPort } from '../exercise-catalog/exercise-catalog.port';
+import { EXERCISE_CATALOG, type ExerciseCatalogPort, type ExerciseRecord } from '../exercise-catalog/exercise-catalog.port';
 import type { Exercise } from '../exercise-generation/exercise.types';
 import { ANSWER_EVALUATOR, type AnswerEvaluatorPort } from '../answer-evaluation/answer-evaluator.port';
 import { ReviewGrade as Rating } from '../shared/review-rating';
 import type { ClozeAssignmentPort, ClozeAnswerInput } from './cloze-assignment.port';
 
+function pickExercise(valid: ExerciseRecord[], used: string[], last: { exerciseId: string; reviewedAt: Date } | null, kind: string, at: Date) {
+  const sameDay = kind === 'due' && last && dayKey(last.reviewedAt) === dayKey(at);
+  return (sameDay ? valid.find((row) => row.id === last.exerciseId) : undefined)
+    ?? valid.find((row) => !used.includes(row.id) && !(kind === 'due' && row.id === last?.exerciseId))
+    ?? valid.find((row) => row.id !== last?.exerciseId)
+    ?? valid[0];
+}
 function publicExercise(exercise: Exercise) { const { success_checks_by_answer_key: _checks, ...visible } = exercise; return visible; }
 @Injectable()
 export class ClozeService implements ClozeAssignmentPort {
@@ -40,27 +47,41 @@ export class ClozeService implements ClozeAssignmentPort {
     ]);
     if (rows.some((row) => Object.keys(parseJson<any>(row.contentJson, {}).answer_keys || {}).length > 1)) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia.');
     const valid = rows.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), id, row.position));
-    const sameDay = selected.kind === 'due' && last && dayKey(last.reviewedAt) === dayKey(at);
-    const current = (sameDay ? valid.find((row) => row.id === last.exerciseId) : undefined)
-      ?? valid.find((row) => !used.includes(row.id) && !(selected.kind === 'due' && row.id === last?.exerciseId));
+    const current = pickExercise(valid, used, last, selected.kind, at);
+    if (!current && rows.length) throw new ConflictException('Zapisane ćwiczenia dla tego znaczenia są niepoprawne.');
     const assignment = await this.prisma.clozeAssignment.create({ data: {
       lexicalSenseId: id, exerciseId: current?.id, kind: selected.kind, status: current ? 'ready' : 'preparing', createdAt: at,
       reviewSnapshotJson: JSON.stringify(baseline.filter((review) => review.lexicalSenseId === id).map((review) => review.reviewEventId)),
-      ...(!current && rows.length ? { generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([id]) } } } : {}),
     } });
     return this.get(assignment.id);
   }
+  private superseded(row: { lexicalSenseId: string; reviewSnapshotJson: string }, reviews: Array<{ lexicalSenseId: string; reviewEventId: string }>) {
+    const known = new Set(parseJson<string[]>(row.reviewSnapshotJson, []));
+    return reviews.some((review) => review.lexicalSenseId === row.lexicalSenseId && !known.has(review.reviewEventId));
+  }
   async active() {
-    const row = await this.prisma.clozeAssignment.findFirst({ where: { status: { in: ['preparing', 'ready', 'failed'] } }, include: { generationJob: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] });
+    const [rows, reviews] = await Promise.all([
+      this.prisma.clozeAssignment.findMany({ where: { status: { in: ['preparing', 'ready', 'failed'] } }, include: { generationJob: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] }),
+      this.scheduler.reviewSnapshot(),
+    ]);
+    const row = rows.find((item) => !this.superseded(item, reviews));
     return row ? { id: row.id, status: row.status === 'preparing' ? (row.generationJob?.status === 'running' ? 'running' : 'queued') : row.status, updatedAt: row.updatedAt } : null;
   }
   async get(id: string) {
     let row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
     if (!row) throw new NotFoundException('Nie znaleziono ćwiczenia.');
-    if (row.status === 'preparing' && !row.generationJob) {
-      const available = (await this.exercises.findBySenses([row.lexicalSenseId])).find((item) => this.validator.valid(parseJson<Exercise>(item.contentJson, {} as Exercise), row!.lexicalSenseId, item.position));
+    if ((row.status === 'failed' || row.status === 'preparing') && this.superseded(row, await this.scheduler.reviewSnapshot())) {
+      return { id, status: 'ready', generation: { processed: 0, total: 0 }, failures: {}, failureLabels: {}, finished: true, current: null };
+    }
+    if ((row.status === 'failed' || row.status === 'preparing') && (!row.generationJob || row.generationJob.status !== 'running')) {
+      const [rows, used, last] = await Promise.all([
+        this.exercises.findBySenses([row.lexicalSenseId]), this.exercises.usedForSenses([row.lexicalSenseId]),
+        this.prisma.clozeAttempt.findFirst({ where: { lexicalSenseId: row.lexicalSenseId, reviewedAt: { lte: row.createdAt } }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
+      ]);
+      const valid = rows.filter((item) => this.validator.valid(parseJson<Exercise>(item.contentJson, {} as Exercise), row!.lexicalSenseId, item.position));
+      const available = pickExercise(valid, used, last, row.kind, row.createdAt);
       if (available) {
-        await this.prisma.clozeAssignment.updateMany({ where: { id, status: 'preparing', exerciseId: null }, data: { exerciseId: available.id, status: 'ready' } });
+        await this.prisma.clozeAssignment.updateMany({ where: { id, status: { in: ['preparing', 'failed'] }, exerciseId: null }, data: { exerciseId: available.id, status: 'ready' } });
         row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
         if (!row) throw new NotFoundException('Nie znaleziono ćwiczenia.');
       }
@@ -79,6 +100,9 @@ export class ClozeService implements ClozeAssignmentPort {
     return { ...base, current: { kind: row.kind, exerciseId: row.exerciseId, exercise: publicExercise(exercise) } };
   }
   async retry(id: string) {
+    const current = await this.get(id);
+    if (current.finished) throw new ConflictException('To znaczenie zostało już ocenione.');
+    if (current.status === 'ready') return current;
     await this.prisma.$transaction(async (tx) => {
       const assignment = await tx.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
       if (!assignment || !assignment.generationJob) throw new NotFoundException('Nie znaleziono zlecenia.');

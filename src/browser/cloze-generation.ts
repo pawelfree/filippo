@@ -6,6 +6,7 @@ let allJobs: any[] = [];
 let selectedHistoryStatus = "all";
 let historyBusy = false;
 let historyRefreshRequested = false;
+let historyFailed = false;
 async function request(url: string) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Błąd ${response.status}`);
@@ -15,6 +16,7 @@ function generationProgress(data: any) {
   return data.generation?.processed == null || data.generation?.total == null ? 'Brak zapisanego postępu' : `${data.generation.processed} z ${data.generation.total} znaczeń wymagających ćwiczeń`;
 }
 function renderHistory() {
+  const focusedTab = [...jobTabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
   jobTabs.replaceChildren(); jobs.replaceChildren();
   const statuses = ['all', 'running', 'queued', 'waiting', 'ready', 'failed'];
   const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje ponowienia', ready: 'Gotowe', failed: 'Przerwane' };
@@ -44,6 +46,7 @@ function renderHistory() {
   }
   if (!visible.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Brak zleceń w tym stanie.'; row.append(cell); body.append(row); }
   table.append(body); jobs.append(table);
+  if (focusedTab >= 0) jobTabs.querySelectorAll<HTMLButtonElement>('button')[focusedTab]?.focus();
 }
 async function loadHistory(manual = false) {
   if (historyBusy) {
@@ -52,8 +55,13 @@ async function loadHistory(manual = false) {
   }
   historyBusy = true;
   if (manual) { historyRefresh.disabled = true; historyRefresh.textContent = 'Odświeżanie…'; }
-  try { allJobs = await request('/api/cloze/generation-jobs'); renderHistory(); }
+  try {
+    const updated = await request('/api/cloze/generation-jobs');
+    if (historyFailed || JSON.stringify(updated) !== JSON.stringify(allJobs) || !jobs.hasChildNodes()) { allJobs = updated; renderHistory(); }
+    historyFailed = false;
+  }
   catch (cause: any) {
+    historyFailed = true;
     jobs.textContent = `Nie udało się odczytać stanu generowania: ${cause.message}`;
   }
   finally {
@@ -63,5 +71,7 @@ async function loadHistory(manual = false) {
   }
 }
 historyRefresh.addEventListener("click", () => { void loadHistory(true); });
+window.setInterval(() => { if (!document.hidden) void loadHistory(); }, 10_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadHistory(); });
 void loadHistory();
 })();

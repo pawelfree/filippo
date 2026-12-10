@@ -19,6 +19,9 @@
     return allJobs.find((later) => later.retryOfId === job.id);
   }
   function render() {
+    const focusedTab = [...tabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+    const focusedPage = [...pagination.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+    const focusedRetry = jobs.contains(document.activeElement) ? (document.activeElement as HTMLButtonElement).dataset.retryJob : undefined;
     tabs.replaceChildren(); jobs.replaceChildren(); pagination.replaceChildren();
     for (const state of statuses) {
       const count = state === 'all' ? allJobs.length : allJobs.filter((job) => job.status === state).length;
@@ -40,7 +43,7 @@
       const info = el('td', `${job.errorMessage || ''}${retryAttempt ? ' Zadanie zostało ponowione.' : ''}`.trim());
       const action = document.createElement('td');
       if (job.status === 'failed' && !retryAttempt) {
-        const retry = el('button', 'Ponów'); retry.type = 'button';
+        const retry = el('button', 'Ponów'); retry.type = 'button'; retry.dataset.retryJob = job.id;
         retry.addEventListener('click', async () => {
           if (busy) return;
           busy = true; retry.disabled = true; refresh.disabled = true; setError('');
@@ -64,14 +67,22 @@
       next.addEventListener('click', () => { page++; render(); });
       pagination.append(previous, el('span', `Strona ${page} z ${pages}`), next);
     }
+    if (focusedTab >= 0) tabs.querySelectorAll<HTMLButtonElement>('button')[focusedTab]?.focus();
+    else if (focusedPage >= 0) pagination.querySelectorAll<HTMLButtonElement>('button')[focusedPage]?.focus();
+    else if (focusedRetry) [...jobs.querySelectorAll<HTMLButtonElement>('button[data-retry-job]')].find((button) => button.dataset.retryJob === focusedRetry)?.focus();
   }
-  async function load() {
+  async function load(background = false) {
     if (busy) return;
-    busy = true; refresh.disabled = true; setError('');
-    try { allJobs = await request('/api/lexical-senses/generation-jobs'); render(); }
+    busy = true; if (!background) refresh.disabled = true; setError('');
+    try {
+      const updated = await request('/api/lexical-senses/generation-jobs');
+      if (JSON.stringify(updated) !== JSON.stringify(allJobs) || !jobs.hasChildNodes()) { allJobs = updated; render(); }
+    }
     catch (cause: any) { setError(cause?.message || 'Nie udało się odczytać zadań.'); }
     finally { busy = false; refresh.disabled = false; }
   }
   refresh.addEventListener('click', () => { void load(); });
+  window.setInterval(() => { if (!document.hidden) void load(true); }, 10_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(true); });
   void load();
 })();

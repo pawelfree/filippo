@@ -44,6 +44,18 @@ function services(prisma: PrismaClient, generator: any) {
   return { service, worker: new ExerciseGenerationWorker(store, catalog, generator, new ExerciseContentValidator()), store, study };
 }
 
+test('assignment returns the Polish definition belonging to its exact meaning', async () => database(async (prisma) => {
+  const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'cessate il fuoco', detailsJson: JSON.stringify({ definition_pl: 'zawieszenie broni' }) } });
+  const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: JSON.stringify({ definition_pl: 'chwila wytchnienia' }) } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: second.id, position: 1, contentJson: JSON.stringify(exercise(second.id, 1)) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: second.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const { service } = services(prisma, {});
+  assert.equal((await service.get(assignment.id)).current?.meaningPl, 'chwila wytchnienia');
+  await prisma.lexicalSense.update({ where: { id: second.id }, data: { detailsJson: '{}' } });
+  assert.equal((await service.get(assignment.id)).current?.meaningPl, null);
+  assert.notEqual(first.id, second.id);
+}));
+
 test('one assignment records each FSRS review and only the first grammar observation that day', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
   for (const position of [1, 2]) await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position, contentJson: JSON.stringify(exercise(sense.id, position)) } });

@@ -18,8 +18,8 @@ function generationProgress(data: any) {
 function renderHistory() {
   const focusedTab = [...jobTabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
   jobTabs.replaceChildren(); jobs.replaceChildren();
-  const statuses = ['all', 'running', 'queued', 'waiting', 'ready', 'failed'];
-  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje ponowienia', ready: 'Gotowe', failed: 'Przerwane' };
+  const statuses = ['all', 'running', 'queued', 'waiting', 'ready', 'partial', 'failed'];
+  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje ponowienia', ready: 'Gotowe', partial: 'Zakończone z błędami', failed: 'Przerwane' };
   for (const state of statuses) {
     const button = document.createElement('button'); button.type = 'button';
     const amount = state === 'all' ? allJobs.length : allJobs.filter((item) => item.status === state).length;
@@ -41,7 +41,16 @@ function renderHistory() {
     const failures = Object.entries(item.failures || {}) as Array<[string, string]>;
     const failedMeanings = new Set(failures.map(([key]) => key.split(':')[0]));
     const failedLabels = [...failedMeanings].map((id) => item.failureLabels?.[id] || id);
-    note.textContent = failures.length ? `Brak ćwiczeń dla ${failedMeanings.size} ${failedMeanings.size === 1 ? 'znaczenia' : 'znaczeń'}: ${failedLabels.join(', ')}. ${failures[0][1]}` : item.status === 'failed' ? 'Generowanie zostało przerwane.' : '';
+    const failedSlots = failures.filter(([key]) => /:\d+$/.test(key));
+    const withoutExercise = failures.filter(([key]) => !key.includes(':')).map(([id]) => item.failureLabels?.[id] || id);
+    if (item.status === 'partial' && failures.length) {
+      const parts: string[] = [];
+      const form = new Intl.PluralRules('pl').select(failedSlots.length);
+      if (failedSlots.length) parts.push(`Nie powiodło się ${failedSlots.length} ${form === 'one' ? 'ćwiczenie' : form === 'few' ? 'ćwiczenia' : 'ćwiczeń'}: ${failedLabels.join(', ')}.`);
+      if (withoutExercise.length) parts.push(`W tej paczce nie zapisano poprawnego ćwiczenia dla: ${withoutExercise.join(', ')}.`);
+      parts.push(failures[0][1]);
+      note.textContent = parts.join(' ');
+    } else note.textContent = failures.length ? `Nie udało się przygotować: ${failedLabels.join(', ')}. ${failures[0][1]}` : item.status === 'failed' ? 'Generowanie zostało przerwane.' : '';
     row.append(created, state, progressCell, note); body.append(row);
   }
   if (!visible.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Brak zleceń w tym stanie.'; row.append(cell); body.append(row); }

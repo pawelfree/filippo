@@ -38,6 +38,28 @@ test('history never substitutes session size for a missing generation total', as
   } finally { dom.window.close(); }
 });
 
+test('completed batch distinguishes failed exercise slots from meanings without any exercise', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/cloze-generation.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async () => ({ ok: true, json: async () => [
+      { id: 'one', createdAt: '2026-12-10T10:00:00Z', status: 'partial', generation: { processed: 10, total: 10 }, failures: { 'imp:4': 'Nieprawidłowy cel.' }, failureLabels: { imp: 'implicare' } },
+      { id: 'two', createdAt: '2026-12-10T09:00:00Z', status: 'partial', generation: { processed: 1, total: 1 }, failures: { 'other:1': 'Brak kandydata.', other: 'Brak poprawnego ćwiczenia.' }, failureLabels: { other: 'altro' } },
+      { id: 'failed', createdAt: '2026-12-10T08:00:00Z', status: 'failed', generation: { processed: 0, total: 1 }, failures: { sense: 'Błąd połączenia.' }, failureLabels: { sense: 'casa' } },
+    ] });
+    dom.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    const rows = [...dom.window.document.querySelectorAll('#cloze-jobs tbody tr')];
+    assert.match(rows[0].textContent!, /Zakończone z błędami/);
+    assert.match(rows[0].textContent!, /Nie powiodło się 1 ćwiczenie: implicare/);
+    assert.doesNotMatch(rows[0].textContent!, /nie zapisano poprawnego ćwiczenia/);
+    assert.match(rows[1].textContent!, /nie zapisano poprawnego ćwiczenia dla: altro/);
+    assert.match(rows[2].textContent!, /Przerwane.*Błąd połączenia/);
+    [...dom.window.document.querySelectorAll<HTMLButtonElement>('#cloze-job-tabs button')].find((button) => button.textContent?.startsWith('Zakończone z błędami'))!.click();
+    assert.equal(dom.window.document.querySelectorAll('#cloze-jobs tbody tr').length, 2);
+  } finally { dom.window.close(); }
+});
+
 test('refresh requested during a history read starts another read', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/cloze-generation.js'), 'utf8');

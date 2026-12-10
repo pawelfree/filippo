@@ -47,7 +47,7 @@ export class PrismaBackgroundBatchStore implements BackgroundBatchStore {
         if (firstExerciseId) await tx.clozeAssignment.updateMany({ where: { lexicalSenseId: senseId, status: { in: ['preparing', 'failed'] }, exerciseId: null }, data: { status: 'ready', exerciseId: firstExerciseId } });
         if (!saved) failures[senseId] ??= 'Nie udało się wygenerować ćwiczenia.';
       }
-      await tx.backgroundExerciseBatch.update({ where: { id }, data: { status: Object.keys(failures).length ? 'failed' : 'ready', failuresJson: JSON.stringify(failures), processed: ids.length } });
+      await tx.backgroundExerciseBatch.update({ where: { id }, data: { status: Object.keys(failures).length ? 'partial' : 'ready', failuresJson: JSON.stringify(failures), processed: ids.length } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return Object.keys(failures).length > 0;
   }

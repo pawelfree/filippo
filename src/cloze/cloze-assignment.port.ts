@@ -3,7 +3,7 @@ export const CLOZE_ASSIGNMENT = Symbol('CLOZE_ASSIGNMENT');
 export interface ClozeView {
   id: string; status: string;
   generation: { processed: number | null; total: number }; failures: Record<string, string>; failureLabels: Record<string, string>;
-  finished: boolean; current: { kind: string; exerciseId: string; exercise: Omit<Exercise, 'success_checks_by_answer_key'> } | null;
+  finished: boolean; current: { kind: string; exerciseId: string; meaningPl: string | null; exercise: Omit<Exercise, 'success_checks_by_answer_key'> } | null;
 }
 export interface ClozeAnswerInput { eventId?: unknown; responses?: unknown; rating?: unknown; mistakeCount?: unknown }
 export interface ClozeAssignmentPort {

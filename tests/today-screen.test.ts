@@ -66,6 +66,7 @@ test('today distinguishes reviews, new material, empty vocabulary and a future r
       assert.equal(dom.window.document.getElementById('today-primary')!.hidden, !expected);
       if (expected) assert.equal(dom.window.document.getElementById('today-primary')!.textContent, expected);
       if (expected === 'Powtórz teraz') assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /start=review/);
+      if (expected === 'Ucz się nowych') assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /start=new/);
       assert.equal(dom.window.document.getElementById('today-add')!.hidden, !addVisible);
       if (overview.nextDueAt) assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Następna powtórka/);
     } finally { dom.window.close(); }
@@ -79,6 +80,16 @@ test('today displays an error instead of empty counters and supports retry', asy
     assert.equal(dom.window.document.getElementById('today-error')!.hidden, false);
     assert.equal(dom.window.document.getElementById('today-retry')!.hidden, false);
     assert.equal(dom.window.document.getElementById('today-due')!.textContent, '—');
+  } finally { dom.window.close(); }
+});
+
+test('today shows the next review time even when new meanings are available', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 13, nextDueAt: '2026-12-10T12:42:00.000Z' }, { total: 63 });
+  try {
+    await tick();
+    assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Możesz rozpocząć naukę nowych znaczeń/);
+    assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Następna powtórka/);
+    assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Ucz się nowych');
   } finally { dom.window.close(); }
 });
 

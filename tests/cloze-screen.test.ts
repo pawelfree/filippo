@@ -5,6 +5,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 
+function sentenceText(document: Document) {
+  const solution = document.getElementById('cloze-solution')!.cloneNode(true) as HTMLElement;
+  solution.querySelectorAll('.cloze-meaning-tooltip').forEach((tooltip) => tooltip.remove());
+  return solution.textContent;
+}
+
 test('study options open the selection form without reopening or changing the saved session', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
@@ -256,16 +262,29 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
-    const card = { position: 0, exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' sono ' }, { gap_id: 'g3' }] } };
+    const card = { position: 0, meaningPl: 'pomoc <b>udzielana komuś</b>', exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' sono ' }, { gap_id: 'g3' }] } };
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', requestedCount: 1, completedCount: 0, failures: {}, current: card, finished: false } });
     window.eval(script);
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     const inputs = [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')];
     assert.equal(inputs.length, 2);
+    assert.equal(window.document.querySelectorAll('#cloze-solution [role="tooltip"]').length, 0);
     inputs[0].value = 'una mano'; inputs[1].value = 'tue';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+    assert.equal(sentenceText(window.document), 'una mano sono mia');
+    assert.deepEqual([...window.document.querySelectorAll('#cloze-solution u')].map((node) => node.textContent), ['una mano', 'mia']);
+    const fragments = [...window.document.querySelectorAll<HTMLElement>('#cloze-solution u')];
+    const tips = [...window.document.querySelectorAll<HTMLElement>('#cloze-solution [role="tooltip"]')];
+    assert.deepEqual(tips.map((tip) => tip.textContent), ['pomoc <b>udzielana komuś</b>', 'pomoc <b>udzielana komuś</b>']);
+    assert.equal(window.document.querySelector('#cloze-solution b'), null);
+    assert.equal(fragments[0].getAttribute('aria-describedby'), tips[0].id);
+    fragments[0].focus();
+    fragments[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.equal(window.localStorage.getItem('filippo.cloze.pending'), null);
+    fragments[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(fragments[0].parentElement!.classList.contains('cloze-meaning-dismissed'), true);
   } finally { dom.window.close(); }
 });
 
@@ -294,6 +313,18 @@ test('cloze start separates reviews from new meanings', async () => {
     (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(posts[1], { mode: 'new' });
+  } finally { dom.window.close(); }
+});
+
+test('cloze selection shows the next review time when new meanings are available', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async () => ({ ok: true, json: async () => ({ dueCount: 0, newCount: 13, nextDueAt: '2026-12-10T12:42:00.000Z' }) });
+    dom.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(dom.window.document.getElementById('cloze-overview-note')!.textContent!, /Następna powtórka/);
+    assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, false);
   } finally { dom.window.close(); }
 });
 
@@ -333,6 +364,7 @@ test('cloze joins adjacent gaps and saves the single complete answer', async () 
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(submitted.length, 0);
     assert.match(window.document.getElementById('cloze-feedback')!.textContent!, /La pioggia ha dato una tregua/);
+    assert.deepEqual([...window.document.querySelectorAll('#cloze-solution u')].map((node) => node.textContent), ['una tregua']);
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(submitted[0].responses, { g1: 'una', g2: 'tregua' });
@@ -393,7 +425,9 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Krótka przerwa.');
     assert.equal((window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value, 'errore');
-    assert.equal(window.document.getElementById('cloze-solution')!.textContent, 'La tregua è breve.');
+    assert.equal(sentenceText(window.document), 'La tregua è breve.');
+    assert.deepEqual([...window.document.querySelectorAll('#cloze-solution u')].map((node) => node.textContent), ['tregua']);
+    assert.match(window.document.querySelector('#cloze-solution [role="tooltip"]')!.textContent!, /Brak polskiego wyjaśnienia/);
     assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
     assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie');
     const resume = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
@@ -404,7 +438,8 @@ test('wrong answer shows the solution and Again before the next meaning', async 
       resume.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(resume.window.document.getElementById('cloze-polish')!.textContent, 'Krótka przerwa.');
-      assert.equal(resume.window.document.getElementById('cloze-solution')!.textContent, 'La tregua è breve.');
+      assert.equal(sentenceText(resume.window.document), 'La tregua è breve.');
+      assert.deepEqual([...resume.window.document.querySelectorAll('#cloze-solution u')].map((node) => node.textContent), ['tregua']);
     } finally { resume.window.close(); }
     (window.document.querySelector('[data-rating="1"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -773,4 +808,32 @@ test('waiting after completed learning starts one due review and does not replac
     periodic!(); await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(posts, 1, 'an active exercise must not be replaced');
   } finally { dom.window.close(); }
+});
+
+test('new shortcut opens an exercise directly and preserves active or pending work', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  for (const scenario of ['empty', 'finished', 'active', 'pending', 'unavailable', 'active-error'] as const) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=new', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      if (scenario === 'finished') window.localStorage.setItem('filippo.cloze.assignment', 'finished');
+      if (scenario === 'pending') window.localStorage.setItem('filippo.cloze.pending', JSON.stringify({ eventId: randomUUID(), responses: { g: 'casa' } }));
+      const card = { kind: 'new', exerciseId: 'ex', exercise: { sentence_pl: 'Nowe zdanie.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+      const posts: any[] = [];
+      (window as any).fetch = async (path: string, options?: RequestInit) => {
+        if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: 0, newCount: scenario === 'unavailable' ? 0 : 1, nextDueAt: null }) };
+        if (path === '/api/today') return scenario === 'active-error' ? { ok: false, status: 503, json: async () => ({ message: 'brak połączenia' }) } : { ok: true, json: async () => ({ activeAssignment: scenario === 'active' ? { id: 'existing', status: 'ready' } : null }) };
+        if (path === '/api/cloze/assignments/finished') return { ok: true, json: async () => ({ id: 'finished', status: 'ready', finished: true, current: null, failures: {} }) };
+        if (path === '/api/cloze/assignments/existing') return { ok: true, json: async () => ({ id: 'existing', status: 'ready', finished: false, current: card, failures: {} }) };
+        if (path === '/api/cloze/assignments' && options?.method === 'POST') { posts.push(JSON.parse(String(options.body))); return { ok: true, json: async () => ({ id: 'new', status: 'ready', finished: false, current: card, failures: {} }) }; }
+        throw new Error(`unexpected ${path}`);
+      };
+      window.eval(script); await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.deepEqual(posts, scenario === 'empty' || scenario === 'finished' ? [{ mode: 'new' }] : [], scenario);
+      if (['empty', 'finished', 'active'].includes(scenario)) assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Nowe zdanie.', scenario);
+      if (scenario === 'pending') assert.ok(window.localStorage.getItem('filippo.cloze.pending'));
+      if (scenario === 'active-error') assert.match(window.document.getElementById('cloze-error')!.textContent!, /brak połączenia/);
+    } finally { dom.window.close(); }
+  }
 });

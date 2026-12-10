@@ -60,13 +60,14 @@
       counters.fresh.textContent = String(overview.newCount);
       primary.hidden = !resumable && !availableReview && !availableNew;
       primary.textContent = resumable ? 'Kontynuuj naukę' : availableReview ? 'Powtórz teraz' : 'Ucz się nowych';
-      primary.href = resumable && id ? `/cloze.html?resume=${encodeURIComponent(id)}` : availableReview ? '/cloze.html?start=review' : '/cloze.html?view=options';
+      primary.href = resumable && id ? `/cloze.html?resume=${encodeURIComponent(id)}` : availableReview ? '/cloze.html?start=review' : '/cloze.html?start=new';
       add.hidden = !empty;
       if (resumable) status.textContent = 'Możesz kontynuować naukę.';
       else if (availableReview) status.textContent = 'Czekają na Ciebie powtórki.';
       else if (availableNew) status.textContent = 'Możesz rozpocząć naukę nowych znaczeń.';
       else if (empty) status.textContent = 'Dodaj pierwsze słowa i wyrażenia, aby rozpocząć naukę.';
-      else status.textContent = overview.nextDueAt ? `Na teraz wszystko gotowe. Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.` : 'Na teraz wszystko gotowe.';
+      else status.textContent = 'Na teraz wszystko gotowe.';
+      if (overview.nextDueAt) status.textContent += ` Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.`;
       if (staleAssignment) status.textContent += ' Poprzednie ćwiczenie nie jest już dostępne.';
       error.hidden = true; retry.hidden = true;
       actions.hidden = false;

@@ -107,7 +107,10 @@ export class ClozeService implements ClozeAssignmentPort {
     if (!exerciseRow) throw new ConflictException('Nie znaleziono przydzielonego ćwiczenia.');
     const exercise = parseJson<Exercise>(exerciseRow.contentJson, {} as Exercise);
     if (!this.validator.valid(exercise, row.lexicalSenseId, exerciseRow.position)) throw new ConflictException('Przydzielone ćwiczenie jest niepoprawne.');
-    return { ...base, current: { kind: row.kind, exerciseId: row.exerciseId, exercise: publicExercise(exercise) } };
+    const [meaning] = await this.meanings.studyMeanings([row.lexicalSenseId]);
+    const details = parseJson<Record<string, unknown> | null>(meaning?.detailsJson || '', null);
+    const meaningPl = typeof details?.definition_pl === 'string' && details.definition_pl.trim() ? details.definition_pl.trim() : null;
+    return { ...base, current: { kind: row.kind, exerciseId: row.exerciseId, meaningPl, exercise: publicExercise(exercise) } };
   }
   async retry(id: string) {
     const current = await this.get(id);
@@ -128,12 +131,13 @@ export class ClozeService implements ClozeAssignmentPort {
       this.prisma.exerciseGenerationJob.findMany({ where: { status: { not: 'archived_failed' } }, orderBy: { createdAt: 'desc' }, take: 20 }),
       this.prisma.backgroundExerciseBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
     ]);
-    const combined = [...jobs, ...batches].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 20);
-    return Promise.all(combined.map(async (job) => {
+    const combined = [...jobs.map((job) => ({ job, background: false })), ...batches.map((job) => ({ job, background: true }))].sort((a, b) => b.job.createdAt.getTime() - a.job.createdAt.getTime()).slice(0, 20);
+    return Promise.all(combined.map(async ({ job, background }) => {
       const failures = parseJson<Record<string, string>>(job.failuresJson, {});
       const ids = parseJson<string[]>(job.lexicalSenseIdsJson, []);
       const senses = Object.keys(failures).length ? await this.meanings.studyMeanings(ids) : [];
-      return { id: job.id, status: job.status, createdAt: job.createdAt, generation: { processed: job.processed, total: job.total }, failures, failureLabels: Object.fromEntries(senses.map((s) => [s.id, `${s.lexicalItem} — ${s.definition}`])) };
+      const completedWithErrors = background && job.status === 'failed' && job.processed === job.total && Object.keys(failures).some((key) => /:\d+$/.test(key));
+      return { id: job.id, status: completedWithErrors ? 'partial' : job.status, createdAt: job.createdAt, generation: { processed: job.processed, total: job.total }, failures, failureLabels: Object.fromEntries(senses.map((s) => [s.id, `${s.lexicalItem} — ${s.definition}`])) };
     }));
   }
   async backgroundErrors() {

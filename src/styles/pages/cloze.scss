@@ -74,10 +74,35 @@
   border-top:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border")
 }
 .cloze-solution {
+  position:relative;
   margin:0 0 govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   color:govuk.govuk-colour("green", $variant: "shade-25")
+}
+.cloze-meaning [data-meaning] {
+  cursor:help
+}
+.cloze-meaning [data-meaning]:focus-visible {
+  outline:govuk.$govuk-focus-width solid govuk.govuk-functional-colour("focus");
+  outline-offset:govuk.govuk-spacing(1)
+}
+.cloze-meaning-tooltip {
+  display:none;
+  position:absolute;
+  inset-block-start:100%;
+  inset-inline-start:0;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3);
+  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:govuk.govuk-functional-colour("body-background");
+  color:govuk.govuk-functional-colour("text");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
+}
+.cloze-meaning:not(.cloze-meaning-dismissed):hover .cloze-meaning-tooltip,
+.cloze-meaning:not(.cloze-meaning-dismissed):focus-within .cloze-meaning-tooltip {
+  display:block
 }
 .cloze-rating {
   margin:0 0 govuk.govuk-spacing(4);

@@ -281,10 +281,27 @@ test('partial sets are not automatically regenerated in later cycles', async () 
   } };
   const worker = new BackgroundExerciseWorker(new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator()), generator as never, validInput);
   await worker.runCycle();
+  assert.equal((await prisma.backgroundExerciseBatch.findFirstOrThrow()).status, 'partial');
   assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id } }), 2);
   await worker.runCycle();
   assert.equal(calls, 1);
   assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id } }), 2);
+}));
+
+test('completed batch with an invalid slot is shown as partial, including historical records', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'implicare', definition: 'coinvolgere' } });
+  const generator = { generate: async (ids: string[]) => ({ results: ids.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => position === 4 ? { position, failure: { attempts: 1, reason: 'błąd walidacji' } } : { position, exercise: exercise(id, position) }) })) }) };
+  await new BackgroundExerciseWorker(new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator()), generator as never, validInput).runCycle();
+  const batch = await prisma.backgroundExerciseBatch.findFirstOrThrow();
+  assert.equal(batch.status, 'partial');
+  assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id } }), 3);
+  const { service } = services(prisma, {});
+  assert.equal((await service.generationJobs() as any[])[0].status, 'partial');
+  await prisma.backgroundExerciseBatch.update({ where: { id: batch.id }, data: { status: 'failed' } });
+  assert.equal((await service.generationJobs() as any[])[0].status, 'partial');
+  assert.equal((await prisma.backgroundExerciseBatch.findUniqueOrThrow({ where: { id: batch.id } })).status, 'failed', 'history is not rewritten');
+  await prisma.backgroundExerciseBatch.update({ where: { id: batch.id }, data: { processed: 0, failuresJson: JSON.stringify({ [sense.id]: 'błąd połączenia' }) } });
+  assert.equal((await service.generationJobs() as any[])[0].status, 'failed');
 }));
 
 test('archived failed job is hidden from history but remains retryable', async () => database(async (prisma) => {

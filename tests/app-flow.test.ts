@@ -44,7 +44,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     assert.equal(today.dueCount, 0);
     assert.equal(today.newCount, 0);
     const prisma = app.get(PrismaService);
-    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
+    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: JSON.stringify({ definition_pl: 'przerwa w działaniach' }) } });
     const exercise = {
       exercise_id: 'sample-1', task_type: 'fill_blank', lexical_sense_id: sense.id,
       prompt: [{ text: 'Una ' }, { gap_id: 'word' }, { text: '.' }], sentence_pl: 'Przerwa.',
@@ -64,10 +64,20 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
       assert.equal(dom.window.document.getElementById('cloze-error')!.hidden, true, dom.window.document.getElementById('cloze-error')!.textContent || 'unexpected error');
       assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, false);
     } finally { dom.window.close(); }
+    const newScreen = new JSDOM(await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8'), { url: `${base}/cloze.html?start=new`, runScripts: 'outside-only' });
+    let started: any;
+    try {
+      (newScreen.window as any).fetch = (path: string, options?: RequestInit) => fetch(`${base}${path}`, options);
+      newScreen.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8'));
+      newScreen.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+      for (let attempt = 0; attempt < 50 && !newScreen.window.localStorage.getItem('filippo.cloze.assignment'); attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(newScreen.window.document.getElementById('cloze-error')!.hidden, true, newScreen.window.document.getElementById('cloze-error')!.textContent || 'unexpected error');
+      const id = newScreen.window.localStorage.getItem('filippo.cloze.assignment');
+      assert.ok(id, 'new shortcut starts an exercise through the real server');
+      started = await (await fetch(`${base}/api/cloze/assignments/${id}`)).json();
+      assert.equal(started.current.meaningPl, 'przerwa w działaniach');
+    } finally { newScreen.window.close(); }
     const post = (path: string, data: unknown) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
-    const startedResponse = await post('/api/cloze/assignments', { count: 1, mode: 'new' });
-    assert.equal(startedResponse.status, 201);
-    const started = await startedResponse.json() as any;
     assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment.id, started.id);
     const first = await post(`/api/cloze/assignments/${started.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'wrong' }, rating: 1, mistakeCount: 1 });
     assert.equal(first.status, 201);

@@ -155,7 +155,7 @@
   }
 }
 @include govuk.govuk-media-query($until: tablet) {
-  #cloze-start > .study-counters {
+  #cloze-start > .study-counters, #cloze-exercise-panel > .study-counters {
     grid-template-columns:1fr
   }
 }

@@ -106,24 +106,18 @@
       cards.append(metric(label, rate, `${count(row.success)} powodzeń z ${count(row.total)} prób${note ? ` · ${note}` : ''}`));
     };
     addRetention('Ogółem', retention.overall);
-    addRetention('Oceny należnych powtórek', retention.due, 'ten wynik można porównać z celem FSRS');
-    document.getElementById('unclassified')!.textContent = `Oceny bez klasyfikacji jako należna powtórka: ${count(retention.unclassified)}.`;
+    addRetention('Oceny należnych powtórek', retention.due, 'wszystkie oceny powtórek, także tego samego dnia');
     if (!retention.overall?.total) cards.append(el('p', 'statistics-empty', 'Brak danych o skuteczności w wybranym zakresie.'));
   }
   function renderSchedule(data: AnyRecord) {
     const s = data.scheduled || {};
     const horizon = data.scheduleRange === '7d' ? 7 : 30;
     const node = document.getElementById('schedule-summary')!;
-    node.replaceChildren(metric('Zaległe', count(s.overdue)), metric('Termin dziś', count(s.today)), metric(`Poza kolejnymi ${horizon} dniami`, count(s.beyond)));
-    document.getElementById('schedule-as-of')!.textContent = `Zapisane terminy na migawkę ${formatMoment(data.asOf)}. To bieżący harmonogram kart, bez prognozowania ocen ani dalszych terminów.`;
-    document.getElementById('schedule-caption')!.textContent = `Zapisane terminy w kolejnych ${horizon} dniach`;
+    node.replaceChildren(metric('Zaległe', count(s.overdue)), metric('Dziś — później', count(s.today)), metric(`Poza kolejnymi ${horizon} dniami`, count(s.beyond)));
+    document.getElementById('schedule-as-of')!.textContent = `Zapisane terminy na migawkę ${formatMoment(data.asOf)}. Minione terminy są ujęte w zaległych; lista pokazuje terminy od teraz.`;
+    document.getElementById('schedule-caption')!.textContent = `Zapisane terminy w ${horizon} dniach od dziś`;
     const days = Array.isArray(s.days) ? s.days : [];
-    const hasSchedule = days.some((d: AnyRecord) => Number(d.count) > 0);
-    setTableRows('schedule-table', hasSchedule ? days.map((d: AnyRecord) => [formatDay(d.day), count(d.count)]) : []);
-    if (!hasSchedule) {
-      const body = document.querySelector('#schedule-table tbody')!;
-      const tr = el('tr'); const td = el('td', 'statistics-empty', 'Brak zaplanowanych terminów w tym okresie.'); td.colSpan = 2; tr.append(td); body.append(tr);
-    }
+    setTableRows('schedule-table', days.map((d: AnyRecord, index: number) => [index === 0 ? `Dziś (${formatDay(d.day)})` : formatDay(d.day), count(d.count)]));
   }
   function renderMemory(data: AnyRecord) {
     memoryError.hidden = true;
@@ -164,7 +158,7 @@
       pageError.hidden = true;
     } catch (cause) {
       for (const id of ['summary', 'history-chart', 'retention', 'schedule-summary']) document.getElementById(id)!.replaceChildren();
-      for (const id of ['history-as-of', 'unclassified', 'schedule-as-of', 'retention-range']) document.getElementById(id)!.textContent = '';
+      for (const id of ['history-as-of', 'schedule-as-of', 'retention-range']) document.getElementById(id)!.textContent = '';
       setTableRows('history-table', []);
       setTableRows('schedule-table', []);
       showError(pageError, `Nie udało się wczytać historii i harmonogramu. ${cause instanceof Error ? cause.message : ''} Spróbuj ponownie.`);

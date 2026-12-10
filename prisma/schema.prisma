@@ -211,6 +211,7 @@ model OpenAiGenerationResult {
 
 model LexicalSenseGenerationJob {
   id             String   @id @default(cuid())
+  retryOfId      String?  @unique
   status         String
   itemsJson      String
   resultJson     String?

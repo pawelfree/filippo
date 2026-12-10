@@ -265,9 +265,10 @@
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
 }
 .level-meta {
-  display:flex;
-  flex-wrap:wrap;
-  gap:govuk.govuk-spacing(1);
+  grid-column:1 / -1;
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:govuk.govuk-spacing(2);
   margin-top:govuk.govuk-spacing(2)
 }
 .level-meta span {
@@ -324,6 +325,9 @@
     grid-template-columns:govuk.govuk-spacing(9) minmax(0,1fr);
     gap:govuk.govuk-spacing(3);
     padding:govuk.govuk-spacing(3)
+  }
+  .level-meta {
+    grid-template-columns:repeat(2,minmax(0,1fr))
   }
   .level-value {
     width:govuk.govuk-spacing(9);

@@ -5,7 +5,7 @@ export interface StatisticsOverview {
   asOf: string; timeZone: string; historyRange: string; scheduleRange: string;
   summary: { total: number; studied: number; newCount: number; dueNow: number; formalReviews: number };
   history: Array<{ day: string; again: number; hard: number; good: number; easy: number; reinforcements: number }>;
-  retention: { overall: Ratio; due: Ratio; unclassified: number };
+  retention: { overall: Ratio; due: Ratio };
   scheduled: { overdue: number; today: number; days: Array<{ day: string; count: number }>; beyond: number };
 }
 export interface MemoryOverview {

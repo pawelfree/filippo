@@ -82,12 +82,13 @@ test('statistics separate formal reviews, first daily retention, reinforcement, 
     assert.deepEqual(result.summary, { total: 6, studied: 5, newCount: 1, dueNow: 1, formalReviews: 4 });
     assert.deepEqual(result.retention, {
       overall: { success: 2, total: 3, rate: 2 / 3 },
-      due: { success: 0, total: 1, rate: 0 }, unclassified: 1,
+      due: { success: 1, total: 2, rate: 1 / 2 },
     });
     assert.deepEqual(result.history.find((day) => day.day === '2026-10-26'), {
       day: '2026-10-26', again: 1, hard: 1, good: 0, easy: 1, reinforcements: 1,
     });
-    assert.deepEqual(result.scheduled.days[0], { day: '2026-10-27', count: 1 });
+    assert.deepEqual(result.scheduled.days[0], { day: '2026-10-26', count: 1 });
+    assert.deepEqual(result.scheduled.days[1], { day: '2026-10-27', count: 1 });
     assert.deepEqual([result.scheduled.overdue, result.scheduled.today, result.scheduled.beyond], [1, 1, 1]);
     assert.equal(result.scheduled.days.find((day) => day.day === '2026-11-05')?.count, 1);
     const sevenDaySchedule = await statistics.overview('7d', asOf, '7d');
@@ -124,4 +125,40 @@ test('statistics separate formal reviews, first daily retention, reinforcement, 
     if (previousUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousUrl;
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('due retention counts every due review even after a new review on the same day', async () => {
+  const at = new Date('2026-10-26T12:00:00.000Z');
+  const reviews = [
+    { reviewEventId: 'new', lexicalSenseId: 's', rating: Rating.Good, reviewedAt: new Date('2026-10-26T08:00:00.000Z'), studyAttempt: { kind: 'new' } },
+    { reviewEventId: 'due-1', lexicalSenseId: 's', rating: Rating.Again, reviewedAt: new Date('2026-10-26T08:05:00.000Z'), studyAttempt: { kind: 'due' } },
+    { reviewEventId: 'due-2', lexicalSenseId: 's', rating: Rating.Hard, reviewedAt: new Date('2026-10-26T08:10:00.000Z'), studyAttempt: { kind: 'due' } },
+    { reviewEventId: 'due-3', lexicalSenseId: 's', rating: Rating.Easy, reviewedAt: new Date('2026-10-26T08:15:00.000Z'), studyAttempt: { kind: 'due' } },
+    { reviewEventId: 'unclassified', lexicalSenseId: 'other', rating: Rating.Good, reviewedAt: new Date('2026-10-26T09:00:00.000Z'), studyAttempt: null },
+  ];
+  const data = { overview: async () => ({ total: 2, states: [], reviews, reinforcements: [] }) };
+  const statistics = new FsrsStatisticsAdapter(data as never, {} as never);
+  const result = await statistics.overview('7d', at);
+  assert.deepEqual(result.retention.overall, { success: 2, total: 2, rate: 1 });
+  assert.deepEqual(result.retention.due, { success: 2, total: 3, rate: 2 / 3 });
+  assert.equal(Object.hasOwn(result.retention, 'unclassified'), false);
+  assert.equal(result.summary.formalReviews, 5);
+});
+
+test('schedule starts today, separates overdue cards and includes the end of the selected range', async () => {
+  const asOf = new Date('2026-10-25T00:30:00.000Z');
+  const data = { overview: async () => ({ total: 5, reviews: [], reinforcements: [], states: [
+    { dueAt: new Date('2026-10-24T20:00:00.000Z') },
+    { dueAt: new Date('2026-10-25T00:00:00.000Z') },
+    { dueAt: new Date('2026-10-25T18:00:00.000Z') },
+    { dueAt: new Date('2026-10-31T12:00:00.000Z') },
+    { dueAt: new Date('2026-11-01T12:00:00.000Z') },
+  ] }) };
+  const stats = new FsrsStatisticsAdapter(data as never, {} as never);
+  const result = await stats.overview('7d', asOf, '7d');
+  assert.equal(result.scheduled.overdue, 2);
+  assert.equal(result.scheduled.today, 1);
+  assert.deepEqual(result.scheduled.days[0], { day: '2026-10-25', count: 1 });
+  assert.deepEqual(result.scheduled.days[6], { day: '2026-10-31', count: 1 });
+  assert.equal(result.scheduled.beyond, 1);
 });

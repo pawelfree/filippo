@@ -23,53 +23,51 @@
     "trend_min_effective_n": 10
   },
   "estimated_user_level": {
-    "cefr_level": "A2",
-    "confidence": 0.3,
+    "cefr_level": "B1",
+    "confidence": 0.5,
     "assessment": {
-      "assessed_at": "2026-10-24T09:25:00+02:00",
-      "source": "practice",
-      "method": "automatic",
-      "evidence_count": 76,
-      "algorithm_version": "learner-level-v1"
+      "assessed_at": "2026-12-10T01:02:11.543Z",
+      "source": "manual",
+      "method": "manual",
+      "evidence_count": 0,
+      "algorithm_version": null
     }
   },
-  "created_at": "2026-09-15T10:00:00+02:00",
-  "updated_at": "2026-10-24T09:30:00+02:00",
+  "created_at": "2026-12-09T21:12:00.810Z",
+  "updated_at": "2026-12-10T01:02:11.543Z",
   "competencies": [
     {
       "taxonomy_node_id": "CAT-01-CON-01-VAR-001",
-      "alpha": 37,
-      "beta": 5,
-      "mastery": 0.880952380952,
-      "confidence": 0.8,
-      "trend": "stable",
+      "alpha": 1,
+      "beta": 1,
+      "mastery": 0.5,
+      "confidence": 0,
+      "trend": "insufficient_data",
       "trend_state": {
-        "previous_mastery": 0.878048780488,
-        "smoothed_delta": 0.004,
-        "assessable_updates": 40
+        "previous_mastery": null,
+        "smoothed_delta": 0,
+        "assessable_updates": 0
       },
       "exposure": {
-        "tasks_shown": 42,
-        "tasks_attempted": 40,
-        "last_shown_at": "2026-10-20T18:00:00+02:00",
-        "task_types_seen": [
-          "fill_blank"
-        ]
+        "tasks_shown": 0,
+        "tasks_attempted": 0,
+        "last_shown_at": null,
+        "task_types_seen": []
       },
       "performance": {
-        "first_attempts": 40,
-        "first_attempt_correct": 36,
-        "last_attempt_at": "2026-10-20T18:02:00+02:00"
+        "first_attempts": 0,
+        "first_attempt_correct": 0,
+        "last_attempt_at": null
       },
       "difficulties": [],
       "assessment": {
-        "assessed_at": "2026-10-20T18:05:00+02:00",
-        "source": "practice",
-        "method": "automatic",
-        "evidence_count": 40,
-        "evidence_window_start": "2026-09-15T10:00:00+02:00",
-        "evidence_window_end": "2026-10-20T18:02:00+02:00",
-        "algorithm_version": "beta-binomial-v1.3.0"
+        "assessed_at": null,
+        "source": "none",
+        "method": "none",
+        "evidence_count": 0,
+        "evidence_window_start": null,
+        "evidence_window_end": null,
+        "algorithm_version": null
       }
     },
     {
@@ -1502,74 +1500,36 @@
     },
     {
       "taxonomy_node_id": "CAT-03-CON-01-VAR-003",
-      "alpha": 13.5,
-      "beta": 12,
-      "mastery": 0.529411764706,
-      "confidence": 0.701492537313,
-      "trend": "improving",
+      "alpha": 1,
+      "beta": 1,
+      "mastery": 0.5,
+      "confidence": 0,
+      "trend": "insufficient_data",
       "trend_state": {
-        "previous_mastery": 0.551020408163,
-        "smoothed_delta": 0.02,
-        "assessable_updates": 29
+        "previous_mastery": null,
+        "smoothed_delta": 0,
+        "assessable_updates": 0
       },
       "exposure": {
-        "tasks_shown": 31,
-        "tasks_attempted": 29,
-        "last_shown_at": "2026-10-23T19:10:00+02:00",
-        "task_types_seen": [
-          "fill_blank"
-        ]
+        "tasks_shown": 0,
+        "tasks_attempted": 0,
+        "last_shown_at": null,
+        "task_types_seen": []
       },
       "performance": {
-        "first_attempts": 29,
-        "first_attempt_correct": 15,
-        "last_attempt_at": "2026-10-23T19:12:00+02:00"
+        "first_attempts": 0,
+        "first_attempt_correct": 0,
+        "last_attempt_at": null
       },
-      "difficulties": [
-        {
-          "code": "essere-with-motion-verbs",
-          "description": "Uczeń używa avere z andare i arrivare, choć w tych konstrukcjach czasu złożonego wymagane jest essere.",
-          "severity": "high",
-          "contexts": [
-            {
-              "task_type": "fill_blank",
-              "grammar_context": "passato prossimo z czasownikiem andare",
-              "communication_context": "opowiadanie o podróży"
-            },
-            {
-              "task_type": "fill_blank",
-              "grammar_context": "passato prossimo z czasownikiem arrivare",
-              "communication_context": "opis przyjazdu"
-            }
-          ],
-          "evidence": [
-            {
-              "activity_id": "session-2026-10-21-17",
-              "item_id": "item-04",
-              "observed_at": "2026-10-21T17:42:00+02:00",
-              "task_type": "fill_blank",
-              "expected_answer": "sono andato",
-              "learner_answer": "ho andato"
-            },
-            {
-              "activity_id": "session-2026-10-23-19",
-              "item_id": "item-08",
-              "observed_at": "2026-10-23T19:12:00+02:00",
-              "task_type": "fill_blank",
-              "expected_answer": "sono arrivato",
-              "learner_answer": "ho arrivato"
-            }
-          ]
-        }
-      ],
+      "difficulties": [],
       "assessment": {
-        "assessed_at": "2026-10-23T19:15:00+02:00",
-        "source": "practice",
-        "method": "automatic",
-        "evidence_count": 29,
-        "evidence_window_start": "2026-09-28T17:00:00+02:00",
-        "evidence_window_end": "2026-10-23T19:12:00+02:00",
-        "algorithm_version": "beta-binomial-v1.3.0"
+        "assessed_at": null,
+        "source": "none",
+        "method": "none",
+        "evidence_count": 0,
+        "evidence_window_start": null,
+        "evidence_window_end": null,
+        "algorithm_version": null
       }
     },
     {
@@ -1914,61 +1874,36 @@
     },
     {
       "taxonomy_node_id": "CAT-03-CON-03-VAR-001",
-      "alpha": 3,
-      "beta": 6,
-      "mastery": 0.333333333333,
-      "confidence": 0.411764705882,
+      "alpha": 1,
+      "beta": 1,
+      "mastery": 0.5,
+      "confidence": 0,
       "trend": "insufficient_data",
       "trend_state": {
-        "previous_mastery": 0.375,
-        "smoothed_delta": -0.015,
-        "assessable_updates": 7
+        "previous_mastery": null,
+        "smoothed_delta": 0,
+        "assessable_updates": 0
       },
       "exposure": {
-        "tasks_shown": 8,
-        "tasks_attempted": 7,
-        "last_shown_at": "2026-10-22T20:00:00+02:00",
-        "task_types_seen": [
-          "fill_blank"
-        ]
+        "tasks_shown": 0,
+        "tasks_attempted": 0,
+        "last_shown_at": null,
+        "task_types_seen": []
       },
       "performance": {
-        "first_attempts": 7,
-        "first_attempt_correct": 2,
-        "last_attempt_at": "2026-10-22T20:01:00+02:00"
+        "first_attempts": 0,
+        "first_attempt_correct": 0,
+        "last_attempt_at": null
       },
-      "difficulties": [
-        {
-          "code": "indicative-after-penso-che",
-          "description": "Uczeń używa indicativo po penso che, gdy ćwiczona konstrukcja wymaga congiuntivo presente.",
-          "severity": "medium",
-          "contexts": [
-            {
-              "task_type": "fill_blank",
-              "grammar_context": "penso che + zdanie podrzędne",
-              "communication_context": "wyrażanie opinii"
-            }
-          ],
-          "evidence": [
-            {
-              "activity_id": "session-2026-10-22-20",
-              "item_id": "item-03",
-              "observed_at": "2026-10-22T20:01:00+02:00",
-              "task_type": "fill_blank",
-              "expected_answer": "Penso che Maria sia pronta.",
-              "learner_answer": "Penso che Maria è pronta."
-            }
-          ]
-        }
-      ],
+      "difficulties": [],
       "assessment": {
-        "assessed_at": "2026-10-22T20:03:00+02:00",
-        "source": "diagnostic",
-        "method": "automatic",
-        "evidence_count": 7,
-        "evidence_window_start": "2026-10-22T19:45:00+02:00",
-        "evidence_window_end": "2026-10-22T20:01:00+02:00",
-        "algorithm_version": "beta-binomial-v1.3.0"
+        "assessed_at": null,
+        "source": "none",
+        "method": "none",
+        "evidence_count": 0,
+        "evidence_window_start": null,
+        "evidence_window_end": null,
+        "algorithm_version": null
       }
     },
     {

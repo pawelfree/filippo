@@ -4,6 +4,8 @@ Status: implemented
 Created: 2026-10-26
 Implemented: 2026-10-26 — wszystkie kryteria spełnione; wdrożenie lokalne bez PR.
 Updated: 2026-10-26 — zakres terminów 7/30 dni, zwijane listy i nowa kolejność sekcji na prośbę użytkownika.
+Updated: 2026-12-10 — lista terminów obejmuje dziś jako pierwszy dzień; zakresy 7/30 dni liczą się od dziś, a terminy minione są osobno w zaległych.
+Updated: 2026-12-10 — wskaźnik należnych powtórek obejmuje wszystkie ich oceny w wybranym zakresie; wskaźnik ogólny nadal liczy pierwszą ocenę dnia. Techniczny licznik ocen bez klasyfikacji usunięto na prośbę użytkownika.
 
 ## 📝 TLDR
 
@@ -16,7 +18,7 @@ Obecny ekran Nauka pokazuje tylko bieżącą pracę. `FsrsState`, `FsrsReview` i
 ## 📝 Intended Behavior and Scope
 
 - Jeden ekran statystyk nauki, zgodny z obecnym stylem aplikacji, pokazuje liczbę powtórek, historię formalnych ocen, skuteczność zapamiętywania oraz rozkłady trudności, stabilności i prawdopodobieństwa przypomnienia.
-- Rzeczywista skuteczność liczy pierwszą formalną ocenę danego znaczenia w każdym dniu: `Again` to niepowodzenie, `Hard`, `Good` i `Easy` to powodzenie. Lokalne utrwalenia nie wchodzą do tej miary.
+- Ogólna skuteczność liczy pierwszą formalną ocenę znaczenia w każdym dniu; skuteczność należnych powtórek liczy wszystkie takie powtórki w zakresie. `Again` to niepowodzenie, `Hard`, `Good` i `Easy` to powodzenie. Lokalne utrwalenia nie wchodzą do tych miar.
 - Kalendarz pokazuje zapisane terminy FSRS. Nie symuluje przyszłych ocen ani kolejnych terminów po nich.
 - Dane pochodzą z istniejących zapisów FSRS. Ekran jest tylko do odczytu; nie ocenia znaczeń ani nie zmienia harmonogramu.
 - Czas odpowiedzi pozostaje poza zakresem, ponieważ aplikacja go obecnie nie mierzy.
@@ -25,7 +27,7 @@ Obecny ekran Nauka pokazuje tylko bieżącą pracę. `FsrsState`, `FsrsReview` i
 
 Strona „Statystyki nauki” ma pięć czytelnych części. Podsumowanie pokazuje liczbę znaczeń rozpoczętych, nowych i należnych teraz. Historia pokazuje liczby ocen Again, Hard, Good i Easy według dni. Rzeczywista skuteczność pokazuje liczbę udanych pierwszych formalnych ocen znaczenia w dniu, liczbę prób i ich iloraz. Kalendarz pokazuje jeden zapisany termin na każdą rozpoczętą kartę. Ostatnia część pokazuje rozkłady trudności, stabilności i prawdopodobieństwa przypomnienia.
 
-Domyślny zakres historii to 30 dni; można wybrać 7, 30, 90 dni lub całą historię. Wszystkie dni liczy strefa Europe/Warsaw. Kalendarz ma osobny licznik zaległych znaczeń i wybór 7 lub 30 kolejnych dni zapisanych terminów. Nie zakłada przyszłych ocen ani dalszych terminów po nich. Symulacja to [odrębna funkcja](2026-10-26-fsrs-future-review-simulation.md).
+Domyślny zakres historii to 30 dni; można wybrać 7, 30, 90 dni lub całą historię. Wszystkie dni liczy strefa Europe/Warsaw. Kalendarz ma osobny licznik zaległych znaczeń i wybór 7 lub 30 dni zapisanych terminów od dziś. Nie zakłada przyszłych ocen ani dalszych terminów po nich. Symulacja to [odrębna funkcja](2026-10-26-fsrs-future-review-simulation.md).
 
 W [Anki](https://docs.ankiweb.net/manual/stats) historia, true retention, przyszłe terminy i miary pamięci są wyraźnie rozdzielone; pierwsza ocena karty w dniu decyduje o true retention. [Mnemosyne](https://mnemosyne-proj.org/features) również rozdziela harmonogram i retencję. Filippo może pominąć talie, filtry i czas odpowiedzi: nie gromadzi takich danych i ma jednego uczącego się.
 
@@ -43,11 +45,11 @@ Nie są potrzebne nowe encje ani migracja. Źródłami są LexicalSense, FsrsSta
 
 ## 📝 API Contracts
 
-GET /api/study/statistics?history=30d&schedule=30d jest odczytem z ograniczoną wartością history: 7d, 30d, 90d albo all oraz schedule: 7d albo 30d. Nieznana wartość zwraca 400. Odpowiedź zawiera asOf, timeZone, summary, history, retention i scheduled. Każdy procent ma licznik i mianownik; przy mianowniku zero procent jest null. History zawiera dzienne liczby czterech formalnych ocen oraz osobną liczbę lokalnych utrwaleń. Retention zawiera wynik ogólny i osobny podzbiór należnych ocen, używany do porównania z docelową retencją FSRS. Bezpośredni FsrsReview bez powiązanego StudyAttempt nie trafia do podzbioru due, a jego liczba jest ujawniona. Scheduled zawiera zaległe, terminy jeszcze dziś, dni następnych 7 lub 30 dni i terminy poza wybranym zakresem.
+GET /api/study/statistics?history=30d&schedule=30d jest odczytem z ograniczoną wartością history: 7d, 30d, 90d albo all oraz schedule: 7d albo 30d. Nieznana wartość zwraca 400. Odpowiedź zawiera asOf, timeZone, summary, history, retention i scheduled. Każdy procent ma licznik i mianownik; przy mianowniku zero procent jest null. History zawiera dzienne liczby czterech formalnych ocen oraz osobną liczbę lokalnych utrwaleń. Retention zawiera wynik ogólny i osobną miarę wszystkich należnych ocen. Bezpośredni FsrsReview bez powiązanego StudyAttempt nie trafia do podzbioru due. Scheduled zawiera zaległe, terminy jeszcze dziś, dziś i kolejne dni do zakresu 7 lub 30 dni i terminy poza wybranym zakresem.
 
 GET /api/study/statistics/memory, dodany w drugiej fazie, zwraca własne asOf, koszyki i liczebności dla trudności, stabilności oraz prawdopodobieństwa przypomnienia, a także sumę prawdopodobieństw jako szacowaną liczbę pamiętanych znaczeń. Błąd tego odczytu nie zmienia odpowiedzi pierwszego endpointu.
 
-Pierwsza formalna ocena danego znaczenia w dniu Warszawy wchodzi do skuteczności: Again oznacza niepowodzenie, Hard/Good/Easy powodzenie. Przy remisie czasu rozstrzyga identyfikator zdarzenia. Wszystkie formalne oceny nadal są liczone w historii aktywności. Porównanie z docelową retencją dotyczy wyłącznie podzbioru due, ponieważ pierwsza prezentacja nowego znaczenia nie mierzy utrzymania pamięci.
+Pierwsza formalna ocena danego znaczenia w dniu Warszawy wchodzi do skuteczności: Again oznacza niepowodzenie, Hard/Good/Easy powodzenie. Przy remisie czasu rozstrzyga identyfikator zdarzenia. Wszystkie formalne oceny nadal są liczone w historii aktywności. Wskaźnik due liczy wszystkie należne powtórki, także wielokrotne tego samego dnia, bez pierwszych prezentacji nowych znaczeń.
 
 ## 📝 UI/UX
 
@@ -57,7 +59,7 @@ Przy braku ocen ekran nie pokazuje „0% skuteczności”, lecz „Brak danych�
 
 ## 📝 Edge Cases & Failure Scenarios
 
-- Dwie formalne oceny jednego znaczenia w dniu zwiększają historię o dwa, ale skuteczność o jedną próbę. Lokalna próba utrwalająca nie zwiększa żadnej miary formalnej.
+- Dwie formalne oceny jednego znaczenia w dniu zwiększają historię o dwa i ogólną skuteczność o jedną próbę; każda należna powtórka jest uwzględniana w jej własnym wskaźniku. Lokalna próba utrwalająca nie zwiększa żadnej miary formalnej.
 - Zaległy termin i termin później tego samego dnia nie są liczone podwójnie. Zmiana czasu letniego nie tworzy ani nie gubi dnia Warszawy.
 - Brak kart, brak ocen w wybranym zakresie i brak terminów w horyzoncie mają odrębne stany puste.
 - Niekompletna karta lub brak jej rewizji konfiguracji daje błąd sekcji pamięci z liczbą dotkniętych kart; aplikacja nie podstawia uproszczonego wzoru. Niezależne sekcje mogą pozostać widoczne.
@@ -89,12 +91,12 @@ Mała próba daje niestabilny procent, więc mianownik jest zawsze widoczny. Zap
 
 - [x] Użytkownik otwiera ekran w stylu Filippo i widzi miary z objaśnieniem, zakresem czasu, mianownikiem i stanem pustym.
 - [x] Historia pokazuje formalne oceny według dni; lokalne utrwalenia są oddzielone.
-- [x] Skuteczność liczy najwyżej pierwszą formalną ocenę znaczenia w dniu Warszawy; tylko wynik due jest porównywany z docelową retencją.
+- [x] Skuteczność ogólna liczy najwyżej pierwszą formalną ocenę znaczenia w dniu Warszawy; skuteczność due liczy wszystkie należne powtórki.
 - [x] Kalendarz pokazuje bieżące zapisane terminy, osobno zaległości i przyszłość, bez symulowania kolejnych terminów.
 - [x] Trudność i stabilność pochodzą z kart; R jest obliczane przez bibliotekę na chwilę odczytu z rewizją karty. Suma R jest pokazana jako szacowana liczba pamiętanych znaczeń.
 - [x] Odczyt nie zmienia FSRS; po ocenie lub resecie kolejny odczyt pokazuje nowy stan.
 - [x] Wykresy mają dostępne odpowiedniki liczbowe, a brak historii nie jest przedstawiany jako 0% skuteczności.
-- [x] Użytkownik wybiera 7 lub 30 kolejnych dni terminów; licznik poza zakresem odpowiada wyborowi.
+- [x] Użytkownik wybiera 7 lub 30 dni terminów od dziś; licznik poza zakresem odpowiada wyborowi.
 - [x] Listy dni historii i terminów można zwinąć i rozwinąć; wybory zakresów znajdują się w odpowiednich sekcjach.
 - [x] Rozkłady pamięci i rzeczywista skuteczność są bezpośrednio pod stanem nauki.
 

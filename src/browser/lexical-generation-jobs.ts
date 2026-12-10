@@ -15,14 +15,8 @@
     if (!response.ok) throw new Error(typeof data?.message === 'string' ? data.message : `Błąd ${response.status}`);
     return data;
   }
-  function processedLater(job: any): boolean {
-    if (!Array.isArray(job.items) || !job.items.length || job.items.some((item: unknown) => typeof item !== 'string')) return false;
-    const created = Date.parse(job.createdAt);
-    if (!Number.isFinite(created)) return false;
-    return allJobs.some((later) => later.status === 'ready'
-      && Array.isArray(later.items)
-      && JSON.stringify(later.items) === JSON.stringify(job.items)
-      && Date.parse(later.createdAt) > created);
+  function retryFor(job: any): any | undefined {
+    return allJobs.find((later) => later.retryOfId === job.id);
   }
   function render() {
     tabs.replaceChildren(); jobs.replaceChildren(); pagination.replaceChildren();
@@ -42,10 +36,10 @@
       const items = el('td', Array.isArray(job.items) ? job.items.join(', ') : '');
       const created = el('td', new Date(job.createdAt).toLocaleString('pl-PL'));
       const state = el('td', labels[job.status] || job.status);
-      const completedLater = job.status === 'failed' && processedLater(job);
-      const info = el('td', `${job.errorMessage || ''}${completedLater ? ' Taką samą paczkę przetworzono później.' : ''}`.trim());
+      const retryAttempt = job.status === 'failed' ? retryFor(job) : undefined;
+      const info = el('td', `${job.errorMessage || ''}${retryAttempt ? ' Zadanie zostało ponowione.' : ''}`.trim());
       const action = document.createElement('td');
-      if (job.status === 'failed' && !completedLater) {
+      if (job.status === 'failed' && !retryAttempt) {
         const retry = el('button', 'Ponów'); retry.type = 'button';
         retry.addEventListener('click', async () => {
           if (busy) return;

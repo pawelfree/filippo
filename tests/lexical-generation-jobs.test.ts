@@ -6,13 +6,13 @@ import { JSDOM } from 'jsdom';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test('only the same complete batch processed later removes the retry action', async () => {
+test('only a linked retry removes the retry action', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');
   const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
   try {
     (dom.window as any).fetch = async () => ({ ok: true, json: async () => [
-      { id: 'later1', status: 'ready', items: ['brace', 'una fitta leggera', 'tregua'], createdAt: '2026-11-02T22:56:38Z' },
+      { id: 'later1', retryOfId: 'complete', status: 'ready', items: ['brace', 'una fitta leggera', 'tregua'], createdAt: '2026-11-02T22:56:38Z' },
       { id: 'later2', status: 'ready', items: ['ignoto'], createdAt: '2026-11-02T22:56:39Z' },
       { id: 'complete', status: 'failed', items: ['brace', 'una fitta leggera', 'tregua'], errorMessage: 'Błąd', createdAt: '2026-11-02T22:55:18Z' },
       { id: 'partial', status: 'failed', items: ['brace', 'ignoto'], errorMessage: 'Błąd', createdAt: '2026-11-02T22:52:22Z' },
@@ -23,7 +23,7 @@ test('only the same complete batch processed later removes the retry action', as
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
     const complete = rows.find((row) => row.cells[0]?.textContent === 'brace, una fitta leggera, tregua' && row.cells[2]?.textContent === 'Przerwane')!;
     assert.equal(complete.querySelector('button'), null);
-    assert.match(complete.textContent!, /przetworzon/i);
+    assert.match(complete.textContent!, /ponowione/i);
     const partial = rows.find((row) => row.textContent?.includes('brace, ignoto'))!;
     assert.match(partial.querySelector('button')!.textContent!, /^Ponów$/);
     const newerFailure = rows.find((row) => row.cells[0]?.textContent === 'brace' && row.cells[2]?.textContent === 'Przerwane')!;
@@ -45,7 +45,7 @@ test('administration filters meaning generation jobs and retries failures', asyn
         retried = true; return { ok: true, json: async () => ({ id: 'new', status: 'queued' }) };
       }
       return { ok: true, json: async () => [
-        ...(retried ? [{ id: 'new', items: ['casa'], status: 'queued', createdAt: '2026-12-09T12:00:00Z' }] : []),
+        ...(retried ? [{ id: 'new', retryOfId: 'old', items: ['casa'], status: 'queued', createdAt: '2026-12-09T12:00:00Z' }] : []),
         { id: 'old', items: ['casa'], status: 'failed', errorMessage: 'Brak połączenia.', createdAt: '2026-12-09T10:00:00Z' },
       ] };
     };
@@ -96,5 +96,40 @@ test('a job-status error does not prevent reviewing proposals', async () => {
     assert.equal(dom.window.document.getElementById('job-notice')!.hidden, false);
     assert.match(dom.window.document.getElementById('job-notice-text')!.textContent!, /Nie udało się sprawdzić/);
     assert.match(dom.window.document.getElementById('proposals')!.textContent!, /casa/);
+  } finally { dom.window.close(); }
+});
+
+test('only the latest failed retry of a batch can be retried, regardless of identical independent batches', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async () => ({ ok: true, json: async () => [
+      { id: 'latest', retryOfId: 'original', status: 'running', items: ['casa'], createdAt: '2026-12-10T10:01:00Z' },
+      { id: 'original', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'Błąd', createdAt: '2026-12-10T10:00:00Z' },
+      { id: 'independent', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'Inny błąd', createdAt: '2026-12-10T09:00:00Z' },
+    ] });
+    dom.window.eval(script); await tick();
+    const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
+    const original = rows.find((row) => row.textContent?.includes('Błąd') && !row.textContent?.includes('Inny błąd'))!;
+    const independent = rows.find((row) => row.textContent?.includes('Inny błąd'))!;
+    assert.equal(original.querySelector('button'), null);
+    assert.ok(independent.querySelector('button'));
+  } finally { dom.window.close(); }
+});
+
+test('after a retry fails, only that latest attempt offers a retry', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+  try {
+    (dom.window as any).fetch = async () => ({ ok: true, json: async () => [
+      { id: 'later', retryOfId: 'old', status: 'failed', items: ['casa'], errorMessage: 'nowszy', createdAt: '2026-12-10T10:01:00Z' },
+      { id: 'old', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'starszy', createdAt: '2026-12-10T10:00:00Z' },
+    ] });
+    dom.window.eval(script); await tick();
+    const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
+    assert.ok(rows.find((row) => row.textContent?.includes('nowszy'))!.querySelector('button'));
+    assert.equal(rows.find((row) => row.textContent?.includes('starszy'))!.querySelector('button'), null);
   } finally { dom.window.close(); }
 });

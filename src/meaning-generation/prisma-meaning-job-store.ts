@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { prismaTransaction } from '../transactions/prisma-unit-of-work';
 import type { UnitOfWork } from '../transactions/unit-of-work';
@@ -9,13 +10,18 @@ export class PrismaMeaningJobStore implements MeaningJobStore {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
   async restart() { await this.db.lexicalSenseGenerationJob.updateMany({ where: { status: { in: ['queued', 'running'] } }, data: { status: 'failed', errorCode: 'server_restarted', errorMessage: 'Serwer został uruchomiony ponownie. Uruchom zadanie ponownie.', completedAt: new Date() } }); }
   async create(items: string[]) { const job = await this.db.lexicalSenseGenerationJob.create({ data: { status: 'queued', itemsJson: JSON.stringify(items) } }); return { id: job.id, status: job.status }; }
-  async list() { const jobs = await this.db.lexicalSenseGenerationJob.findMany({ orderBy: { createdAt: 'desc' } }); return jobs.map((job) => ({ id: job.id, status: job.status, items: JSON.parse(job.itemsJson), errorCode: job.errorCode, errorMessage: job.errorMessage, createdAt: job.createdAt, completedAt: job.completedAt })); }
+  async list() { const jobs = await this.db.lexicalSenseGenerationJob.findMany({ orderBy: { createdAt: 'desc' } }); return jobs.map((job) => ({ id: job.id, retryOfId: job.retryOfId, status: job.status, items: JSON.parse(job.itemsJson), errorCode: job.errorCode, errorMessage: job.errorMessage, createdAt: job.createdAt, completedAt: job.completedAt })); }
   async retry(id: string) {
     const failed = await this.db.lexicalSenseGenerationJob.findUnique({ where: { id } });
     if (!failed) throw new NotFoundException('Nie znaleziono zadania generowania.');
     if (failed.status !== 'failed') throw new BadRequestException('Ponowić można tylko nieudane zadanie.');
-    const job = await this.db.lexicalSenseGenerationJob.create({ data: { status: 'queued', itemsJson: failed.itemsJson } });
-    return { id: job.id, status: job.status };
+    try {
+      const job = await this.db.lexicalSenseGenerationJob.create({ data: { status: 'queued', itemsJson: failed.itemsJson, retryOfId: failed.id } });
+      return { id: job.id, status: job.status };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new BadRequestException('To zadanie zostało już ponowione.');
+      throw error;
+    }
   }
   async claimNext() {
     const queued = await this.db.lexicalSenseGenerationJob.findFirst({ where: { status: 'queued' }, orderBy: { createdAt: 'asc' } });

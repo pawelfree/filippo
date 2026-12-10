@@ -64,7 +64,6 @@ export class FsrsStatisticsAdapter implements StatisticsEnginePort {
       let retainedTotal = 0;
       let dueRetained = 0;
       let dueTotal = 0;
-      let unclassified = 0;
       let formalReviews = 0;
       for (const review of reviews) {
         const day = dayKey(review.reviewedAt);
@@ -75,22 +74,22 @@ export class FsrsStatisticsAdapter implements StatisticsEnginePort {
         else if (review.rating === Rating.Hard) bucket.hard += 1;
         else if (review.rating === Rating.Good) bucket.good += 1;
         else if (review.rating === Rating.Easy) bucket.easy += 1;
+        if (review.studyAttempt?.kind === 'due') {
+          dueTotal += 1;
+          if (review.rating !== Rating.Again) dueRetained += 1;
+        }
         const key = review.lexicalSenseId + ':' + day;
         if (firstReviews.has(key)) continue;
         firstReviews.add(key);
         retainedTotal += 1;
         if (review.rating !== Rating.Again) retained += 1;
-        if (review.studyAttempt?.kind === 'due') {
-          dueTotal += 1;
-          if (review.rating !== Rating.Again) dueRetained += 1;
-        } else if (!review.studyAttempt) unclassified += 1;
       }
       for (const attempt of reinforcements) {
         const bucket = byDay.get(dayKey(attempt.reviewedAt));
         if (bucket) bucket.reinforcements += 1;
       }
       const scheduledDays = Array.from({ length: scheduleDays[selectedSchedule] }, (_, index) => ({
-        day: shiftDay(today, index + 1), count: 0,
+        day: shiftDay(today, index), count: 0,
       }));
       const scheduledByDay = new Map(scheduledDays.map((item) => [item.day, item]));
       let overdue = 0;
@@ -101,11 +100,9 @@ export class FsrsStatisticsAdapter implements StatisticsEnginePort {
         else {
           const key = dayKey(state.dueAt);
           if (key === today) dueLaterToday += 1;
-          else {
-            const bucket = scheduledByDay.get(key);
-            if (bucket) bucket.count += 1;
-            else beyond += 1;
-          }
+          const bucket = scheduledByDay.get(key);
+          if (bucket) bucket.count += 1;
+          else beyond += 1;
         }
       }
       return {
@@ -118,7 +115,6 @@ export class FsrsStatisticsAdapter implements StatisticsEnginePort {
         retention: {
           overall: ratio(retained, retainedTotal),
           due: ratio(dueRetained, dueTotal),
-          unclassified,
         },
         scheduled: { overdue, today: dueLaterToday, days: scheduledDays, beyond },
       };

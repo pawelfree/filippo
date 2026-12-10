@@ -719,3 +719,58 @@ test('a typing mistake and an incomplete submission together lead to Hard', asyn
     assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).mistakes, 2);
   } finally { dom.window.close(); }
 });
+
+test('review availability refreshes at the due time, every ten minutes and when returning to the tab', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    let due = false, calls = 0, posts = 0;
+    let dueCallback: (() => void) | undefined, periodic: (() => void) | undefined, interval = 0;
+    (window as any).setTimeout = (callback: () => void) => { dueCallback = callback; return 1; };
+    (window as any).clearTimeout = () => {};
+    (window as any).setInterval = (callback: () => void, ms: number) => { periodic = callback; interval = ms; return 2; };
+    (window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (path === '/api/study/overview') { calls++; return { ok: true, json: async () => ({ dueCount: due ? 1 : 0, reinforcementCount: 0, newCount: 0, nextDueAt: due ? null : new Date(Date.now() + 60_000).toISOString() }) }; }
+      if (options?.method === 'POST') posts++;
+      return { ok: true, json: async () => [] };
+    };
+    window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(interval, 600_000);
+    assert.ok(dueCallback);
+    due = true; dueCallback!(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(window.document.getElementById('cloze-overview-due')!.textContent, '1');
+    assert.equal((window.document.getElementById('cloze-review-start') as HTMLButtonElement).disabled, false);
+    assert.equal(posts, 0, 'selection screen must not start an exercise');
+    const afterDue = calls; periodic!(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls, afterDue + 1);
+    Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'visible' });
+    window.document.dispatchEvent(new window.Event('visibilitychange')); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls, afterDue + 2);
+    assert.equal(posts, 0);
+  } finally { dom.window.close(); }
+});
+
+test('waiting after completed learning starts one due review and does not replace an active exercise', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom; window.localStorage.setItem('filippo.cloze.assignment', 'finished');
+    let due = false, posts = 0; let periodic: (() => void) | undefined;
+    (window as any).setInterval = (callback: () => void) => { periodic = callback; return 1; };
+    const card = { kind: 'due', exerciseId: 'ex', exercise: { sentence_pl: 'Przerwa.', answer_keys: { a: { fragments: { word: 'tregua' } } }, prompt: [{ gap_id: 'word' }] } };
+    (window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: due ? 1 : 0, reinforcementCount: 0, newCount: 0, nextDueAt: null }) };
+      if (options?.method === 'POST') { posts++; return { ok: true, json: async () => ({ id: 'next', status: 'ready', finished: false, failures: {}, current: card }) }; }
+      return { ok: true, json: async () => ({ id: 'finished', status: 'ready', finished: true, failures: {}, current: null }) };
+    };
+    window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    due = true; periodic!(); periodic!(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(posts, 1);
+    assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Przerwa.');
+    periodic!(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(posts, 1, 'an active exercise must not be replaced');
+  } finally { dom.window.close(); }
+});

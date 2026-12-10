@@ -10,6 +10,8 @@
     reinforcement: document.getElementById('today-reinforcement')!,
     fresh: document.getElementById('today-new')!,
   };
+  let dueTimer: number | undefined;
+  let requestNumber = 0;
 
   async function get(url: string) {
     const response = await fetch(url);
@@ -24,10 +26,13 @@
     return response.json();
   }
 
-  async function load() {
-    status.textContent = 'Sprawdzanie stanu nauki…';
-    error.hidden = true; retry.hidden = true; actions.hidden = true;
-    for (const counter of Object.values(counters)) counter.textContent = '—';
+  async function load(background = false) {
+    const requestId = ++requestNumber;
+    if (!background) {
+      status.textContent = 'Sprawdzanie stanu nauki…';
+      error.hidden = true; retry.hidden = true; actions.hidden = true;
+      for (const counter of Object.values(counters)) counter.textContent = '—';
+    }
     try {
       const overview = await get('/api/today');
       if (![overview.dueCount, overview.reinforcementCount, overview.newCount].every((n) => Number.isInteger(n) && n >= 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
@@ -42,6 +47,7 @@
           if (cause.status === 404) staleAssignment = true; else throw cause;
         }
       }
+      if (requestId !== requestNumber) return;
       const active = overview.activeAssignment;
       if (active && typeof active.id === 'string') { id = active.id; resumable = true; }
       const availableReview = overview.dueCount + overview.reinforcementCount > 0;
@@ -64,14 +70,25 @@
       else if (empty) status.textContent = 'Dodaj pierwsze słowa i wyrażenia, aby rozpocząć naukę.';
       else status.textContent = overview.nextDueAt ? `Na teraz wszystko gotowe. Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.` : 'Na teraz wszystko gotowe.';
       if (staleAssignment) status.textContent += ' Poprzednie ćwiczenie nie jest już dostępne.';
+      error.hidden = true; retry.hidden = true;
       actions.hidden = false;
+      if (dueTimer !== undefined) window.clearTimeout(dueTimer);
+      dueTimer = undefined;
+      const dueTime = overview.nextDueAt ? new Date(overview.nextDueAt).getTime() : NaN;
+      if (Number.isFinite(dueTime) && dueTime > Date.now()) {
+        const delay = Math.min(2147483647, Math.max(1000, dueTime - Date.now()));
+        dueTimer = window.setTimeout(() => { dueTimer = undefined; void load(true); }, delay);
+      }
     } catch (cause: any) {
-      status.textContent = 'Nie udało się sprawdzić stanu nauki.';
+      if (requestId !== requestNumber) return;
+      if (!background) status.textContent = 'Nie udało się sprawdzić stanu nauki.';
       error.textContent = cause instanceof Error ? cause.message : 'Spróbuj ponownie.';
       error.hidden = false; retry.hidden = false;
     }
   }
 
   retry.addEventListener('click', () => { void load(); });
+  window.setInterval(() => { void load(true); }, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });
   void load();
 })();

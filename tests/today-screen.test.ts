@@ -81,3 +81,44 @@ test('today displays an error instead of empty counters and supports retry', asy
     assert.equal(dom.window.document.getElementById('today-due')!.textContent, '—');
   } finally { dom.window.close(); }
 });
+
+test('today refreshes at the due time, every ten minutes and when the tab becomes visible', async () => {
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    let due = false, calls = 0, interval = 0, scheduled: (() => void) | undefined, periodic: (() => void) | undefined;
+    (window as any).setTimeout = (callback: () => void) => { scheduled = callback; return 1; };
+    (window as any).clearTimeout = () => {};
+    (window as any).setInterval = (callback: () => void, ms: number) => { periodic = callback; interval = ms; return 2; };
+    (window as any).fetch = async () => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => {
+      calls++; return { dueCount: due ? 1 : 0, reinforcementCount: 0, newCount: 0, nextDueAt: due ? null : new Date(Date.now() + 60_000).toISOString(), activeAssignment: null, vocabularyCount: 1 };
+    } });
+    window.eval(script); await tick();
+    assert.equal(interval, 600_000);
+    assert.ok(scheduled);
+    due = true; scheduled!(); await tick();
+    assert.equal(window.document.getElementById('today-due')!.textContent, '1');
+    assert.equal(window.document.getElementById('today-primary')!.textContent, 'Powtórz teraz');
+    const previous = calls; periodic!(); await tick();
+    assert.equal(calls, previous + 1);
+    Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'visible' });
+    window.document.dispatchEvent(new window.Event('visibilitychange')); await tick();
+    assert.equal(calls, previous + 2);
+  } finally { dom.window.close(); }
+});
+
+test('today ignores an older delayed refresh after a newer response', async () => {
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    let periodic: (() => void) | undefined, release: ((value: any) => void) | undefined, requests = 0;
+    (window as any).setInterval = (callback: () => void) => { periodic = callback; return 1; };
+    const response = (count: number) => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => ({ dueCount: count, reinforcementCount: 0, newCount: 0, nextDueAt: null, activeAssignment: null, vocabularyCount: 1 }) });
+    (window as any).fetch = async () => { requests++; return requests === 2 ? new Promise((resolve) => { release = resolve; }) : response(requests === 1 ? 0 : 2); };
+    window.eval(script); await tick();
+    periodic!(); periodic!(); await tick();
+    assert.equal(window.document.getElementById('today-due')!.textContent, '2');
+    release!(response(1)); await tick();
+    assert.equal(window.document.getElementById('today-due')!.textContent, '2');
+  } finally { dom.window.close(); }
+});

@@ -44,6 +44,9 @@ let busy = false;
 let pendingRejected = false;
 let generationPending = false;
 let timer: number | undefined;
+let overviewTimer: number | undefined;
+let refreshingOverview = false;
+let waitingForReview = false;
 let current: any = null;
 let overviewRequest = 0;
 let availableReview = false;
@@ -57,7 +60,7 @@ async function loadOverview() {
   const requestNumber = ++overviewRequest;
   try {
     const data = await request('/api/study/overview');
-    if (requestNumber !== overviewRequest) return;
+    if (requestNumber !== overviewRequest) return false;
     document.getElementById('cloze-overview-due')!.textContent = String(data.dueCount);
     document.getElementById('cloze-overview-reinforcement')!.textContent = String(data.reinforcementCount);
     document.getElementById('cloze-overview-new')!.textContent = String(data.newCount);
@@ -67,15 +70,35 @@ async function loadOverview() {
     availableReview = data.dueCount + data.reinforcementCount > 0;
     availableNew = data.newCount > 0;
     nextDueAt = data.nextDueAt || null;
+    if (overviewTimer !== undefined) window.clearTimeout(overviewTimer);
+    overviewTimer = undefined;
+    const dueTime = nextDueAt ? new Date(nextDueAt).getTime() : NaN;
+    if (Number.isFinite(dueTime) && dueTime > Date.now()) {
+      const delay = Math.min(2147483647, Math.max(1000, dueTime - Date.now()));
+      overviewTimer = window.setTimeout(() => { overviewTimer = undefined; void refreshOverview(); }, delay);
+    }
     setBusy(busy);
     overviewNote.textContent = availableReview || availableNew ? '' : data.nextDueAt ? `Na teraz wszystko gotowe. Następna powtórka: ${new Date(data.nextDueAt).toLocaleString('pl-PL')}.` : 'Na teraz wszystko gotowe.';
+    return true;
   } catch (cause: any) {
-    if (requestNumber !== overviewRequest) return;
+    if (requestNumber !== overviewRequest) return false;
     for (const id of ['cloze-overview-due', 'cloze-overview-reinforcement', 'cloze-overview-new', 'cloze-current-due', 'cloze-current-reinforcement', 'cloze-current-new']) document.getElementById(id)!.textContent = 'Błąd';
     availableReview = false; availableNew = false; setBusy(busy);
     overviewNote.textContent = 'Nie udało się pobrać liczników.';
     setError(`Nie udało się pobrać liczników: ${cause.message}`);
+    return false;
   }
+}
+async function refreshOverview() {
+  if (refreshingOverview) return;
+  refreshingOverview = true;
+  try {
+    const updated = await loadOverview();
+    if (updated && waitingForReview && availableReview && !busy && !pending && !generationPending && confirmNew.hidden) {
+      waitingForReview = false;
+      await startAssignment({ mode: 'review' });
+    }
+  } finally { refreshingOverview = false; }
 }
 async function request(url: string, options?: RequestInit) {
   const response = await fetch(url, options);
@@ -235,6 +258,7 @@ function render(data: any) {
   }
   generation.textContent = '';
   if (data.finished || !current) {
+    waitingForReview = true;
     progress.textContent = 'Na teraz wszystko gotowe';
     setStatus('Na teraz wszystko gotowe.');
     completion.textContent = '';
@@ -337,6 +361,7 @@ function askToStartNew(): Promise<boolean> {
   });
 }
 async function continueLearning() {
+  waitingForReview = false;
   await loadOverview();
   if (availableReview || availableNew) {
     if (!availableReview && availableNew && reviewFlow) {
@@ -353,14 +378,12 @@ async function continueLearning() {
     await startAssignment({ mode: 'all' });
   } else {
     progress.textContent = 'Na teraz wszystko gotowe'; completion.textContent = overviewNote.textContent;
-    if (nextDueAt) {
-      const delay = Math.min(2147483647, Math.max(1000, new Date(nextDueAt).getTime() - Date.now()));
-      timer = window.setTimeout(() => { void continueLearning(); }, delay);
-    }
+    waitingForReview = true;
   }
 }
 async function startAssignment(body: { mode: 'new' | 'review' | 'all' }) {
   if (busy || pending || generationPending) return;
+  waitingForReview = false;
   try {
     setBusy(true); setError(''); setStatus('Przygotowywanie ćwiczenia…');
     const data = await request('/api/cloze/assignments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -408,10 +431,13 @@ generationRetry.addEventListener('click', async () => {
 });
 newButton.addEventListener('click', () => {
   if (busy || pending || generationPending) return;
+  waitingForReview = false;
   assignmentId = null; draft = null; localStorage.removeItem(assignmentKey); localStorage.removeItem(draftKey);
   if (timer) clearTimeout(timer);
   exercisePanel.hidden = true; startPanel.hidden = false; setError(''); setStatus('');
 });
+window.setInterval(() => { void refreshOverview(); }, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshOverview(); });
 const startReviewRequested = new URLSearchParams(window.location.search).get('start') === 'review';
 const resumeRequested = new URLSearchParams(window.location.search).get('resume');
 const optionsRequested = new URLSearchParams(window.location.search).get('view') === 'options';

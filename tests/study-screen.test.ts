@@ -19,7 +19,8 @@ test('meaning browser searches, pages and displays details without recording rev
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /casa.*abitazione.*dom.*Sono a casa/s);
-    assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /noun · it · zapis 3\.0\.0/);
+    assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /noun · it/);
+    assert.doesNotMatch(dom.window.document.getElementById('sense-list')!.textContent!, /zapis 3\.0\.0/);
     assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /a casa.*mia casa.*bez rodzajnika/s);
     assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /poświadczony, źródło e1/);
     assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /dictionary · https:\/\/example\.org · meaning, example/);

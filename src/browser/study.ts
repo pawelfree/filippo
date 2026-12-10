@@ -29,7 +29,7 @@
     section(content, 'Wyjaśnienie po polsku', [item.definition_pl || details.definition_pl || '']);
     const additional = element('details'); additional.className = 'sense-additional';
     additional.append(element('summary', 'Dodatkowe informacje'));
-    const meta = [item.part_of_speech || details.part_of_speech, details.language, details.schema_version ? `zapis ${details.schema_version}` : ''].filter(Boolean).join(' · ');
+    const meta = [item.part_of_speech || details.part_of_speech, details.language].filter(Boolean).join(' · ');
     if (meta) additional.append(element('p', meta));
     if (Array.isArray(details.glosses_pl)) section(additional, 'Polskie odpowiedniki', details.glosses_pl);
     const usage = details.usage || {};

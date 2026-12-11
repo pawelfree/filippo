@@ -1,5 +1,4 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { prismaTransaction } from '../transactions/prisma-unit-of-work';
 import type { UnitOfWork } from '../transactions/unit-of-work';
@@ -19,7 +18,7 @@ export class PrismaMeaningJobStore implements MeaningJobStore {
       const job = await this.db.lexicalSenseGenerationJob.create({ data: { status: 'queued', itemsJson: failed.itemsJson, retryOfId: failed.id } });
       return { id: job.id, status: job.status };
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new BadRequestException('To zadanie zostało już ponowione.');
+      if (error instanceof Error && error.name === 'PrismaClientKnownRequestError' && 'code' in error && error.code === 'P2002') throw new BadRequestException('To zadanie zostało już ponowione.');
       throw error;
     }
   }

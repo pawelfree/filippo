@@ -1,3 +1,4 @@
+import { createTestDatabase, cleanupTestDatabase, testObject } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +6,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
 import { makeFsrsService } from './helpers/fsrs-service';
@@ -15,16 +16,9 @@ import { makeStudyService } from './helpers/study-service';
 test('a forgotten meaning returns only when FSRS says it is due', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-study-order-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(migrationsRoot, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    for (const migration of migrations) {
-      const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: sql, encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
     prisma = new PrismaClient();
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'abitazione' } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
@@ -65,7 +59,7 @@ test('a forgotten meaning returns only when FSRS says it is due', async () => {
     assert.equal(dueAgain.candidate?.lexicalSenseId, third.id);
     assert.equal(await prisma.fsrsReview.count(), 3);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });
   }
@@ -74,16 +68,9 @@ test('a forgotten meaning returns only when FSRS says it is due', async () => {
 test('study queue persists formal and local attempts, retries safely, and rolls back partial reviews', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-study-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(migrationsRoot, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    for (const migration of migrations) {
-      const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: sql, encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
     prisma = new PrismaClient();
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'abitazione', detailsJson: JSON.stringify({ definition_pl: 'dom', part_of_speech: 'noun' }) } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
@@ -140,11 +127,13 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     const thirdCandidate = (await study.next()).candidate!;
     assert.equal(thirdCandidate.lexicalSenseId, third.id);
     const rollbackId = randomUUID();
-    await prisma.$executeRawUnsafe(`CREATE TRIGGER reject_study_attempt BEFORE INSERT ON StudyAttempt WHEN NEW.eventId = '${rollbackId}' BEGIN SELECT RAISE(ABORT, 'forced'); END`);
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${testObject("reject_test_write")}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced'; END $$`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER reject_study_attempt BEFORE INSERT ON ${testObject("StudyAttempt")} FOR EACH ROW WHEN (NEW."eventId" = '${rollbackId}') EXECUTE FUNCTION ${testObject("reject_test_write")}()`);
     await assert.rejects(() => study.record({ eventId: rollbackId, lexicalSenseId: third.id, presentationToken: thirdCandidate.presentationToken, rating: Rating.Good }));
     assert.equal(await fsrs.getState(third.id), null);
     assert.equal(await prisma.fsrsReview.count(), 4);
-    await prisma.$executeRawUnsafe('DROP TRIGGER reject_study_attempt');
+    await prisma.$executeRawUnsafe(`DROP TRIGGER reject_study_attempt ON ${testObject("StudyAttempt")}`);
+    await prisma.$executeRawUnsafe(`DROP FUNCTION ${testObject("reject_test_write")}()`);
 
     await prisma.$disconnect();
     prisma = new PrismaClient();
@@ -174,13 +163,15 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     const attemptsBeforeReset = await prisma.studyAttempt.count();
     const reviewsBeforeReset = await prisma.fsrsReview.count();
     const statesBeforeReset = await prisma.fsrsState.count();
-    await prisma.$executeRawUnsafe("CREATE TRIGGER abort_study_reset BEFORE DELETE ON FsrsReview BEGIN SELECT RAISE(ABORT, 'forced'); END");
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${testObject("reject_test_write")}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced'; END $$`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER abort_study_reset BEFORE DELETE ON ${testObject("FsrsReview")} FOR EACH ROW EXECUTE FUNCTION ${testObject("reject_test_write")}()`);
     await assert.rejects(() => resumed.reset());
     assert.equal(await prisma.studyAttempt.count(), attemptsBeforeReset);
     assert.equal(await prisma.fsrsReview.count(), reviewsBeforeReset);
     assert.equal(await prisma.fsrsState.count(), statesBeforeReset);
     assert.equal((await restoredFsrs.getConfig()).revision, configBeforeReset.revision);
-    await prisma.$executeRawUnsafe('DROP TRIGGER abort_study_reset');
+    await prisma.$executeRawUnsafe(`DROP TRIGGER abort_study_reset ON ${testObject("FsrsReview")}`);
+    await prisma.$executeRawUnsafe(`DROP FUNCTION ${testObject("reject_test_write")}()`);
     const afterReset = await resumed.reset();
     assert.deepEqual(afterReset, { dueCount: 0, newCount: 5, nextDueAt: null });
     assert.equal(await prisma.lexicalSense.count(), 5);
@@ -197,7 +188,7 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
     await resumed.record({ eventId: randomUUID(), lexicalSenseId: fresh.candidate!.lexicalSenseId, presentationToken: fresh.candidate!.presentationToken, rating: Rating.Good });
     assert.equal(await prisma.fsrsState.count(), 1);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });
   }
@@ -206,14 +197,9 @@ test('study queue persists formal and local attempts, retries safely, and rolls 
 test('meaning catalog finds the next available item across pages in stable order', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-study-page-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const root = join(process.cwd(), 'prisma', 'migrations');
-    for (const migration of (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
-      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
     prisma = new PrismaClient();
     await prisma.lexicalSense.createMany({ data: Array.from({ length: 105 }, (_, index) => ({ id: `page-${String(index).padStart(3, '0')}`, lexicalItem: `parola-${index}`, definition: 'znaczenie', detailsJson: '{}' })) });
     const ordered = await prisma.lexicalSense.findMany({ select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
@@ -221,7 +207,7 @@ test('meaning catalog finds the next available item across pages in stable order
     assert.equal((await catalog.nextNewMeaning(ordered.slice(0, 100).map((item) => item.id), [ordered[100].id]))?.id, ordered[101].id);
     assert.equal(await catalog.nextNewMeaning(ordered.map((item) => item.id), []), null);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });
   }

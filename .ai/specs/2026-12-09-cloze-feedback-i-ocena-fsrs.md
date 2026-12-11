@@ -11,6 +11,8 @@ Updated: 2026-12-09 — reguły wielu wariantów i najbliższego wariantu zastą
 
 Updated: 2026-12-10 — pierwsze zatwierdzenie niepustej niepełnej odpowiedzi oznacza cały wpis na czerwono i liczy się raz jako pomyłka; drugie bez zmiany przechodzi do ocen. Każda zmiana tekstu przywraca zwykłe kolorowanie i ponownie uruchamia ten mechanizm. Zobacz [run](../runs/2026-12-10-niepelna-odpowiedz-cloze.md).
 
+Updated: 2026-12-11 — przejście do ocen po błędnej odpowiedzi zastąpiono wymaganym przepisaniem poprawnej odpowiedzi; pierwotny wynik pozostaje Again. Szczegóły: [przepisanie odpowiedzi](implemented/2026-12-11-przepisanie-blednej-odpowiedzi.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.

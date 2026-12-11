@@ -1,3 +1,4 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -15,14 +16,9 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
   const directory = await mkdtemp(join(tmpdir(), 'filippo-app-'));
   const oldUrl = process.env.DATABASE_URL;
   process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION = '1';
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
   try {
-    const root = join(process.cwd(), 'prisma', 'migrations');
-    for (const migration of (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
-      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
     const base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
@@ -60,7 +56,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
       (dom.window as any).fetch = (path: string, options?: RequestInit) => fetch(`${base}${path}`, options);
       dom.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8'));
       dom.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
-      for (let attempt = 0; attempt < 30 && (dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled; attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
+      for (let attempt = 0; attempt < 3000 && (dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled; attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
       assert.equal(dom.window.document.getElementById('cloze-error')!.hidden, true, dom.window.document.getElementById('cloze-error')!.textContent || 'unexpected error');
       assert.equal((dom.window.document.getElementById('cloze-start-submit') as HTMLButtonElement).disabled, false);
     } finally { dom.window.close(); }
@@ -70,7 +66,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
       (newScreen.window as any).fetch = (path: string, options?: RequestInit) => fetch(`${base}${path}`, options);
       newScreen.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8'));
       newScreen.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
-      for (let attempt = 0; attempt < 50 && !newScreen.window.localStorage.getItem('filippo.cloze.assignment'); attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
+      for (let attempt = 0; attempt < 3000 && !newScreen.window.localStorage.getItem('filippo.cloze.assignment'); attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
       assert.equal(newScreen.window.document.getElementById('cloze-error')!.hidden, true, newScreen.window.document.getElementById('cloze-error')!.textContent || 'unexpected error');
       const id = newScreen.window.localStorage.getItem('filippo.cloze.assignment');
       assert.ok(id, 'new shortcut starts an exercise through the real server');
@@ -100,6 +96,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment, null);
   } finally {
     await app?.close();
+    await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });
   }

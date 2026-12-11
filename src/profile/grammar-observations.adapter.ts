@@ -8,8 +8,8 @@ import type { GrammarObservationsPort } from './grammar-profile.port';
 export class GrammarObservationsAdapter implements GrammarObservationsPort {
   async mistakeCount(unit: UnitOfWork, eventId: string): Promise<number | null> {
     const tx = prismaTransaction(unit);
-    const rows = await tx.$queryRaw<Array<{ mistakeCount: number }>>`SELECT "mistakeCount" FROM "GrammarObservation" WHERE "eventId" = ${eventId}`;
-    return rows.length ? rows[0].mistakeCount : null;
+    const row = await tx.grammarObservation.findUnique({ where: { eventId }, select: { mistakeCount: true } });
+    return row?.mistakeCount ?? null;
   }
   record(unit: UnitOfWork, input: { eventId: string; taxonomyNodeId: string; correct: boolean; mistakeCount: number; observedAt: Date }): Promise<void> {
     return recordGrammarObservation(prismaTransaction(unit), input);

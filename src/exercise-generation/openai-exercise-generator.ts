@@ -10,6 +10,7 @@ import type { GenerationContextPort } from './generation-context.port';
 
 import type { Exercise, GenerationResult } from './exercise.types';
 import { structuredExerciseSchema, decodeStructuredResult } from './structured-output';
+import { splitMultiwordGaps } from './split-multiword-gaps';
 import { BackgroundResponseUnavailable, type ExerciseGenerationResume } from './exercise-generator.port';
 export type { Exercise, GenerationResult } from './exercise.types';
 
@@ -106,17 +107,31 @@ export class ExerciseGenerator {
     const text = raw.output_text || raw.output?.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text).join('');
     const parsed = parseJson<unknown>(text || '', null);
     // In-flight requests started before deployment still use the former transport format.
-    const generated = decodeStructuredResult(parsed) ?? (resume?.responseId ? parsed as GenerationResult : null);
-    if (!generated || typeof generated !== 'object') throw new BackgroundResponseUnavailable('OpenAI zwróciło niepoprawną serię ćwiczeń.');
-    if (!validateResult(generated) || generated.results.length !== ids.length || new Set(generated.results.map((result) => result.lexical_sense_id)).size !== ids.length || generated.results.some((result) => !ids.includes(result.lexical_sense_id))) throw new BackgroundResponseUnavailable('OpenAI zwróciło niepoprawną serię ćwiczeń.');
-    const exerciseIds = generated.results.flatMap((result) => result.slots.flatMap((slot) => slot.exercise ? [slot.exercise.exercise_id] : []));
-    if (new Set(exerciseIds).size !== exerciseIds.length || generated.results.some((result) => new Set(result.slots.map((slot) => slot.position)).size !== 4)) throw new BackgroundResponseUnavailable('OpenAI zwróciło niespójne ćwiczenia.');
-    for (const result of generated.results) for (const slot of result.slots) {
-      if (slot.exercise && !this.validator.valid(slot.exercise, result.lexical_sense_id, slot.position)) {
-        delete slot.exercise;
-        slot.failure = { attempts: 0, reason: 'Wygenerowane ćwiczenie nie przeszło walidacji treści lub celu gramatycznego.' };
-      }
-    }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { results?: unknown }).results)) throw new BackgroundResponseUnavailable('OpenAI zwróciło niepoprawną serię ćwiczeń.');
+    const entries = (parsed as { results: any[] }).results;
+    const usedIds = new Set<string>();
+    const failure = (position: number, reason: string) => ({ position, failure: { attempts: 0, reason } });
+    const generated: GenerationResult = { results: ids.map((id) => {
+      const candidates = entries.filter((entry) => entry?.lexical_sense_id === id && Array.isArray(entry.slots));
+      const slots = [1, 2, 3, 4].map((position) => {
+        for (const entry of candidates) for (const rawSlot of entry.slots) {
+          if (rawSlot?.position !== position || !rawSlot.exercise) continue;
+          const wire = decodeStructuredResult({ results: [{ lexical_sense_id: id, slots: [rawSlot] }] });
+          const slot = wire?.results[0]?.slots[0] ?? (resume?.responseId ? rawSlot : undefined);
+          if (!slot?.exercise) continue;
+          if (Array.isArray(slot.exercise.prompt)) slot.exercise.prompt = slot.exercise.prompt.filter((part: any) => !(typeof part?.text === 'string' && part.text.length === 0));
+          slot.exercise = splitMultiwordGaps(slot.exercise);
+          const check = { results: [{ lexical_sense_id: id, slots: [1, 2, 3, 4].map((p) => p === position ? slot : failure(p, 'Brak ćwiczenia.')) }] };
+          if (!validateResult(check) || usedIds.has(slot.exercise.exercise_id) || !this.validator.valid(slot.exercise, id, position)) continue;
+          usedIds.add(slot.exercise.exercise_id);
+          return slot;
+        }
+        const reported = candidates.flatMap((entry) => entry.slots).find((slot: any) => slot?.position === position && slot.failure && !slot.exercise);
+        if (reported && validateResult({ results: [{ lexical_sense_id: id, slots: [1, 2, 3, 4].map((p) => p === position ? reported : failure(p, 'Brak ćwiczenia.')) }] })) return reported;
+        return failure(position, candidates.length ? 'Wygenerowane ćwiczenie nie przeszło walidacji treści lub celu gramatycznego.' : 'OpenAI nie zwróciło ćwiczeń dla tego znaczenia.');
+      });
+      return { lexical_sense_id: id, slots };
+    }) };
     return generated;
   }
 }

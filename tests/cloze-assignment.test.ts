@@ -1,3 +1,4 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +6,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { Rating } from 'ts-fsrs';
 import { ClozeService } from '../src/cloze/cloze.service';
 import { PrismaExerciseJobStore } from '../src/cloze/prisma-exercise-job-store';
@@ -19,19 +20,14 @@ import { GrammarObservationsAdapter } from '../src/profile/grammar-observations.
 import { makeFsrsService } from './helpers/fsrs-service';
 import { makeStudyService } from './helpers/study-service';
 
-const migrationRoot = join(process.cwd(), 'prisma', 'migrations');
 async function database(fn: (prisma: PrismaClient) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-assignment-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    for (const migration of (await readdir(migrationRoot, { withFileTypes: true })).filter((x) => x.isDirectory()).map((x) => x.name).sort()) {
-      const result = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(migrationRoot, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-      assert.equal(result.status, 0, result.stderr);
-    }
     prisma = new PrismaClient(); await fn(prisma);
-  } finally { await prisma?.$disconnect(); if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl; await rm(directory, { recursive: true, force: true }); }
+  } finally { await prisma?.$disconnect(); await cleanupTestDatabase(); if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl; await rm(directory, { recursive: true, force: true }); }
 }
 function exercise(id: string, position: number) {
   return { exercise_id: `${id}-${position}`, task_type: 'fill_blank', lexical_sense_id: id, prompt: [{ text: 'La ' }, { gap_id: 'word' }, { text: ' è breve.' }], sentence_pl: 'Przerwa jest krótka.', hints: [], intent: 'practice', difficulty: 'easy', gaps: ['word'], answer_keys: { main: { fragments: { word: 'tregua' } } }, success_checks_by_answer_key: { main: [{ taxonomy_node_id: 'CAT-01-CON-02-VAR-002', evidence_class: 'direct' }] }, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-02-VAR-002' } };
@@ -124,32 +120,6 @@ test('concurrent assignments cannot double-review the same meaning', async () =>
   assert.equal(await prisma.fsrsReview.count(), 1);
   assert.equal(await prisma.grammarObservation.count(), 1);
 }));
-
-test('migration preserves past cloze attempts and generation history', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'filippo-assignment-migration-'));
-  const db = join(directory, 'test.db');
-  const target = '20261209220000_cloze_assignment';
-  try {
-    const migrations = (await readdir(migrationRoot, { withFileTypes: true })).filter((x) => x.isDirectory()).map((x) => x.name).sort();
-    for (const migration of migrations.filter((x) => x < target)) {
-      const applied = spawnSync('sqlite3', ['-bail', db], { input: await readFile(join(migrationRoot, migration, 'migration.sql'), 'utf8',), encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr);
-    }
-    const fixture = `
-      INSERT INTO "LexicalSense" ("id", "lexicalItem", "definition", "updatedAt") VALUES ('sense', 'tregua', 'pausa', 1000);
-      INSERT INTO "ClozeExercise" ("id", "lexicalSenseId", "position", "contentJson", "createdAt") VALUES ('exercise', 'sense', 1, '{}', 1000);
-      INSERT INTO "ClozeSession" ("id", "selectedIdsJson", "exerciseIdsJson", "status", "generationRequested", "generationProcessed", "generationTotal", "createdAt", "updatedAt") VALUES ('job', '["sense"]', '{"sense":"exercise"}', 'ready', 1, 1, 1, 2000, 3000);
-      INSERT INTO "ClozeAttempt" ("eventId", "sessionId", "lexicalSenseId", "exerciseId", "position", "responseJson", "correct", "rating", "reviewedAt") VALUES ('event', 'job', 'sense', 'exercise', 0, '{"word":"tregua"}', 1, 3, 3000);
-    `;
-    const seeded = spawnSync('sqlite3', ['-bail', db], { input: fixture, encoding: 'utf8' });
-    assert.equal(seeded.status, 0, seeded.stderr);
-    const migrated = spawnSync('sqlite3', ['-bail', db], { input: await readFile(join(migrationRoot, target, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-    assert.equal(migrated.status, 0, migrated.stderr);
-    const result = spawnSync('sqlite3', [db, 'SELECT eventId || ":" || assignmentId || ":" || rating FROM ClozeAttempt; SELECT id || ":" || status || ":" || total FROM ExerciseGenerationJob; PRAGMA foreign_key_check;'], { encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(result.stdout.trim().split('\n'), ['event:historical:event:3', 'job:ready:1']);
-  } finally { await rm(directory, { recursive: true, force: true }); }
-});
 
 test('reset during generation cancels the job and never writes its result', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });

@@ -1,10 +1,11 @@
+import { createTestDatabase, cleanupTestDatabase, testObject } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
 import { FsrsConfigController } from '../src/fsrs/fsrs-config.controller';
@@ -13,17 +14,9 @@ import { makeFsrsService } from './helpers/fsrs-service';
 test('FSRS service persists reviews, restores cards, rejects conflicting and late events, and revisions config', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-fsrs-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(migrationsRoot, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    for (const migration of migrations) {
-      const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: sql, encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
     prisma = new PrismaClient();
     const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'edificio' } });
     const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'famiglia' } });
@@ -77,11 +70,13 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
     ]);
     assert.equal(concurrent[1].card.reps, 4);
     const beforeRollback = await service.getState(first.id);
-    await prisma.$executeRawUnsafe("CREATE TRIGGER reject_fsrs_review BEFORE INSERT ON FsrsReview WHEN NEW.reviewEventId = 'rollback' BEGIN SELECT RAISE(ABORT, 'forced'); END");
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${testObject("reject_test_write")}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced'; END $$`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER reject_fsrs_review BEFORE INSERT ON ${testObject("FsrsReview")} FOR EACH ROW WHEN (NEW."reviewEventId" = 'rollback') EXECUTE FUNCTION ${testObject("reject_test_write")}()`);
     await assert.rejects(() => service.applyReview({ reviewEventId: 'rollback', lexicalSenseId: first.id, rating: Rating.Good, reviewedAt: new Date(at.getTime() + 4 * 86_400_000) }));
     assert.deepEqual(await service.getState(first.id), beforeRollback);
     assert.equal(await prisma.fsrsReview.count({ where: { lexicalSenseId: first.id } }), 4);
-    await prisma.$executeRawUnsafe('DROP TRIGGER reject_fsrs_review');
+    await prisma.$executeRawUnsafe(`DROP TRIGGER reject_fsrs_review ON ${testObject("FsrsReview")}`);
+    await prisma.$executeRawUnsafe(`DROP FUNCTION ${testObject("reject_test_write")}()`);
 
     const repeatedAfterConfig = await service.applyReview({ reviewEventId: 'one', lexicalSenseId: first.id, rating: Rating.Good, reviewedAt: at });
     assert.deepEqual(repeatedAfterConfig, firstReview);
@@ -109,7 +104,7 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
     assert.equal((await restarted.getConfig()).revision, 2);
     assert.equal((await restarted.getReviews(first.id)).length, 4 + successes.length);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });
   }

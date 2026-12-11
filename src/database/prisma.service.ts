@@ -3,6 +3,9 @@ import { PrismaClient } from '@prisma/client';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+  constructor() {
+    super({ transactionOptions: { maxWait: 10_000, timeout: 60_000 } });
+  }
   async onModuleInit(): Promise<void> {
     await this.$connect();
   }

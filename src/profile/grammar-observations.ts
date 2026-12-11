@@ -1,10 +1,8 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { CompetenceProfile } from './profile.types';
 
-type Observation = { eventId: string; taxonomyNodeId: string; outcome: 'correct' | 'incorrect'; weight: number; mistakeCount: number; observedAt: string };
-
-export async function readGrammarProfile(db: Pick<PrismaClient, '$queryRaw'>, base: CompetenceProfile): Promise<CompetenceProfile> {
-  const observations = await db.$queryRaw<Observation[]>`SELECT * FROM "GrammarObservation" ORDER BY "observedAt", "eventId"`;
+export async function readGrammarProfile(db: Pick<PrismaClient, 'grammarObservation'>, base: CompetenceProfile): Promise<CompetenceProfile> {
+  const observations = await db.grammarObservation.findMany({ orderBy: [{ observedAt: 'asc' }, { eventId: 'asc' }] });
   const profile = structuredClone(base);
   const byId = new Map(profile.competencies.map((c) => [c.taxonomy_node_id, c]));
   const model = profile.bayesian_model;
@@ -35,5 +33,5 @@ export async function recordGrammarObservation(tx: Prisma.TransactionClient, inp
   const positive = input.correct && input.mistakeCount === 0;
   const outcome = positive ? 'correct' : 'incorrect';
   const weight = input.correct && input.mistakeCount === 1 ? 0.5 : 1;
-  await tx.$executeRaw`INSERT INTO "GrammarObservation" ("eventId", "taxonomyNodeId", "outcome", "weight", "mistakeCount", "observedAt") VALUES (${input.eventId}, ${input.taxonomyNodeId}, ${outcome}, ${weight}, ${input.mistakeCount}, ${input.observedAt.toISOString()})`;
+  await tx.grammarObservation.create({ data: { eventId: input.eventId, taxonomyNodeId: input.taxonomyNodeId, outcome, weight, mistakeCount: input.mistakeCount, observedAt: input.observedAt.toISOString() } });
 }

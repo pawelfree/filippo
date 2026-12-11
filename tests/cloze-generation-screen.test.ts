@@ -51,9 +51,11 @@ test('completed batch distinguishes failed exercise slots from meanings without 
     dom.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     const rows = [...dom.window.document.querySelectorAll('#cloze-jobs tbody tr')];
     assert.match(rows[0].textContent!, /Zakończone z błędami/);
+    assert.match(rows[0].textContent!, /Ćwiczenia dostępne dla 10 z 10 znaczeń/);
     assert.match(rows[0].textContent!, /Nie powiodło się 1 ćwiczenie: implicare/);
     assert.doesNotMatch(rows[0].textContent!, /nie zapisano poprawnego ćwiczenia/);
     assert.match(rows[1].textContent!, /nie zapisano poprawnego ćwiczenia dla: altro/);
+    assert.match(rows[1].textContent!, /Ćwiczenia dostępne dla 0 z 1 znaczeń/);
     assert.match(rows[2].textContent!, /Przerwane.*Błąd połączenia/);
     [...dom.window.document.querySelectorAll<HTMLButtonElement>('#cloze-job-tabs button')].find((button) => button.textContent?.startsWith('Zakończone z błędami'))!.click();
     assert.equal(dom.window.document.querySelectorAll('#cloze-jobs tbody tr').length, 2);

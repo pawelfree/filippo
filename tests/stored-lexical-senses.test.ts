@@ -1,3 +1,4 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { JSDOM } from 'jsdom';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { LexicalSensesService } from '../src/lexical-senses/lexical-senses.service';
 import { PrismaMeaningResultLog } from '../src/meaning-generation/prisma-meaning-result-log';
 import { PrismaMeaningJobStore } from '../src/meaning-generation/prisma-meaning-job-store';
@@ -59,17 +60,9 @@ test('paginates stored senses and applies search before pagination', async () =>
   const directory = await mkdtemp(join(tmpdir(), 'filippo-stored-pages-'));
   const databasePath = join(directory, 'test.db');
   const previousDatabaseUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${databasePath}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(migrationsRoot, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    for (const migration of migrations) {
-      const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-      const apply = spawnSync('sqlite3', [databasePath], { input: sql, encoding: 'utf8' });
-      assert.equal(apply.status, 0, apply.stderr || apply.stdout);
-    }
     prisma = new PrismaClient();
     for (let index = 0; index < 23; index += 1) {
       const word = index < 12 ? `ponte ${index}` : `casa ${index}`;
@@ -100,7 +93,7 @@ test('paginates stored senses and applies search before pagination', async () =>
     assert.equal(legacy.items[0].editable, false);
     await assert.rejects(service.list('0'), /Numer strony/);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previousDatabaseUrl;
     await rm(directory, { recursive: true, force: true });

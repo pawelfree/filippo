@@ -45,6 +45,7 @@ function renderHistory() {
     const withoutExercise = failures.filter(([key]) => !key.includes(':')).map(([id]) => item.failureLabels?.[id] || id);
     if (item.status === 'partial' && failures.length) {
       const parts: string[] = [];
+      if (Number.isInteger(item.generation?.total) && item.generation.processed === item.generation.total) parts.push(`Ćwiczenia dostępne dla ${Math.max(0, item.generation.total - withoutExercise.length)} z ${item.generation.total} znaczeń.`);
       const form = new Intl.PluralRules('pl').select(failedSlots.length);
       if (failedSlots.length) parts.push(`Nie powiodło się ${failedSlots.length} ${form === 'one' ? 'ćwiczenie' : form === 'few' ? 'ćwiczenia' : 'ćwiczeń'}: ${failedLabels.join(', ')}.`);
       if (withoutExercise.length) parts.push(`W tej paczce nie zapisano poprawnego ćwiczenia dla: ${withoutExercise.join(', ')}.`);

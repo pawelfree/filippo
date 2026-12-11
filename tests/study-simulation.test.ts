@@ -1,10 +1,11 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
 import { makeFsrsService } from './helpers/fsrs-service';
@@ -15,16 +16,9 @@ import { makeStudyService } from './helpers/study-service';
 test('simulation is deterministic, bounded by new senses, and does not write FSRS data', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-simulation-'));
   const previousUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(migrationsRoot, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    for (const migration of migrations) {
-      const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-      const result = spawnSync('sqlite3', [join(directory, 'test.db')], { input: sql, encoding: 'utf8' });
-      assert.equal(result.status, 0, result.stderr || result.stdout);
-    }
     prisma = new PrismaClient();
     const fsrs = makeFsrsService(prisma as never);
     const simulation = new FsrsSimulationAdapter(new PrismaProgressReadModel(prisma as never), fsrs);
@@ -94,7 +88,7 @@ test('simulation is deterministic, bounded by new senses, and does not write FSR
     assert.equal(larger.daily.length, 30);
     assert.equal(larger.daily.reduce((sum, day) => sum + day.newMean, 0), 102);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (previousUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousUrl;
     await rm(directory, { recursive: true, force: true });
   }

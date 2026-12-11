@@ -53,6 +53,34 @@
   color:govuk.govuk-colour("green", $variant: "shade-25");
   white-space:pre-wrap
 }
+.cloze-accents-panel {
+  margin-bottom:govuk.govuk-spacing(4);
+}
+.cloze-accents-panel > summary {
+  width:max-content;
+  max-width:100%;
+  cursor:pointer;
+  color:govuk.govuk-colour("green", $variant: "shade-25");
+  font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  font-weight:govuk.$govuk-font-weight-bold;
+  padding:govuk.govuk-spacing(1);
+}
+.cloze-accents-panel > summary:hover { text-decoration:underline }
+.cloze-accents-panel > summary:focus-visible {
+  outline:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("focus");
+  outline-offset:govuk.govuk-spacing(1);
+}
+.cloze-accents {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:govuk.govuk-spacing(1);
+  margin-top:govuk.govuk-spacing(2);
+}
+.cloze-accents .govuk-button {
+  margin:0;
+  padding:govuk.govuk-spacing(1) govuk.govuk-spacing(2);
+}
 .cloze-gap {
   width:govuk.govuk-spacing(9);
   min-width:govuk.govuk-spacing(9);
@@ -139,9 +167,23 @@
   white-space:pre;
   font:inherit
 }
+.cloze-gap-wrap-correction .cloze-gap {
+  text-align:left;
+}
+.cloze-gap-wrap-correction .cloze-gap,
+.cloze-gap-wrap-correction .cloze-typed {
+  font-kerning:none;
+  font-variant-ligatures:none;
+}
+.cloze-gap-wrap-correction .cloze-typed {
+  justify-content:flex-start;
+  box-sizing:border-box;
+  padding-inline:calc(#{govuk.$govuk-border-width-form-element} + #{govuk.govuk-spacing(1)});
+}
 .cloze-correct {
   color:govuk.govuk-colour("green", $variant: "shade-25")
 }
+.cloze-expected { color:govuk.govuk-colour("black", $variant: "tint-50") }
 .cloze-wrong {
   color:govuk.govuk-functional-colour("error");
   text-decoration:underline

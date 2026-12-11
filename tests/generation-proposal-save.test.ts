@@ -1,10 +1,11 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { JSDOM } from 'jsdom';
 import { LexicalSensesService } from '../src/lexical-senses/lexical-senses.service';
 import { PrismaMeaningResultLog } from '../src/meaning-generation/prisma-meaning-result-log';
@@ -23,16 +24,9 @@ const proposal = {
 test('saves a structurally valid proposal without an example despite evidence warnings', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-proposal-save-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(migrationsRoot, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    for (const migration of migrations) {
-      const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-      const applied = spawnSync('sqlite3', [join(directory, 'test.db')], { input: sql, encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
     prisma = new PrismaClient();
     const job = await prisma.lexicalSenseGenerationJob.create({ data: { status: 'ready', itemsJson: '["penna"]' } });
     const pending = await prisma.lexicalSenseGenerationProposal.create({ data: {
@@ -45,7 +39,7 @@ test('saves a structurally valid proposal without an example despite evidence wa
     const invalid = await prisma.lexicalSenseGenerationProposal.create({ data: { jobId: job.id, senseJson: JSON.stringify({ ...proposal, lexical_item_it: 'matita', glosses_pl: [] }) } });
     await assert.rejects(() => new LexicalSensesService(prisma as never, new OpenAiMeaningGenerator(new PrismaMeaningCatalog(prisma as never), new PrismaMeaningResultLog(prisma as never)), new PrismaMeaningCatalog(prisma as never), new PrismaMeaningJobStore(prisma as never)).saveGenerationProposal(invalid.id, { definition_pl: proposal.definition_pl }), /glosses_pl/);
   } finally {
-    await prisma?.$disconnect();
+    await prisma?.$disconnect(); await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });
   }

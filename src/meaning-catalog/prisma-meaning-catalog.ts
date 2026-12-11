@@ -63,16 +63,18 @@ export class PrismaMeaningCatalog implements MeaningCatalogPort {
     const pageSize = 10;
     const search = searchInput?.trim();
     try {
+      const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
+      const table = Prisma.raw(`"${schema.replace(/"/g, '""')}"."LexicalSense"`);
       const filter = search ? Prisma.sql`language = 'it' AND (
-        instr(lower(lexicalItem), lower(${search})) > 0 OR
-        instr(lower(definition), lower(${search})) > 0 OR
-        instr(lower(CASE WHEN json_valid(detailsJson) THEN json_extract(detailsJson, '$.definition_pl') ELSE '' END), lower(${search})) > 0
+        position(lower(${search}) in lower("lexicalItem")) > 0 OR
+        position(lower(${search}) in lower(definition)) > 0 OR
+        position(lower(${search}) in lower(CASE WHEN pg_input_is_valid("detailsJson", 'json') THEN COALESCE("detailsJson"::json->>'definition_pl', '') ELSE '' END)) > 0
       )` : Prisma.sql`language = 'it'`;
-      const [{ total: count }] = await this.prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`SELECT count(*) AS total FROM "LexicalSense" WHERE ${filter}`);
+      const [{ total: count }] = await this.prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`SELECT count(*) AS total FROM ${table} WHERE ${filter}`);
       const total = Number(count);
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
       const page = Math.min(requestedPage, totalPages);
-      const ids = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM "LexicalSense" WHERE ${filter} ORDER BY createdAt DESC, id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`);
+      const ids = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM ${table} WHERE ${filter} ORDER BY "createdAt" DESC, id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`);
       const byId = await this.prisma.lexicalSense.findMany({ where: { id: { in: ids.map((item) => item.id) } } });
       const recordsById = new Map(byId.map((record) => [record.id, record]));
       const records = ids.map(({ id }) => recordsById.get(id)).filter((record): record is LexicalSense => !!record);

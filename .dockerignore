@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!tsconfig*.json
+!src/
+!src/**
+!public/
+!public/**
+!scripts/
+!scripts/**
+!prisma/
+!prisma/postgres/
+!prisma/postgres/**
+!.ai/
+!.ai/docs/
+!.ai/docs/**

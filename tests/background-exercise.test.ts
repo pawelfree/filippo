@@ -1,3 +1,4 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -5,11 +6,13 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { Rating } from 'ts-fsrs';
 import { BackgroundExerciseWorker } from '../src/exercise-generation/background-exercise.worker';
 import { PrismaBackgroundBatchStore } from '../src/exercise-generation/prisma-background-batch-store';
 import { BackgroundResponseUnavailable } from '../src/exercise-generation/exercise-generator.port';
+import { ExerciseGenerator } from '../src/exercise-generation/openai-exercise-generator';
+import { PrismaGenerationContext } from './helpers/prisma-generation-context';
 import { ClozeService } from '../src/cloze/cloze.service';
 import { PrismaExerciseJobStore } from '../src/cloze/prisma-exercise-job-store';
 import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-generation.worker';
@@ -23,19 +26,14 @@ import { makeFsrsService } from './helpers/fsrs-service';
 import { makeStudyService } from './helpers/study-service';
 
 const validInput = { prepare: async () => ({ lexical_senses: [] }) };
-const migrationRoot = join(process.cwd(), 'prisma', 'migrations');
 async function database(fn: (prisma: PrismaClient) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-assignment-'));
   const oldUrl = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  await createTestDatabase();
   let prisma: PrismaClient | undefined;
   try {
-    for (const migration of (await readdir(migrationRoot, { withFileTypes: true })).filter((x) => x.isDirectory()).map((x) => x.name).sort()) {
-      const result = spawnSync('sqlite3', [join(directory, 'test.db')], { input: await readFile(join(migrationRoot, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-      assert.equal(result.status, 0, result.stderr);
-    }
     prisma = new PrismaClient(); await fn(prisma);
-  } finally { await prisma?.$disconnect(); if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl; await rm(directory, { recursive: true, force: true }); }
+  } finally { await prisma?.$disconnect(); await cleanupTestDatabase(); if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl; await rm(directory, { recursive: true, force: true }); }
 }
 function exercise(id: string, position: number) {
   return { exercise_id: `${id}-${position}`, task_type: 'fill_blank', lexical_sense_id: id, prompt: [{ text: 'La ' }, { gap_id: 'word' }, { text: ' è breve.' }], sentence_pl: 'Przerwa jest krótka.', hints: [], intent: 'practice', difficulty: 'easy', gaps: ['word'], answer_keys: { main: { fragments: { word: 'tregua' } } }, success_checks_by_answer_key: { main: [{ taxonomy_node_id: 'CAT-01-CON-02-VAR-002', evidence_class: 'direct' }] }, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-02-VAR-002' } };
@@ -63,6 +61,30 @@ test('background generation visits zero-exercise meanings in batches of at most 
   assert.equal(await prisma.clozeExercise.count(), 93);
   await worker.runCycle();
   assert.equal(batches.length, 3);
+}));
+
+test('a partially invalid OpenAI batch saves valid meanings and retries only missing ones', async () => database(async (prisma) => {
+  const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'one', definition: 'x' } });
+  const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'two', definition: 'y' } });
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldInfo = console.info;
+  process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
+  const entries = [first.id, second.id].map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => {
+    const { answer_keys, success_checks_by_answer_key, primary_grammar_target, ...rest } = exercise(id, position);
+    return { position, exercise: { ...rest, sentence_pl: id === second.id ? '' : rest.sentence_pl, answer: { fragments: [{ gap_id: 'word', word: answer_keys.main.fragments.word }], observations: success_checks_by_answer_key.main }, primary_grammar_target: { ...primary_grammar_target, aspect_id: null, case_id: null } } };
+  }) }));
+  globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'completed', output_text: JSON.stringify({ results: [entries[0], entries[0], entries[1]] }) }) })) as typeof fetch;
+  try {
+    const generator = new ExerciseGenerator(validInput as never, new PrismaGenerationContext(prisma as never), new ExerciseContentValidator());
+    const store = new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator());
+    const worker = new BackgroundExerciseWorker(store, generator, validInput);
+    await worker.runCycle();
+    assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: first.id } }), 4);
+    assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: second.id } }), 0);
+    const batch = await prisma.backgroundExerciseBatch.findFirstOrThrow();
+    assert.equal(batch.status, 'partial');
+    assert.ok(JSON.parse(batch.failuresJson)[second.id]);
+    assert.deepEqual(await store.missingSenseIds([], 10), [second.id]);
+  } finally { globalThis.fetch = oldFetch; console.info = oldInfo; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
 }));
 
 test('saved OpenAI response id is resumed after interruption without another submission', async () => database(async (prisma) => {

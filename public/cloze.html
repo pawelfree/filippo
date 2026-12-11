@@ -59,7 +59,31 @@
           <p id="cloze-polish" class="cloze-polish"></p>
           <p class="cloze-label">Uzupełnij zdanie po włosku</p>
           <form id="cloze-answer-form">
+            <p id="cloze-correction-note" hidden>Odpowiedź była błędna. Przepisz szary tekst, aby przejść do oceny.</p>
             <div id="cloze-prompt" class="cloze-prompt"></div>
+            <details id="cloze-accents-panel" class="cloze-accents-panel">
+              <summary>Włoskie znaki</summary>
+              <div id="cloze-accents" class="cloze-accents" role="group" aria-label="Włoskie litery z akcentem">
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="à">à</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="è">è</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="é">é</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="ì">ì</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="í">í</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="ò">ò</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="ó">ó</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="ù">ù</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="ú">ú</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="À">À</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="È">È</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="É">É</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="Ì">Ì</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="Í">Í</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="Ò">Ò</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="Ó">Ó</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="Ù">Ù</button>
+              <button type="button" class="govuk-button govuk-button--secondary" data-accent="Ú">Ú</button>
+              </div>
+            </details>
             <button id="cloze-submit" type="submit">Gotowe</button>
           </form>
           <div id="cloze-feedback" class="cloze-feedback" role="status" aria-live="polite" hidden>

@@ -4,7 +4,23 @@ Aplikacja do nauki włoskich słów i wyrażeń z ćwiczeniami cloze, powtórkam
 
 ## Uruchomienie
 
-Wymagany Node.js 20 lub nowszy. Uruchom z katalogu głównego repozytorium:
+### Docker
+
+Zainstaluj i uruchom Docker Desktop. W katalogu projektu utwórz plik `.env` na podstawie `.env.example`, jeśli jeszcze go nie masz, i ustaw w nim `OPENAI_API_KEY`, aby korzystać z generowania. Klucz jest przekazywany do kontenera podczas uruchomienia, nie jest wbudowany w obraz.
+
+Zatrzymaj poprzednią instancję aplikacji, a następnie uruchom:
+
+```sh
+docker compose up -d --build
+```
+
+Aplikacja działa pod `http://localhost:3000/`. Do zatrzymania służy `docker compose down`; ponowne uruchomienie to `docker compose up -d`. Po zmianach kodu użyj ponownie `docker compose up -d --build`. Stan można sprawdzić przez `docker compose ps`, a komunikaty przez `docker compose logs -f`.
+
+Migracje nie są wykonywane przy starcie aplikacji. Jeśli schemat bazy wymaga aktualizacji, uruchom je osobno przez `docker compose run --rm filippo npm run db:migrate`. Jeśli port 3000 jest zajęty, wybierz inny, np. `FILIPPO_PORT=3001 docker compose up -d --build`.
+
+### Bez Dockera
+
+Wymagany Node.js 24 lub nowszy. Uruchom z katalogu głównego repozytorium:
 
 ```sh
 npm install
@@ -30,16 +46,9 @@ Dane źródłowe i schematy JSON znajdują się w `.ai/docs/`. Przy uruchomieniu
 
 ## Baza danych
 
-Aplikacja używa SQLite przez Prisma. Skopiuj `.env.example` do `.env`, a następnie wygeneruj klienta i utwórz bazę:
+Filippo korzysta z PostgreSQL, w tym Neon. Ustaw w `.env` pulowany `DATABASE_URL` oraz bezpośredni `DATABASE_URL_UNPOOLED` dla migracji. Oba adresy zawierają dane dostępowe; nie zapisuj ich w repozytorium.
 
-```sh
-cp .env.example .env
-npm install
-npm run db:generate
-npm run db:migrate
-```
-
-Domyślny plik bazy to `prisma/dev.db`. Schemat przechowuje sensy leksykalne, wygenerowane zadania, stan FSRS per użytkownik i sens oraz historię powtórek. Zmiany modelu wprowadzaj przez `npm run db:migrate:dev -- --name opis-zmiany`, a wdrożone migracje stosuj przez `npm run db:migrate`.
+Uruchom `npm run db:generate`, aby wygenerować klienta Prisma, oraz `npm run db:migrate`, aby zastosować migracje. Schemat i migracje są w `prisma/postgres/`. Docker Compose pobiera konfigurację z `.env`; po zmianie adresu bazy lub kodu przebuduj i uruchom kontener ponownie.
 
 Propozycje i identyfikatory weryfikacji są przechowywane w pamięci serwera przez ograniczony czas. Po restarcie trzeba ponowić weryfikację i generowanie. Ponowny zapis tego samego znaczenia nie tworzy drugiego rekordu.
 
@@ -48,6 +57,46 @@ Propozycje i identyfikatory weryfikacji są przechowywane w pamięci serwera prz
 - `npm test`
 - `npm run build`
 - `npm start` (po zbudowaniu)
+
+Testy bazodanowe wymagają oddzielnej gałęzi Neon. W `.env.test.local` ustaw `TEST_DATABASE_URL` (połączenie pulowane) oraz `TEST_DATABASE_URL_UNPOOLED` (bezpośrednie), oba dla tej samej gałęzi testowej; w `.env` pozostaje `DATABASE_URL` aplikacji. Pliki zawierają dane dostępowe i nie należą do repozytorium. Testy odrzucają endpoint aplikacji, tworzą osobny schemat dla każdego przypadku, stosują aktualne migracje PostgreSQL i usuwają schemat po zakończeniu. Wymagają sieci i mogą trwać dłużej niż testy bez bazy. Przerwanie procesu może pozostawić schematy o nazwach zaczynających się od `test_` na gałęzi testowej.
+
+## Automatyczne wdrażanie do Google Cloud
+
+Push do `main` uruchamia [GitHub Actions](.github/workflows/deploy.yml), które pobiera adresy baz z Secret Managera i wykonuje pełny zestaw `npm test` na gałęzi testowej Neon. Dopiero po powodzeniu testów uruchamia [Cloud Build](cloudbuild.yaml): sprawdzenie adresów baz, budowę i publikację obrazu, migrację w pojedynczym zadaniu Cloud Run oraz wdrożenie aplikacji z wymaganym IAP. Błąd testów lub migracji zatrzymuje dalsze etapy. Aplikacja ani Docker Compose nie uruchamiają migracji przy starcie.
+
+Wyniki testów i wdrożenia są widoczne w GitHub Actions, a przebieg budowania i wdrożenia również w Cloud Build. Kolejne uruchomienia workflow są kolejkowane, aby nie przerywać trwającej migracji lub wdrożenia. Workflow uruchamia się po pushu do `main`; nie uruchamia się na pull requestach ani po pushach do innych gałęzi. Bezpośrednie uruchomienie Cloud Build omija testy GitHub Actions i nie jest obsługiwaną ścieżką wdrożenia.
+
+### Jednorazowa konfiguracja
+
+- Przygotuj projekt GCP z aktywnym rozliczaniem oraz usługami Cloud Build, Artifact Registry, Cloud Run, Secret Manager, IAM Credentials, Security Token Service i IAP. Utwórz repozytorium obrazów Docker w wybranym regionie.
+- Skonfiguruj Workload Identity Federation dla GitHub Actions i konto usługi, pod które GitHub będzie się uwierzytelniał. Ogranicz provider do tego repozytorium i `refs/heads/main`, najlepiej po niezmiennym `repository_id`. Przypisz uprawnienie `roles/iam.workloadIdentityUser` do konta usługi GitHub dla tego repozytorium. Nie twórz pliku klucza konta usługi. Zobacz [instrukcję Google](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
+- Utwórz osobne konto Cloud Build i konto uruchamiające aplikację oraz migracje. Konto GitHub potrzebuje odczytu czterech sekretów z adresami baz, uprawnień do uruchomienia Cloud Build, przesłania źródeł do bucketa i odczytu logów oraz użycia konta Cloud Build. Konto Cloud Build wymaga zapisu logów i obrazów, odczytu adresów baz, wdrażania Cloud Run oraz używania konta aplikacji. Konto aplikacji musi móc odczytać potrzebne sekrety.
+- Utwórz w Secret Managerze sekrety `filippo-database-url`, `filippo-database-url-unpooled`, `filippo-openai-api-key`, `filippo-test-database-url` i `filippo-test-database-url-unpooled`. Pierwsze dwa adresy dotyczą bazy aplikacji, dwa ostatnie muszą wskazywać odrębną gałąź testową Neon. Nie umieszczaj wartości sekretów w Git ani w zmiennych GitHub.
+- Skonfiguruj IAP i uprawnienie dostępu dla swojego konta Google. Przy projekcie bez organizacji pierwsza konfiguracja OAuth może wymagać konsoli Google Cloud. Skrypt nadaje agentowi IAP uprawnienie wywoływania usługi; dostęp użytkownika należy skonfigurować osobno.
+- W ustawieniach repozytorium GitHub, w **Settings → Secrets and variables → Actions → Variables**, ustaw:
+
+Dla repozytorium `pawelfree/filippo` identyfikator repozytorium to `1432412034`, a identyfikator właściciela to `737267`. Przykładowy warunek providera WIF ograniczający dostęp do pushów z `main`:
+
+```text
+assertion.repository_id == '1432412034' && assertion.repository_owner_id == '737267' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'push' && assertion.workflow_ref == 'pawelfree/filippo/.github/workflows/deploy.yml@refs/heads/main'
+```
+
+Zmienne repozytorium:
+
+| Zmienna | Wartość |
+| --- | --- |
+| `GCP_PROJECT_ID` | Identyfikator projektu GCP |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Pełna nazwa skonfigurowanego providera |
+| `GCP_GITHUB_SERVICE_ACCOUNT` | Adres konta usługi używanego przez GitHub Actions |
+| `GCP_BUILD_SERVICE_ACCOUNT` | Adres konta wykonującego Cloud Build |
+| `GCP_RUNTIME_SERVICE_ACCOUNT` | Adres konta aplikacji i migracji |
+| `GCP_REGION` | Opcjonalnie; domyślnie `europe-west1` |
+| `GCP_CLOUD_RUN_SERVICE` | Opcjonalnie; domyślnie `filippo` |
+| `GCP_ARTIFACT_REPOSITORY` | Opcjonalnie; domyślnie `filippo` |
+
+Po skonfigurowaniu GCP i zmiennych GitHub workflow musi zostać włączony do gałęzi `main`; dopiero push zawierający te pliki może uruchomić automatyzację. Sprawdź przebieg w zakładce **Actions** oraz dostęp do wdrożonej usługi swoim i nieuprawnionym kontem.
+
+Przed użyciem do codziennej nauki trzeba osobno dostosować generowanie w tle i stan przechowywany w pamięci do restartów i wielu instancji Cloud Run. Proces wdrożenia nie rozwiązuje jeszcze tych kwestii. Powrót do poprzedniego obrazu nie cofa zmian schematu bazy. Przerwanie workflow GitHub nie musi zatrzymać już rozpoczętego Cloud Build; przed ponowieniem sprawdź stan poprzedniego builda.
 
 Kod przeglądarki jest w `src/browser/*.ts`. `npm run build` kompiluje go do `dist/browser/*.js`, a Nest udostępnia wynik pod `/assets/`. `npm run start:dev` kompiluje skrypty przy starcie; po zmianie kodu przeglądarki uruchom to polecenie ponownie.
 

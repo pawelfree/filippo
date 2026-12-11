@@ -2,8 +2,9 @@ node_modules/
 dist/
 .DS_Store
 .env
-prisma/dev.db
-prisma/dev.db-journal
+.env.test.local
+gha-creds-*.json
 .ai/qa/artifacts_*/
 .ai/qa/test-env.json
 .ai/qa/test-env.env
+.neon

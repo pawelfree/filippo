@@ -30,7 +30,7 @@ import { MEANING_GENERATOR } from '../src/meaning-generation/meaning-generator.p
 
 @Module({
   controllers: [TaxonomyController, ProfileController],
-  providers: [TaxonomyService, { provide: GRAMMAR_TAXONOMY, useExisting: TaxonomyService }, ProfileService, { provide: PrismaService, useValue: { $queryRaw: async () => [] } }],
+  providers: [TaxonomyService, { provide: GRAMMAR_TAXONOMY, useExisting: TaxonomyService }, ProfileService, { provide: PrismaService, useValue: { grammarObservation: { findMany: async () => [] } } }],
 })
 class ProfileContextModule {}
 

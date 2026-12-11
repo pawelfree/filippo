@@ -1,3 +1,4 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -17,7 +18,7 @@ const sense = (item: string, italian: string, polish: string) => ({
 });
 
 async function waitFor(predicate: () => boolean | Promise<boolean>): Promise<void> {
-  for (let attempt = 0; attempt < 150; attempt += 1) {
+  for (let attempt = 0; attempt < 1500; attempt += 1) {
     if (await predicate()) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -26,23 +27,12 @@ async function waitFor(predicate: () => boolean | Promise<boolean>): Promise<voi
 
 test('user reviews existing senses, corrects a generated sense, and saves only the selection', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-lexical-'));
-  const databaseUrl = `file:${join(directory, 'test.db')}`;
   process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION = '1';
-  process.env.DATABASE_URL = databaseUrl;
+  await createTestDatabase();
   process.env.OPENAI_API_KEY = 'test-key';
   process.env.OPENAI_MODEL = 'test-model';
-  const migrationsRoot = join(process.cwd(), 'prisma', 'migrations');
-  const migrations = (await readdir(migrationsRoot, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  for (const migration of migrations) {
-    const sql = await readFile(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
-    const apply = spawnSync('sqlite3', [join(directory, 'test.db')], { input: sql, encoding: 'utf8' });
-    assert.equal(apply.status, 0, apply.stderr || apply.stdout);
-  }
 
-  const { PrismaClient } = await import('@prisma/client');
+  const { PrismaClient } = await import('./helpers/neon-test-database');
   const prisma = new PrismaClient();
   await prisma.lexicalSense.create({ data: {
     lexicalItem: 'casa', definition: 'edificio abitativo',
@@ -182,6 +172,7 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
     await app.close();
     openai.close();
     await prisma.$disconnect();
+    await cleanupTestDatabase();
     await rm(directory, { recursive: true, force: true });
   }
 });

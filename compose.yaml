@@ -1,0 +1,12 @@
+services:
+  filippo:
+    build: .
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      TZ: Europe/Warsaw
+      FILIPPO_DISABLE_BACKGROUND_GENERATION: "${FILIPPO_DISABLE_BACKGROUND_GENERATION:-0}"
+    ports:
+      - "127.0.0.1:${FILIPPO_PORT:-3000}:3000"
+    restart: unless-stopped

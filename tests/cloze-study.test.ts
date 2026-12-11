@@ -6,7 +6,6 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
 import { Rating } from 'ts-fsrs';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -20,6 +19,7 @@ import { MEANING_CATALOG } from '../src/meaning-catalog/meaning-catalog.port';
 import { ClozeService } from '../src/cloze/cloze.service';
 import { PrismaGenerationContext } from './helpers/prisma-generation-context';
 import { ExerciseGenerator } from '../src/exercise-generation/openai-exercise-generator';
+import { splitMultiwordGaps } from '../src/exercise-generation/split-multiword-gaps';
 import { FsrsReviewScheduler } from '../src/review-scheduler/fsrs-review-scheduler';
 import { PrismaExerciseJobStore } from '../src/cloze/prisma-exercise-job-store';
 import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-generation.worker';
@@ -82,44 +82,6 @@ test('generation taxonomy includes every grammar target without editorial metada
   assert.equal('mapping_status' in projected.variants[0].cefr, false);
 });
 
-test('migration keeps old AI jobs while excluding ready sessions that only reused exercises', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'filippo-cloze-job-backfill-'));
-  const database = join(directory, 'test.db');
-  try {
-    const root = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    const newest = '20261103200000_cloze_generation_jobs';
-    for (const migration of migrations.filter((name) => name < newest)) {
-      const applied = spawnSync('sqlite3', ['-bail', database], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-      assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    }
-    const fixture = `
-      INSERT INTO "LexicalSense" ("id", "lexicalItem", "definition", "updatedAt") VALUES ('sense', 'tregua', 'pausa', 1000);
-      INSERT INTO "LexicalSense" ("id", "lexicalItem", "definition", "updatedAt") VALUES ('sense2', 'pausa', 'interruzione', 1000);
-      INSERT INTO "ClozeExercise" ("id", "lexicalSenseId", "position", "contentJson", "createdAt") VALUES ('old', 'sense', 1, '{}', 1000);
-      INSERT INTO "ClozeExercise" ("id", "lexicalSenseId", "position", "contentJson", "createdAt") VALUES ('generated', 'sense', 2, '{}', 3000);
-      INSERT INTO "ClozeExercise" ("id", "lexicalSenseId", "position", "contentJson", "createdAt") VALUES ('generated2', 'sense2', 1, '{}', 3000);
-      INSERT INTO "ClozeSession" ("id", "selectedIdsJson", "exerciseIdsJson", "status", "generationProcessed", "createdAt", "updatedAt") VALUES
-        ('reuse', '["sense"]', '{"sense":"old"}', 'ready', 1, 2000, 2000),
-        ('ai', '["sense"]', '{"sense":"generated"}', 'ready', 1, 2000, 3000),
-        ('mixed', '["sense","sense2"]', '{"sense":"old","sense2":"generated2"}', 'ready', 2, 2000, 3000),
-        ('queued', '["sense"]', '{}', 'queued', 0, 2000, 2000);
-    `;
-    const seeded = spawnSync('sqlite3', [database], { input: fixture, encoding: 'utf8' });
-    assert.equal(seeded.status, 0, seeded.stderr || seeded.stdout);
-    const applied = spawnSync('sqlite3', ['-bail', database], { input: await readFile(join(root, newest, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-    assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    const result = spawnSync('sqlite3', [database, 'SELECT id || ":" || generationRequested FROM ClozeSession ORDER BY id'], { encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.deepEqual(result.stdout.trim().split('\n'), ['ai:1', 'mixed:1', 'queued:1', 'reuse:0']);
-    const countMigration = '20261103210000_cloze_missing_generation_total';
-    const counted = spawnSync('sqlite3', ['-bail', database], { input: await readFile(join(root, countMigration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-    assert.equal(counted.status, 0, counted.stderr || counted.stdout);
-    const progress = spawnSync('sqlite3', [database, 'SELECT generationTotal || ":" || generationProcessed FROM ClozeSession WHERE id = "mixed"'], { encoding: 'utf8' });
-    assert.equal(progress.stdout.trim(), '1:1');
-  } finally { await rm(directory, { recursive: true, force: true }); }
-});
-
 test('generation call validates a four-slot batch with Polish sentences', async () => {
   const oldFetch = globalThis.fetch;
   const oldInfo = console.info;
@@ -136,7 +98,7 @@ test('generation call validates a four-slot batch with Polish sentences', async 
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua', part_of_speech: 'noun', definition_it: 'pausa', definition_pl: 'wytchnienie', usage: { register: 'neutral', patterns_it: [], collocations_it: [], constraints_pl: [] } }] }) };
-    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [{ eventId: 'grammar-1', taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'incorrect', weight: 0.5, mistakeCount: 1, observedAt: '2026-12-09T12:00:00.000Z' }] } as never), new ExerciseContentValidator());
+    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [{ eventId: 'grammar-1', taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'incorrect', weight: 0.5, mistakeCount: 1, observedAt: '2026-12-09T12:00:00.000Z' }] } } as never), new ExerciseContentValidator());
     const result = await service.generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.match(request.instructions, /sentence_pl/);
@@ -157,15 +119,67 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     assert.ok(partial.results[0].slots[1].exercise);
     delete (batch.results[0].slots[0].exercise.primary_grammar_target as any).case_id;
     (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative = { fragments: { word: 'pausa' } };
-    await assert.rejects(() => service.generate([id]), { status: 502 });
+    assert.ok((await service.generate([id])).results[0].slots[0].failure);
     delete (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative;
     delete batch.results[0].slots[0].exercise.sentence_pl;
-    await assert.rejects(() => service.generate([id]), { status: 502 });
+    assert.ok((await service.generate([id])).results[0].slots[0].failure);
   } finally {
     globalThis.fetch = oldFetch;
     console.info = oldInfo;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey;
   }
+});
+
+test('generator salvages valid slots from duplicated and incomplete meaning results', async () => {
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldInfo = console.info;
+  process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
+  const first = { lexical_sense_id: 'a', slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise('a', position) })) };
+  const second = { lexical_sense_id: 'b', slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise('b', position) })) };
+  first.slots[0].exercise.prompt.push({ text: '' });
+  second.slots[1].exercise.sentence_pl = '';
+  const wire = wireBatch({ results: [first, first, second, { lexical_sense_id: 'foreign', slots: [] }] });
+  globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'completed', output_text: JSON.stringify(wire) }) })) as typeof fetch;
+  const service = new ExerciseGenerator({ prepare: async () => ({ lexical_senses: [] }) } as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
+  try {
+    const result = await service.generate(['a', 'b', 'missing']);
+    assert.deepEqual(result.results.map((item) => item.lexical_sense_id), ['a', 'b', 'missing']);
+    assert.equal(result.results[0].slots.filter((slot) => slot.exercise).length, 4);
+    assert.ok(result.results[0].slots[0].exercise?.prompt.every((part) => !('text' in part) || part.text !== ''));
+    assert.ok(result.results[1].slots[1].failure);
+    assert.ok(result.results[1].slots[0].exercise);
+    assert.equal(result.results[2].slots.filter((slot) => slot.failure).length, 4);
+  } finally { globalThis.fetch = oldFetch; console.info = oldInfo; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
+});
+
+test('generator splits a multiword answer into adjacent word gaps without changing the sentence', async () => {
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldInfo = console.info;
+  process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
+  const base = exercise('a', 1);
+  base.prompt = [{ text: 'Scusa, ' }, { gap_id: 'word' }, { text: ' e non posso rispondere.' }];
+  base.answer_keys.main.fragments.word = 'ho le mani impedite';
+  const wire = wireBatch({ results: [{ lexical_sense_id: 'a', slots: [{ position: 1, exercise: base }, ...[2, 3, 4].map((position) => ({ position, exercise: exercise('a', position) }))] }] });
+  globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'completed', output_text: JSON.stringify(wire) }) })) as typeof fetch;
+  const service = new ExerciseGenerator({ prepare: async () => ({ lexical_senses: [] }) } as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
+  try {
+    const result = await service.generate(['a']);
+    const normalized = result.results[0].slots[0].exercise!;
+    assert.ok(normalized);
+    assert.deepEqual(normalized.gaps, ['word', 'word_2', 'word_3', 'word_4']);
+    assert.deepEqual(Object.values(normalized.answer_keys.main.fragments), ['ho', 'le', 'mani', 'impedite']);
+    assert.equal(normalized.prompt.map((part) => 'text' in part ? part.text : normalized.answer_keys.main.fragments[part.gap_id]).join(''), 'Scusa, ho le mani impedite e non posso rispondere.');
+  } finally { globalThis.fetch = oldFetch; console.info = oldInfo; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
+});
+
+test('multiword splitting preserves existing IDs and refuses ambiguous gap mappings', () => {
+  const item = exercise('a', 1);
+  item.gaps = ['word', 'word_2'];
+  item.prompt = [{ gap_id: 'word' }, { text: ' e ' }, { gap_id: 'word_2' }];
+  item.answer_keys.main.fragments = { word: 'le mani', word_2: 'casa' } as any;
+  const result = splitMultiwordGaps(item);
+  assert.deepEqual(result.gaps, ['word', 'word_2_', 'word_2']);
+  assert.equal(result.answer_keys.main.fragments.word_2, 'casa');
+  item.prompt = [{ gap_id: 'word' }, { text: ' ' }, { gap_id: 'word' }];
+  assert.equal(splitMultiwordGaps(item), item);
 });
 
 test('cloze generation retrieves a completed background response before validating exercises', async () => {
@@ -190,7 +204,7 @@ test('cloze generation retrieves a completed background response before validati
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
-    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
     const result = await service.generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.deepEqual(calls.map((call) => call.method), ['POST', 'GET', 'GET']);
@@ -210,7 +224,7 @@ test('cloze generation distinguishes rejected API keys, exhausted quota and tran
   const logs: unknown[][] = [];
   const id = 'sense-test';
   const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'pagnotta' }] }) };
-  const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+  const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
   const generate = () => service.generate([id]);
   process.env.OPENAI_API_KEY = 'test-key';
   console.error = (...args: unknown[]) => { logs.push(args); };
@@ -244,7 +258,7 @@ test('generator persists an OpenAI response id and resumes using GET without ano
   }) as typeof fetch;
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
-    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+    const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
     await service.generate([id], { onResponseId: async (value) => { persisted = value; } });
     assert.equal(persisted, 'resp-saved');
     const result = await service.generate([id], { responseId: persisted });
@@ -256,7 +270,7 @@ test('generator persists an OpenAI response id and resumes using GET without ano
 test('generator handles a refused or incomplete structured response', async () => {
   const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldInfo = console.info;
   process.env.OPENAI_API_KEY = 'test-key'; console.info = () => {};
-  const service = new ExerciseGenerator({ prepare: async () => ({ lexical_senses: [] }) } as never, new PrismaGenerationContext({ $queryRaw: async () => [] } as never), new ExerciseContentValidator());
+  const service = new ExerciseGenerator({ prepare: async () => ({ lexical_senses: [] }) } as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
   try {
     globalThis.fetch = (async () => ({ ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'refusal', refusal: 'no' }] }] }) })) as typeof fetch;
     await assert.rejects(() => service.generate(['s']), /odmówiło/);

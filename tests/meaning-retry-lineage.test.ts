@@ -1,25 +1,20 @@
+import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './helpers/neon-test-database';
 import { PrismaMeaningJobStore } from '../src/meaning-generation/prisma-meaning-job-store';
 
 test('retry lineage blocks duplicates while independent identical batches remain retryable', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-retry-'));
   const previous = process.env.DATABASE_URL;
   const database = join(directory, 'test.db');
-  process.env.DATABASE_URL = `file:${database}`;
+  await createTestDatabase();
   let db: PrismaClient | undefined;
   try {
-    const root = join(process.cwd(), 'prisma', 'migrations');
-    const migrations = (await readdir(root, { withFileTypes: true })).filter((x) => x.isDirectory()).map((x) => x.name).sort();
-    for (const migration of migrations) {
-      const result = spawnSync('sqlite3', ['-bail', database], { input: await readFile(join(root, migration, 'migration.sql'), 'utf8'), encoding: 'utf8' });
-      assert.equal(result.status, 0, result.stderr);
-    }
     db = new PrismaClient();
     const store = new PrismaMeaningJobStore(db as never);
     const first = await db.lexicalSenseGenerationJob.create({ data: { status: 'failed', itemsJson: '["casa"]' } });
@@ -37,7 +32,7 @@ test('retry lineage blocks duplicates while independent identical batches remain
     const independentRetry = await store.retry(independent.id);
     assert.equal((await db.lexicalSenseGenerationJob.findUniqueOrThrow({ where: { id: independentRetry.id } })).retryOfId, independent.id);
   } finally {
-    await db?.$disconnect();
+    await db?.$disconnect(); await cleanupTestDatabase();
     if (previous === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previous;
     await rm(directory, { recursive: true, force: true });
   }

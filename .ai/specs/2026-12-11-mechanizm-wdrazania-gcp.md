@@ -13,14 +13,15 @@ Push do gałęzi main uruchamia proces, który sprawdza kod i buduje wersjonowan
 Konfiguracja GitHub Actions i Cloud Build, uruchomienie migracji niezależnie od aplikacji, bezpieczne przekazanie sekretów, dokumentacja konfiguracji GCP oraz odpowiednie weryfikacje. Dostosowanie zadań w tle jest osobnym etapem; nie jest to wdrożenie produkcyjne.
 
 ## Kryteria akceptacji
-- [x] Konfiguracja uruchamia GitHub Actions po pushu do main, wykonuje testy i wywołuje wdrożenie tylko po ich powodzeniu; testy są izolowane od bazy aplikacji.
+- [x] Konfiguracja uruchamia GitHub Actions po pushu do main, wykonuje testy bez uwierzytelnienia do GCP i wywołuje wdrożenie tylko po ich powodzeniu; testy są izolowane od bazy aplikacji.
 - [x] Migracje są osobnym zadaniem, obraz aplikacji nie uruchamia ich przy każdym starcie.
-- [x] Obraz jest wersjonowany; usługa wymaga IAP, bez ujawniania sekretów.
+- [x] Obraz jest wersjonowany, a sekrety nie są umieszczane w kodzie.
+- [ ] Uzgodniono sposób zabezpieczenia usługi; istniejący skrypt wymusza IAP, którego użytkownik nie wskazał jako wymaganego.
 - [x] Opisano konfigurację, wymagane uprawnienia, uruchomienie, weryfikację i ograniczenia.
 - [x] Przeprowadzono dostępne testy; brak dostępu do GCP lub niewdrożone elementy są jawne.
 - [ ] Zweryfikowano rzeczywisty przebieg Cloud Build, migrację i dostęp IAP w skonfigurowanym projekcie GCP.
 
 ## Otwarte pytania
-Identyfikator projektu GCP, tożsamość Workload Identity Federation i konta usług muszą być skonfigurowane przed uruchomieniem w GitHub.
+Identyfikator projektu GCP, tożsamość Workload Identity Federation i konta usług muszą być skonfigurowane przed wdrożeniem. Sposób dostępu do usługi wymaga decyzji użytkownika; obecny skrypt zawiera IAP, ale użytkownik go nie wymagał.
 
 [Dziennik](../runs/2026-12-11-mechanizm-wdrazania-gcp.md).

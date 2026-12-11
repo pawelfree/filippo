@@ -1,31 +1,31 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 
-test('push to main triggers a serialized deployment with keyless Google authentication', () => {
+test('Neon tests do not depend on Google authentication and must pass before deployment', () => {
   const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
   assert.deepEqual(workflow.on, { push: { branches: ['main'] } });
   assert.equal(workflow.concurrency.group, 'filippo-cloud-run');
   assert.equal(workflow.concurrency.queue, 'max');
-  assert.equal(workflow.permissions.contents, 'read');
-  assert.equal(workflow.permissions['id-token'], 'write');
-  const steps = workflow.jobs['build-test-deploy'].steps;
-  assert.match(steps[0].uses, /^actions\/checkout@/);
-  const auth = steps.find((step: any) => step.id === 'auth');
-  assert.match(auth.uses, /^google-github-actions\/auth@/);
-  assert.equal(auth.with.token_format, 'access_token');
-  const secretStep = steps.find((step: any) => step.id === 'database-secrets');
-  assert.match(secretStep.uses, /^google-github-actions\/get-secretmanager-secrets@/);
-  const testIndex = steps.findIndex((step: any) => step.name === 'Run tests on the Neon test branch');
-  const deployIndex = steps.findIndex((step: any) => step.name === 'Build and deploy with Cloud Build');
-  assert.ok(testIndex >= 0 && deployIndex > testIndex);
-  assert.match(steps[testIndex].run, /npm test/);
-  assert.match(steps[testIndex].run, /check-deploy-databases\.cjs/);
-  const submit = steps[deployIndex];
-  assert.match(submit.run, /gcloud builds submit/);
-  assert.match(submit.run, /--config=cloudbuild\.yaml/);
-  assert.equal(submit.env.CLOUDSDK_AUTH_ACCESS_TOKEN, '${{ steps.auth.outputs.access_token }}');
+  const testJob = workflow.jobs.test;
+  const deployJob = workflow.jobs.deploy;
+  assert.ok(testJob, 'a separate test job is required');
+  assert.ok(deployJob, 'a separate deployment job is required');
+  assert.equal(deployJob.needs, 'test');
+  assert.equal(testJob.permissions['id-token'], undefined);
+  assert.equal(deployJob.permissions['id-token'], 'write');
+  assert.equal(testJob.steps.some((step: any) => /google-github-actions\/(auth|get-secretmanager-secrets)@/.test(step.uses || '')), false);
+  const testStep = testJob.steps.find((step: any) => /npm test/.test(step.run || ''));
+  assert.ok(testStep);
+  assert.equal(testStep.env.TEST_DATABASE_URL, '${{ secrets.NEON_TEST_DATABASE_URL }}');
+  assert.equal(testStep.env.TEST_DATABASE_URL_UNPOOLED, '${{ secrets.NEON_TEST_DATABASE_URL_UNPOOLED }}');
+  assert.equal(testStep.env.PRODUCTION_DATABASE_HOST, '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}');
+  const authIndex = deployJob.steps.findIndex((step: any) => /google-github-actions\/auth@/.test(step.uses || ''));
+  const submitIndex = deployJob.steps.findIndex((step: any) => /gcloud builds submit/.test(step.run || ''));
+  assert.ok(authIndex >= 0 && submitIndex > authIndex);
+  assert.equal(deployJob.steps[authIndex].with.token_format, 'access_token');
 });
 
 test('Cloud Build rechecks database isolation before pushing or deploying an image', () => {
@@ -35,4 +35,18 @@ test('Cloud Build rechecks database isolation before pushing or deploying an ima
   assert.match(build.steps[1].args.join(' '), /check-deploy-databases\.cjs/);
   assert.deepEqual(build.steps[1].secretEnv, ['DATABASE_URL', 'DATABASE_URL_UNPOOLED', 'TEST_DATABASE_URL', 'TEST_DATABASE_URL_UNPOOLED']);
   assert.deepEqual(build.steps[4].args, ['scripts/deploy-gcp.sh']);
+});
+
+test('test runner rejects production endpoint before running a database test', () => {
+  const result = spawnSync(process.execPath, ['scripts/run-tests.cjs', 'tests/neon-schema.test.ts'], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      DATABASE_URL: 'postgresql://test-guard@production-pooler.example/db',
+      TEST_DATABASE_URL: 'postgresql://u:p@production-pooler.example/db',
+      TEST_DATABASE_URL_UNPOOLED: 'postgresql://u:p@production.example/db',
+    },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /osobnej gałęzi Neon/);
 });

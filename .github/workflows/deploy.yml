@@ -11,24 +11,50 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  build-test-deploy:
-    name: Test and deploy to Cloud Run
+  test:
+    name: Test on Neon
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - name: Check out the pushed commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-
       - name: Install dependencies
         run: npm ci
+      - name: Run tests on the Neon test branch
+        shell: bash
+        env:
+          TEST_DATABASE_URL: '${{ secrets.NEON_TEST_DATABASE_URL }}'
+          TEST_DATABASE_URL_UNPOOLED: '${{ secrets.NEON_TEST_DATABASE_URL_UNPOOLED }}'
+          PRODUCTION_DATABASE_HOST: '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}'
+        run: |
+          set -euo pipefail
+          if [[ -z "$TEST_DATABASE_URL" || -z "$TEST_DATABASE_URL_UNPOOLED" || ! "$PRODUCTION_DATABASE_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+            printf 'Brak lub błąd konfiguracji testowej bazy Neon albo hosta bazy aplikacji.\n' >&2
+            exit 1
+          fi
+          # The guard is a hostname only, not a production credential.
+          export DATABASE_URL="postgresql://test-guard@${PRODUCTION_DATABASE_HOST}/test_guard"
+          npm test
+
+  deploy:
+    name: Deploy to Cloud Run
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - id: auth
         name: Authenticate to Google Cloud
@@ -39,29 +65,6 @@ jobs:
           token_format: access_token
           access_token_lifetime: 3300s
           create_credentials_file: true
-
-      - id: database-secrets
-        name: Read database connections from Secret Manager
-        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3
-        with:
-          secrets: |-
-            app:projects/${{ vars.GCP_PROJECT_ID }}/secrets/filippo-database-url
-            app_direct:projects/${{ vars.GCP_PROJECT_ID }}/secrets/filippo-database-url-unpooled
-            test:projects/${{ vars.GCP_PROJECT_ID }}/secrets/filippo-test-database-url
-            test_direct:projects/${{ vars.GCP_PROJECT_ID }}/secrets/filippo-test-database-url-unpooled
-
-      - name: Run tests on the Neon test branch
-        shell: bash
-        env:
-          DATABASE_URL: '${{ steps.database-secrets.outputs.app }}'
-          DATABASE_URL_UNPOOLED: '${{ steps.database-secrets.outputs.app_direct }}'
-          TEST_DATABASE_URL: '${{ steps.database-secrets.outputs.test }}'
-          TEST_DATABASE_URL_UNPOOLED: '${{ steps.database-secrets.outputs.test_direct }}'
-        run: |
-          set -euo pipefail
-          node scripts/check-deploy-databases.cjs
-          unset DATABASE_URL_UNPOOLED
-          npm test
 
       - name: Install Google Cloud CLI
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3

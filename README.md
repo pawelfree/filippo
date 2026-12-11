@@ -62,7 +62,7 @@ Testy bazodanowe wymagają oddzielnej gałęzi Neon. W `.env.test.local` ustaw `
 
 ## Automatyczne wdrażanie do Google Cloud
 
-Push do `main` uruchamia [GitHub Actions](.github/workflows/deploy.yml), które pobiera adresy baz z Secret Managera i wykonuje pełny zestaw `npm test` na gałęzi testowej Neon. Dopiero po powodzeniu testów uruchamia [Cloud Build](cloudbuild.yaml): sprawdzenie adresów baz, budowę i publikację obrazu, migrację w pojedynczym zadaniu Cloud Run oraz wdrożenie aplikacji z wymaganym IAP. Błąd testów lub migracji zatrzymuje dalsze etapy. Aplikacja ani Docker Compose nie uruchamiają migracji przy starcie.
+Push do `main` uruchamia [GitHub Actions](.github/workflows/deploy.yml), które wykonuje pełny zestaw `npm test` na gałęzi testowej Neon bez logowania do GCP. Dopiero po powodzeniu testów uwierzytelnia się w GCP i uruchamia [Cloud Build](cloudbuild.yaml): sprawdzenie adresów baz, budowę i publikację obrazu, migrację w pojedynczym zadaniu Cloud Run oraz wdrożenie aplikacji z wymaganym IAP. Błąd testów lub migracji zatrzymuje dalsze etapy. Aplikacja ani Docker Compose nie uruchamiają migracji przy starcie.
 
 Wyniki testów i wdrożenia są widoczne w GitHub Actions, a przebieg budowania i wdrożenia również w Cloud Build. Kolejne uruchomienia workflow są kolejkowane, aby nie przerywać trwającej migracji lub wdrożenia. Workflow uruchamia się po pushu do `main`; nie uruchamia się na pull requestach ani po pushach do innych gałęzi. Bezpośrednie uruchomienie Cloud Build omija testy GitHub Actions i nie jest obsługiwaną ścieżką wdrożenia.
 
@@ -70,8 +70,9 @@ Wyniki testów i wdrożenia są widoczne w GitHub Actions, a przebieg budowania 
 
 - Przygotuj projekt GCP z aktywnym rozliczaniem oraz usługami Cloud Build, Artifact Registry, Cloud Run, Secret Manager, IAM Credentials, Security Token Service i IAP. Utwórz repozytorium obrazów Docker w wybranym regionie.
 - Skonfiguruj Workload Identity Federation dla GitHub Actions i konto usługi, pod które GitHub będzie się uwierzytelniał. Ogranicz provider do tego repozytorium i `refs/heads/main`, najlepiej po niezmiennym `repository_id`. Przypisz uprawnienie `roles/iam.workloadIdentityUser` do konta usługi GitHub dla tego repozytorium. Nie twórz pliku klucza konta usługi. Zobacz [instrukcję Google](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
-- Utwórz osobne konto Cloud Build i konto uruchamiające aplikację oraz migracje. Konto GitHub potrzebuje odczytu czterech sekretów z adresami baz, uprawnień do uruchomienia Cloud Build, przesłania źródeł do bucketa i odczytu logów oraz użycia konta Cloud Build. Konto Cloud Build wymaga zapisu logów i obrazów, odczytu adresów baz, wdrażania Cloud Run oraz używania konta aplikacji. Konto aplikacji musi móc odczytać potrzebne sekrety.
+- Utwórz osobne konto Cloud Build i konto uruchamiające aplikację oraz migracje. Konto GitHub potrzebuje uprawnień do uruchomienia Cloud Build, przesłania źródeł do bucketa i odczytu logów oraz użycia konta Cloud Build. Konto Cloud Build wymaga zapisu logów i obrazów, odczytu adresów baz, wdrażania Cloud Run oraz używania konta aplikacji. Konto aplikacji musi móc odczytać potrzebne sekrety.
 - Utwórz w Secret Managerze sekrety `filippo-database-url`, `filippo-database-url-unpooled`, `filippo-openai-api-key`, `filippo-test-database-url` i `filippo-test-database-url-unpooled`. Pierwsze dwa adresy dotyczą bazy aplikacji, dwa ostatnie muszą wskazywać odrębną gałąź testową Neon. Nie umieszczaj wartości sekretów w Git ani w zmiennych GitHub.
+- W GitHub Actions **Secrets** ustaw `NEON_TEST_DATABASE_URL` i `NEON_TEST_DATABASE_URL_UNPOOLED` na adresy wyłącznie testowej gałęzi Neon. Adresów produkcyjnych nie zapisuj w sekretach testów GitHub. Testy potrzebują też zmiennej `NEON_PRODUCTION_DATABASE_HOST` z samą nazwą hosta produkcyjnego Neon, bez danych logowania; służy wyłącznie do odrzucenia przypadkowego wskazania produkcji jako bazy testowej. Aktualizuj ją przy każdej zmianie endpointu bazy aplikacji.
 - Skonfiguruj IAP i uprawnienie dostępu dla swojego konta Google. Przy projekcie bez organizacji pierwsza konfiguracja OAuth może wymagać konsoli Google Cloud. Skrypt nadaje agentowi IAP uprawnienie wywoływania usługi; dostęp użytkownika należy skonfigurować osobno.
 - W ustawieniach repozytorium GitHub, w **Settings → Secrets and variables → Actions → Variables**, ustaw:
 
@@ -90,6 +91,7 @@ Zmienne repozytorium:
 | `GCP_GITHUB_SERVICE_ACCOUNT` | Adres konta usługi używanego przez GitHub Actions |
 | `GCP_BUILD_SERVICE_ACCOUNT` | Adres konta wykonującego Cloud Build |
 | `GCP_RUNTIME_SERVICE_ACCOUNT` | Adres konta aplikacji i migracji |
+| `NEON_PRODUCTION_DATABASE_HOST` | Sama nazwa hosta bazy aplikacji, bez użytkownika i hasła; potrzebna już do testów |
 | `GCP_REGION` | Opcjonalnie; domyślnie `europe-west1` |
 | `GCP_CLOUD_RUN_SERVICE` | Opcjonalnie; domyślnie `filippo` |
 | `GCP_ARTIFACT_REPOSITORY` | Opcjonalnie; domyślnie `filippo` |

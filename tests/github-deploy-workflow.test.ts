@@ -50,3 +50,12 @@ test('test runner rejects production endpoint before running a database test', (
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /osobnej gałęzi Neon/);
 });
+
+test('GitHub checkout and setup-node actions use pinned Node 24 versions', () => {
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+  const checkout = 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803';
+  const setupNode = 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38';
+  assert.equal(workflow.jobs.test.steps.find((step: any) => step.name === 'Check out the pushed commit').uses, checkout);
+  assert.equal(workflow.jobs.test.steps.find((step: any) => step.name === 'Install Node.js').uses, setupNode);
+  assert.equal(workflow.jobs.deploy.steps.find((step: any) => step.name === 'Check out the tested commit').uses, checkout);
+});

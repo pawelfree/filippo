@@ -1,5 +1,9 @@
 # Lessons learned
 
+- Po przeniesieniu migracji do GitHub Actions usuń adres migracyjny także ze zmiennych Cloud Run i konfiguracji Cloud Build. Sprawdź klienta Prisma bez zmiennej migracyjnej; zobacz [zmianę](runs/2026-12-11-usuniecie-unpooled-z-gcp.md). Kontrolę celu aplikacji w Cloud Build następnie usunięto na życzenie użytkownika: [dziennik](runs/2026-12-11-cloud-build-bez-dostepu-do-bazy.md).
+
+- Kontrola izolacji testów w GitHub Actions wykorzystuje host produkcyjny zamiast kopii testowych danych w GCP. Późniejszą kontrolę w Cloud Build usunięto na życzenie użytkownika; zobacz [dziennik](runs/2026-12-11-cloud-build-bez-dostepu-do-bazy.md).
+
 - Odświeżanie statusu zadania powinno być niezależne od ponownego renderowania formularza decyzji: w przeciwnym razie można utracić niezapisaną poprawkę propozycji. Historia zadań znaczeń pozostaje dostępna w administracji; zobacz [przeniesienie statusów](runs/2026-12-09-generowanie-znaczen-administracja.md).
 
 - Przekształcenie ekranu w przegląd nie upoważnia do ograniczenia danych: porównaj wszystkie wcześniej wyświetlane pola, w tym pochodzenie przykładów i zakres źródeł. Starsze częściowe rekordy nadal mogą zawierać użyteczne informacje mimo niezgodności z aktualnym schematem. Zobacz [przywrócenie danych znaczeń](runs/2026-12-09-pelne-dane-znaczen.md).
@@ -156,6 +160,6 @@ Read this index before working on related areas. Add concise, evidence-based les
 
 - Przy migracji SQLite do zdalnego PostgreSQL przetestuj rzeczywisty zapis odpowiedzi, nie tylko odczyt: wieloetapowe transakcje FSRS przekraczały domyślny limit Prisma 5 s przy opóźnieniu sieci. Ustaw limit dla klienta zdalnego i sprawdź cloze na odizolowanej kopii danych. Przed przełączeniem porównaj spójną migawkę i zatrzymaj poprzednie zapisy. Zobacz [migrację Neon](runs/2026-12-11-neon-postgresql.md).
 - Parametr `schema` w adresie Prisma nie zapewnia izolacji niekwalifikowanych surowych zapytań PostgreSQL. Używaj modeli Prisma albo jawnie kwalifikuj schemat; testuj zapis obserwacji i wyszukiwanie na oddzielnym schemacie gałęzi Neon. Zobacz [testy Neon](runs/2026-12-11-testy-neon.md).
-- Migracje bazy nie powinny być ukryte w poleceniu startowym instancji Cloud Run: restart lub równoległy start uruchamiałyby je ponownie. Wykonuj je jako pojedyncze zadanie przed wdrożeniem, a lokalnie osobnym poleceniem; zobacz [mechanizm wdrażania](runs/2026-12-11-mechanizm-wdrazania-gcp.md).
+- Migracje bazy nie powinny być ukryte w poleceniu startowym instancji Cloud Run: restart lub równoległy start uruchamiałyby je ponownie. Wykonuj je raz przed wdrożeniem, a lokalnie osobnym poleceniem. Obecny proces wykonuje je w GitHub Actions; zobacz [zmianę](runs/2026-12-11-migracje-github-actions.md).
 - W automatyzacji po pushu testy dostępne bez GCP powinny być osobnym zadaniem poprzedzającym uwierzytelnianie i wdrożenie. Umieszczenie danych testowych wyłącznie w Secret Managerze powoduje, że brak konfiguracji GCP blokuje nawet testy; zobacz [poprawkę kolejności](runs/2026-12-11-testy-przed-gcp.md).
 - Wersja Node.js ustawiona przez `actions/setup-node` dotyczy aplikacji, a nie środowiska uruchomieniowego samych akcji GitHub. Ostrzeżenia o Node 20 usuwaj, aktualizując akcje do wersji deklarujących `node24`; zobacz [poprawkę workflow](runs/2026-12-11-github-actions-node24.md).

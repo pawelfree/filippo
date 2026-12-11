@@ -23,18 +23,24 @@ test('Neon tests do not depend on Google authentication and must pass before dep
   assert.equal(testStep.env.TEST_DATABASE_URL_UNPOOLED, '${{ secrets.NEON_TEST_DATABASE_URL_UNPOOLED }}');
   assert.equal(testStep.env.PRODUCTION_DATABASE_HOST, '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}');
   const authIndex = deployJob.steps.findIndex((step: any) => /google-github-actions\/auth@/.test(step.uses || ''));
-  const submitIndex = deployJob.steps.findIndex((step: any) => /gcloud builds submit/.test(step.run || ''));
-  assert.ok(authIndex >= 0 && submitIndex > authIndex);
+  const imageIndex = deployJob.steps.findIndex((step: any) => /docker build/.test(step.run || '') && /docker push/.test(step.run || ''));
+  const migrationIndex = deployJob.steps.findIndex((step: any) => /scripts\/migrate-github\.sh/.test(step.run || ''));
+  const deployIndex = deployJob.steps.findIndex((step: any) => /scripts\/deploy-gcp\.sh\s*$/.test(step.run || ''));
+  assert.ok(authIndex >= 0 && imageIndex > authIndex);
+  assert.ok(migrationIndex > imageIndex && deployIndex > migrationIndex);
+  assert.equal(deployJob.steps[migrationIndex].env.DATABASE_URL_UNPOOLED, '${{ secrets.NEON_PRODUCTION_DATABASE_URL_UNPOOLED }}');
   assert.equal(deployJob.steps[authIndex].with.token_format, 'access_token');
 });
 
-test('Cloud Build rechecks database isolation before pushing or deploying an image', () => {
-  const build = parse(readFileSync('cloudbuild.yaml', 'utf8'));
-  assert.deepEqual(build.steps.map((step: any) => step.id), ['validate-configuration', 'check-databases', 'build-image', 'push-image', 'migrate-and-deploy']);
-  for (const step of build.steps) assert.equal(step.waitFor, undefined, 'Cloud Build steps must remain sequential');
-  assert.match(build.steps[1].args.join(' '), /check-deploy-databases\.cjs/);
-  assert.deepEqual(build.steps[1].secretEnv, ['DATABASE_URL', 'DATABASE_URL_UNPOOLED', 'TEST_DATABASE_URL', 'TEST_DATABASE_URL_UNPOOLED']);
-  assert.deepEqual(build.steps[4].args, ['scripts/deploy-gcp.sh']);
+test('GitHub builds and deploys the same versioned image without Cloud Build', () => {
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+  const job = workflow.jobs.deploy;
+  const build = job.steps.find((step: any) => /docker build/.test(step.run || ''));
+  const script = readFileSync('scripts/deploy-gcp.sh', 'utf8');
+  assert.match(build.run, /\$\{DEPLOY_SERVICE\}:\$\{DEPLOY_BUILD_ID\}/);
+  assert.match(script, /\$\{DEPLOY_SERVICE\}:\$\{DEPLOY_BUILD_ID\}/);
+  assert.ok(job.steps.every((step: any) => !/gcloud builds submit/.test(step.run || '')));
+  assert.equal(job.env.DEPLOY_PROJECT_NUMBER, '${{ vars.GCP_PROJECT_NUMBER }}');
 });
 
 test('test runner rejects production endpoint before running a database test', () => {

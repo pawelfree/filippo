@@ -52,6 +52,16 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      DEPLOY_PROJECT_ID: '${{ vars.GCP_PROJECT_ID }}'
+      DEPLOY_PROJECT_NUMBER: '${{ vars.GCP_PROJECT_NUMBER }}'
+      DEPLOY_REGION: "${{ vars.GCP_REGION || 'europe-west1' }}"
+      DEPLOY_SERVICE: "${{ vars.GCP_CLOUD_RUN_SERVICE || 'filippo' }}"
+      DEPLOY_REPOSITORY: "${{ vars.GCP_ARTIFACT_REPOSITORY || 'filippo' }}"
+      DEPLOY_SERVICE_ACCOUNT: '${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}'
+      DEPLOY_BUILD_ID: '${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}'
+      DATABASE_URL_SECRET: filippo-database-url
+      OPENAI_API_KEY_SECRET: filippo-openai-api-key
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -74,29 +84,38 @@ jobs:
           project_id: '${{ vars.GCP_PROJECT_ID }}'
           version: latest
 
-      - name: Build and deploy with Cloud Build
+      - name: Validate deployment configuration
+        run: bash scripts/deploy-gcp.sh --validate-only
+
+      - name: Build and publish Docker image
+        shell: bash
+        env:
+          ACCESS_TOKEN: '${{ steps.auth.outputs.access_token }}'
+        run: |
+          set -euo pipefail
+          registry="${DEPLOY_REGION}-docker.pkg.dev"
+          image="${registry}/${DEPLOY_PROJECT_ID}/${DEPLOY_REPOSITORY}/${DEPLOY_SERVICE}:${DEPLOY_BUILD_ID}"
+          printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${registry}"
+          docker build --platform linux/amd64 --tag "$image" .
+          docker push "$image"
+
+      - name: Install Node.js for migration
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+
+      - name: Install dependencies for migration
+        run: npm ci
+
+      - name: Migrate production database
+        shell: bash
+        env:
+          DATABASE_URL_UNPOOLED: '${{ secrets.NEON_PRODUCTION_DATABASE_URL_UNPOOLED }}'
+          PRODUCTION_DATABASE_HOST: '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}'
+        run: bash scripts/migrate-github.sh
+
+      - name: Deploy image to Cloud Run
         shell: bash
         env:
           CLOUDSDK_AUTH_ACCESS_TOKEN: '${{ steps.auth.outputs.access_token }}'
-          PROJECT_ID: '${{ vars.GCP_PROJECT_ID }}'
-          BUILD_ACCOUNT: '${{ vars.GCP_BUILD_SERVICE_ACCOUNT }}'
-          RUNTIME_ACCOUNT: '${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}'
-          REGION: "${{ vars.GCP_REGION || 'europe-west1' }}"
-          SERVICE: "${{ vars.GCP_CLOUD_RUN_SERVICE || 'filippo' }}"
-          REPOSITORY: "${{ vars.GCP_ARTIFACT_REPOSITORY || 'filippo' }}"
-        run: |
-          set -euo pipefail
-          for name in PROJECT_ID BUILD_ACCOUNT RUNTIME_ACCOUNT REGION SERVICE REPOSITORY; do
-            if [[ -z "${!name:-}" ]]; then printf 'Brak wymaganej zmiennej GitHub: %s\n' "$name" >&2; exit 1; fi
-          done
-          for name in PROJECT_ID REGION SERVICE REPOSITORY; do
-            if [[ ! "${!name}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then printf 'Niepoprawna zmienna: %s\n' "$name" >&2; exit 1; fi
-          done
-          for name in BUILD_ACCOUNT RUNTIME_ACCOUNT; do
-            if [[ ! "${!name}" =~ ^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.iam\.gserviceaccount\.com$ ]]; then printf 'Niepoprawne konto: %s\n' "$name" >&2; exit 1; fi
-          done
-          gcloud builds submit . \
-            --project="$PROJECT_ID" \
-            --service-account="projects/${PROJECT_ID}/serviceAccounts/${BUILD_ACCOUNT}" \
-            --config=cloudbuild.yaml \
-            --substitutions="_REGION=${REGION},_SERVICE=${SERVICE},_REPOSITORY=${REPOSITORY},_RUNTIME_SERVICE_ACCOUNT=${RUNTIME_ACCOUNT}"
+        run: bash scripts/deploy-gcp.sh

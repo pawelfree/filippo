@@ -8,39 +8,35 @@ import { test } from 'node:test';
 const env = {
   DEPLOY_PROJECT_ID: 'test-project', DEPLOY_PROJECT_NUMBER: '123456789', DEPLOY_REGION: 'europe-west1',
   DEPLOY_SERVICE: 'filippo', DEPLOY_REPOSITORY: 'filippo', DEPLOY_SERVICE_ACCOUNT: 'runtime@test-project.iam.gserviceaccount.com',
-  DEPLOY_BUILD_ID: 'build-123', DATABASE_URL_SECRET: 'database-url', DATABASE_URL_UNPOOLED_SECRET: 'database-url-direct', OPENAI_API_KEY_SECRET: 'openai-key',
+  DEPLOY_BUILD_ID: 'build-123', DATABASE_URL_SECRET: 'database-url', OPENAI_API_KEY_SECRET: 'openai-key',
 };
 
-async function run(options: { failJob?: boolean; validationOnly?: boolean; overrides?: Record<string, string> } = {}) {
+async function run(options: { validationOnly?: boolean; overrides?: Record<string, string> } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'filippo-deploy-test-'));
   try {
     const log = join(dir, 'calls');
     const fake = join(dir, 'gcloud');
-    await writeFile(fake, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GCLOUD_CALL_LOG"\nif [[ "${FAIL_JOB:-}" == 1 && "$1 $2 $3" == "run jobs deploy" ]]; then exit 13; fi\n', { mode: 0o755 });
-    const result = spawnSync('bash', ['scripts/deploy-gcp.sh', ...(options.validationOnly ? ['--validate-only'] : [])], { encoding: 'utf8', env: { ...process.env, ...env, ...options.overrides, PATH: `${dir}:${process.env.PATH}`, GCLOUD_CALL_LOG: log, FAIL_JOB: options.failJob ? '1' : '0' } });
+    await writeFile(fake, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GCLOUD_CALL_LOG"\n', { mode: 0o755 });
+    const result = spawnSync('bash', ['scripts/deploy-gcp.sh', ...(options.validationOnly ? ['--validate-only'] : [])], { encoding: 'utf8', env: { ...process.env, ...env, ...options.overrides, PATH: `${dir}:${process.env.PATH}`, GCLOUD_CALL_LOG: log } });
     const calls = await readFile(log, 'utf8').catch(() => '');
     return { result, calls: calls.trim().split('\n').filter(Boolean) };
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-test('GCP deployment runs a single migration before deploying a protected image', async () => {
+test('GCP deploys a protected image without running migrations', async () => {
   const { result, calls } = await run();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls.length, 4);
-  assert.match(calls[0], /^run jobs deploy filippo-migrate /);
-  assert.match(calls[0], /--execute-now --wait/);
-  assert.match(calls[0], /--set-secrets=DATABASE_URL=database-url:latest,DATABASE_URL_UNPOOLED=database-url-direct:latest/);
-  assert.match(calls[1], /^run deploy filippo /);
-  assert.match(calls[1], /--no-allow-unauthenticated --invoker-iam-check --iap/);
-  assert.match(calls[1], /filippo:build-123/);
-  assert.match(calls[2], /^run services add-iam-policy-binding filippo /);
-  assert.match(calls[3], /^run services describe filippo /);
+  assert.equal(calls.length, 3);
+  assert.match(calls[0], /^run deploy filippo /);
+  assert.match(calls[0], /--no-allow-unauthenticated --invoker-iam-check --iap/);
+  assert.match(calls[0], /filippo:build-123/);
+  assert.match(calls[0], /--remove-secrets=DATABASE_URL_UNPOOLED/);
+  assert.doesNotMatch(calls[0], /DATABASE_URL_UNPOOLED=[^ ]+:latest/);
+  assert.match(calls[1], /^run services add-iam-policy-binding filippo /);
+  assert.match(calls[2], /^run services describe filippo /);
 });
 
-test('GCP deployment stops when migration fails or configuration is invalid', async () => {
-  const failed = await run({ failJob: true });
-  assert.equal(failed.result.status, 13);
-  assert.equal(failed.calls.length, 1);
+test('GCP deployment stops when configuration is invalid', async () => {
   const invalid = await run({ overrides: { DEPLOY_SERVICE_ACCOUNT: '' } });
   assert.notEqual(invalid.result.status, 0);
   assert.equal(invalid.calls.length, 0);
@@ -49,15 +45,31 @@ test('GCP deployment stops when migration fails or configuration is invalid', as
   assert.equal(preflight.calls.length, 0);
 });
 
-test('database preflight rejects a migration target that differs from the app and rejects the production branch as test', () => {
+test('database preflight rejects a host not checked during tests', () => {
   const db = {
     DATABASE_URL: 'postgresql://u:p@app-pooler.example/db?sslmode=require',
-    DATABASE_URL_UNPOOLED: 'postgresql://u:p@app.example/db?sslmode=require',
-    TEST_DATABASE_URL: 'postgresql://u:p@test-pooler.example/db?sslmode=require',
-    TEST_DATABASE_URL_UNPOOLED: 'postgresql://u:p@test.example/db?sslmode=require',
+    PRODUCTION_DATABASE_HOST: 'app-pooler.example',
   };
   const check = (overrides: Record<string, string>) => spawnSync(process.execPath, ['scripts/check-deploy-databases.cjs'], { encoding: 'utf8', env: { ...process.env, ...db, ...overrides } });
   assert.equal(check({}).status, 0);
-  assert.notEqual(check({ DATABASE_URL_UNPOOLED: 'postgresql://u:p@other.example/db' }).status, 0);
-  assert.notEqual(check({ TEST_DATABASE_URL: db.DATABASE_URL, TEST_DATABASE_URL_UNPOOLED: db.DATABASE_URL_UNPOOLED }).status, 0);
+  assert.notEqual(check({ PRODUCTION_DATABASE_HOST: 'other.example' }).status, 0);
+  assert.notEqual(check({ PRODUCTION_DATABASE_HOST: '' }).status, 0);
+});
+
+test('GitHub migration validates the production host before running Prisma', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'filippo-migrate-test-'));
+  try {
+    const calls = join(dir, 'calls');
+    await writeFile(join(dir, 'npm'), '#!/usr/bin/env bash\nprintf "%s" "$*" > "$CALLS"\nexit "${MIGRATION_EXIT:-0}"\n', { mode: 0o755 });
+    const vars = { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS: calls, GITHUB_OUTPUT: join(dir, 'output'), PRODUCTION_DATABASE_HOST: 'app-pooler.example', DATABASE_URL_UNPOOLED: 'postgresql://u:p@app.example/db' };
+    const good = spawnSync('bash', ['scripts/migrate-github.sh'], { encoding: 'utf8', env: vars });
+    assert.equal(good.status, 0, good.stderr);
+    assert.equal(await readFile(calls, 'utf8'), 'run db:migrate');
+    await rm(calls);
+    const wrong = spawnSync('bash', ['scripts/migrate-github.sh'], { encoding: 'utf8', env: { ...vars, DATABASE_URL_UNPOOLED: 'postgresql://u:p@other.example/db' } });
+    assert.notEqual(wrong.status, 0);
+    assert.equal(await readFile(calls, 'utf8').catch(() => ''), '');
+    const failure = spawnSync('bash', ['scripts/migrate-github.sh'], { encoding: 'utf8', env: { ...vars, MIGRATION_EXIT: '13' } });
+    assert.equal(failure.status, 13);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

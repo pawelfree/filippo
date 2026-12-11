@@ -4,6 +4,8 @@ import { DefaultScheduler, Rating, type DefaultSchedulerCard, type DefaultSchedu
 import { PrismaService } from '../database/prisma.service';
 import { MEANING_CATALOG, type MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
 import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
+import { randomUUID } from 'node:crypto';
+import type { PreparedReview, ReviewSnapshot } from '../review-scheduler/review-scheduler.port';
 
 const learnerId = 'local';
 const modelVersion = 'FSRS-7' as const;
@@ -63,6 +65,10 @@ export class FsrsService {
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort) {}
 
+  assertModelVersion(version: string): void {
+    if (version !== modelVersion) throw new ConflictException('Wersja modelu FSRS wymaga migracji.');
+  }
+
   readStoredCard(stored: FsrsState): DefaultSchedulerCard {
     if (!stored.schedulerData || stored.configRevision === null) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
     try {
@@ -73,8 +79,11 @@ export class FsrsService {
   }
 
   private async configRow(): Promise<FsrsConfigRevision> {
-    await this.prisma.fsrsConfigRevision.upsert({ where: { revision: 1 }, update: {}, create: { revision: 1, modelVersion, overridesJson: '{}' } });
-    const latest = await this.prisma.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
+    let latest = await this.prisma.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
+    if (!latest) {
+      await this.prisma.fsrsConfigRevision.upsert({ where: { revision: 1 }, update: {}, create: { revision: 1, modelVersion, overridesJson: '{}' } });
+      latest = await this.prisma.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
+    }
     if (!latest || latest.modelVersion !== modelVersion) throw new ConflictException('Wersja modelu FSRS wymaga migracji.');
     return latest;
   }
@@ -146,18 +155,64 @@ export class FsrsService {
     return this.prisma.$transaction((tx) => this.applyReviewInTransaction(tx, input), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  async prepareReview(input: FsrsReviewInput, snapshot: ReviewSnapshot): Promise<PreparedReview> {
+    const existing = snapshot.review;
+    if (existing && (existing.lexicalSenseId !== input.lexicalSenseId || existing.rating !== input.rating || existing.reviewedAt.getTime() !== input.reviewedAt.getTime())) {
+      throw new ConflictException('Identyfikator zdarzenia FSRS został użyty z inną oceną.');
+    }
+    if (existing) {
+      const result = this.fromReview(existing), card = result.card;
+      return { alreadyApplied: true, initializeConfig: false, stateId: '', expectedVersion: null, configModelVersion: modelVersion, configOverridesJson: '{}',
+        dueAt: card.dueAt, stability: card.stability, difficulty: card.difficulty, state: String(card.state), reps: card.reps, lapses: card.lapses,
+        lastReviewAt: card.lastReviewAt ?? null, schedulerData: existing.cardJson, configRevision: existing.configRevision, revlogJson: existing.revlogJson };
+    }
+    const config = snapshot.config ?? { revision: 1, modelVersion, overridesJson: '{}' };
+    if (config.modelVersion !== modelVersion) throw new ConflictException('Wersja modelu FSRS wymaga migracji.');
+    const stored = snapshot.state;
+    if (!stored && snapshot.otherState) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
+    if (stored) this.readStoredCard(stored);
+    if (stored?.lastReviewAt && input.reviewedAt.getTime() <= stored.lastReviewAt.getTime()) throw new ConflictException('Starsza ocena FSRS wymaga odtworzenia historii we właściwej kolejności.');
+    const scheduler = await DefaultScheduler({ version: modelVersion, ...JSON.parse(config.overridesJson) as Overrides });
+    const card = stored ? this.readStoredCard(stored) : scheduler.newCard({ cardId: input.lexicalSenseId, now: input.reviewedAt });
+    const result = scheduler.review({ card, grade: input.rating, now: input.reviewedAt });
+    const nextCard = result.card;
+    return {
+      alreadyApplied: false, initializeConfig: !snapshot.config, stateId: stored?.id ?? randomUUID(), expectedVersion: stored?.version ?? null, configModelVersion: config.modelVersion, configOverridesJson: config.overridesJson,
+      dueAt: nextCard.dueAt, stability: nextCard.stability, difficulty: nextCard.difficulty, state: String(nextCard.state),
+      reps: nextCard.reps, lapses: nextCard.lapses, lastReviewAt: nextCard.lastReviewAt ?? null,
+      schedulerData: JSON.stringify(nextCard), configRevision: config.revision, revlogJson: JSON.stringify(result.revlog),
+    };
+  }
+
   // The study flow writes its attempt in the same transaction as this review.
-  async applyReviewInTransaction(tx: Prisma.TransactionClient, input: FsrsReviewInput): Promise<FsrsReviewResult> {
-      const existing = await tx.fsrsReview.findUnique({ where: { reviewEventId: input.reviewEventId } });
+  async applyReviewInTransaction(tx: Prisma.TransactionClient, input: FsrsReviewInput, options?: { meaningVerified: boolean }): Promise<FsrsReviewResult> {
+      const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
+      const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
+      const [snapshot] = await tx.$queryRaw<Array<{
+        review: FsrsReview | null; reviewTime: number | null; config: FsrsConfigRevision | null; state: FsrsState | null;
+        dueTime: number | null; lastTime: number | null; otherState: boolean;
+      }>>(Prisma.sql`SELECT row_to_json(review.*) AS review, (EXTRACT(EPOCH FROM review."reviewedAt") * 1000)::float8 AS "reviewTime",
+        row_to_json(config.*) AS config, row_to_json(state.*) AS state,
+        (EXTRACT(EPOCH FROM state."dueAt") * 1000)::float8 AS "dueTime", (EXTRACT(EPOCH FROM state."lastReviewAt") * 1000)::float8 AS "lastTime",
+        EXISTS(SELECT 1 FROM ${table('FsrsState')} AS other WHERE other."lexicalSenseId" = ${input.lexicalSenseId}) AS "otherState"
+        FROM (SELECT 1) AS singleton
+        LEFT JOIN ${table('FsrsReview')} AS review ON review."reviewEventId" = ${input.reviewEventId}
+        LEFT JOIN ${table('FsrsState')} AS state ON state."learnerId" = ${learnerId} AND state."lexicalSenseId" = ${input.lexicalSenseId}
+        LEFT JOIN LATERAL (SELECT * FROM ${table('FsrsConfigRevision')} ORDER BY revision DESC LIMIT 1) AS config ON TRUE`);
+      const existing = snapshot.review && { ...snapshot.review, reviewedAt: new Date(snapshot.reviewTime!) };
       if (existing) {
         if (existing.lexicalSenseId !== input.lexicalSenseId || existing.rating !== input.rating || existing.reviewedAt.getTime() !== input.reviewedAt.getTime()) throw new ConflictException('Identyfikator zdarzenia FSRS został użyty z inną oceną.');
         return this.fromReview(existing);
       }
-      const config = await tx.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
+      let config = snapshot.config;
+      if (!config) {
+        await tx.fsrsConfigRevision.upsert({ where: { revision: 1 }, update: {}, create: { revision: 1, modelVersion, overridesJson: '{}' } });
+        config = await tx.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
+      }
       if (!config || config.modelVersion !== modelVersion) throw new ConflictException('Wersja modelu FSRS wymaga migracji.');
-      if (!(await this.meanings.studyMeanings([input.lexicalSenseId], prismaUnitOfWork(tx))).length) throw new NotFoundException('Nie znaleziono LexicalSense.');
-      const stored = await tx.fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId, lexicalSenseId: input.lexicalSenseId } } });
-      if (!stored && await tx.fsrsState.findFirst({ where: { lexicalSenseId: input.lexicalSenseId } })) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
+      if (!options?.meaningVerified && !(await this.meanings.studyMeanings([input.lexicalSenseId], prismaUnitOfWork(tx))).length) throw new NotFoundException('Nie znaleziono LexicalSense.');
+      const stored = snapshot.state && { ...snapshot.state, dueAt: new Date(snapshot.dueTime!), lastReviewAt: snapshot.lastTime === null ? null : new Date(snapshot.lastTime) };
+      if (!stored && snapshot.otherState) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
       if (stored) this.readStoredCard(stored);
       if (stored?.lastReviewAt && input.reviewedAt.getTime() <= stored.lastReviewAt.getTime()) throw new ConflictException('Starsza ocena FSRS wymaga odtworzenia historii we właściwej kolejności.');
       const scheduler = await DefaultScheduler({ version: modelVersion, ...JSON.parse(config.overridesJson) as Overrides });

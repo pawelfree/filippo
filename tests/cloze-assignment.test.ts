@@ -40,6 +40,155 @@ function services(prisma: PrismaClient, generator: any) {
   return { service, worker: new ExerciseGenerationWorker(store, catalog, generator, new ExerciseContentValidator()), store, study };
 }
 
+test('cloze selection skips meanings without valid exercises while keeping queue order', async () => database(async (prisma) => {
+  const missing = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'secondo' } });
+  const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tre', definition: 'terzo' } });
+  for (const sense of [first, second]) await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const { study } = services(prisma, {});
+  assert.deepEqual(await study.selectForCloze(2, 'new', true), [
+    { lexicalSenseId: first.id, kind: 'new' }, { lexicalSenseId: second.id, kind: 'new' },
+  ]);
+  assert.deepEqual(await study.selectForCloze(1, 'new', false), [{ lexicalSenseId: missing.id, kind: 'new' }]);
+}));
+
+test('combined candidate query preserves review priority and skips unready meanings', async () => database(async (prisma) => {
+  const missing = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const due = await prisma.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'secondo' } });
+  const fresh = await prisma.lexicalSense.create({ data: { lexicalItem: 'tre', definition: 'terzo' } });
+  for (const sense of [due, fresh]) await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const fsrs = makeFsrsService(prisma as never);
+  for (const [index, sense] of [missing, due].entries()) {
+    await fsrs.applyReview({ reviewEventId: randomUUID(), lexicalSenseId: sense.id, rating: Rating.Good, reviewedAt: new Date(Date.now() - 86400000) });
+    const state = await prisma.fsrsState.findFirstOrThrow({ where: { lexicalSenseId: sense.id } });
+    const card = JSON.parse(state.schedulerData!); card.dueAt = new Date(Date.now() - (2 - index) * 1000).toISOString();
+    await prisma.fsrsState.update({ where: { id: state.id }, data: { dueAt: new Date(card.dueAt), schedulerData: JSON.stringify(card) } });
+  }
+  const study = makeStudyService(prisma as never, fsrs);
+  for (const mode of ['all', 'review', 'new'] as const) {
+    const expected = (await study.selectForCloze(1, mode, true))[0];
+    const actual = (await study.nextClozeCandidate(mode, new Date())).candidate;
+    assert.deepEqual(actual && { lexicalSenseId: actual.lexicalSenseId, kind: actual.kind }, expected);
+  }
+}));
+
+test('answer and next assignment can be retried without duplicate progress or assignments', async () => database(async (prisma) => {
+  for (const word of ['uno', 'due']) {
+    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: word, definition: word } });
+    await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  }
+  const { service } = services(prisma, {});
+  const first = await service.create('new');
+  const payload = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0, advance: true, advanceMode: 'all' };
+  const simultaneous = await Promise.allSettled([service.answer(first.id, payload), service.answer(first.id, payload)]);
+  const completed = simultaneous.filter((item): item is PromiseFulfilledResult<Awaited<ReturnType<typeof service.answer>>> => item.status === 'fulfilled');
+  assert.ok(completed.length > 0);
+  const result = completed[0].value;
+  assert.ok(result.next?.current);
+  assert.ok(completed.every((item) => item.value.next?.id === result.next?.id));
+  const retry = await service.answer(first.id, payload);
+  assert.equal(retry.next?.id, result.next?.id);
+  const concurrent = await Promise.all([service.answer(first.id, payload), service.answer(first.id, payload)]);
+  assert.ok(concurrent.every((item) => item.next?.id === result.next?.id));
+  assert.equal(await prisma.clozeAssignment.count(), 2);
+  assert.equal(await prisma.fsrsReview.count(), 1);
+}));
+
+test('automatic continuation in review mode does not start an unconfirmed new meaning', async () => database(async (prisma) => {
+  for (const word of ['uno', 'due']) {
+    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: word, definition: word } });
+    await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  }
+  const { service } = services(prisma, {});
+  const first = await service.create('new');
+  const result = await service.answer(first.id, { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, advance: true, advanceMode: 'review' });
+  assert.equal(result.next, null);
+  assert.equal(await prisma.clozeAssignment.count(), 1);
+  assert.equal(await prisma.grammarObservation.count(), 0);
+}));
+
+test('ready counts exclude invalid exercises and update after an exercise changes', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: '{}' } });
+  const { study } = services(prisma, {});
+  assert.equal((await study.clozeOverview()).newCount, 0);
+  await prisma.clozeExercise.update({ where: { id: row.id }, data: { contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  assert.equal((await study.clozeOverview()).newCount, 1);
+  await prisma.clozeExercise.update({ where: { id: row.id }, data: { contentJson: '{}' } });
+  assert.equal((await study.clozeOverview()).newCount, 0);
+}));
+
+test('counters remain readable with incomplete FSRS state but starting study rejects it', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await prisma.fsrsState.create({ data: { learnerId: 'local', lexicalSenseId: sense.id, dueAt: new Date(Date.now() - 1000), schedulerData: null, configRevision: null } });
+  const { study, service } = services(prisma, {});
+  assert.equal((await study.clozeOverview()).dueCount, 1);
+  await assert.rejects(() => service.create('review'), /Starszy stan FSRS wymaga migracji/);
+}));
+
+test('answer initializes missing FSRS configuration inside the atomic write', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const { service } = services(prisma, {});
+  await service.answer(assignment.id, { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 });
+  assert.equal(await prisma.fsrsConfigRevision.count(), 1);
+  assert.equal(await prisma.fsrsState.count(), 1);
+  assert.equal(await prisma.fsrsReview.count(), 1);
+}));
+
+test('a failed grammar write rolls back the FSRS review and assignment', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const eventId = randomUUID();
+  await prisma.grammarObservation.create({ data: { eventId, taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'correct', weight: 1, mistakeCount: 0, observedAt: new Date().toISOString() } });
+  const { service } = services(prisma, {});
+  await assert.rejects(() => service.answer(assignment.id, { eventId, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 }));
+  assert.equal(await prisma.fsrsState.count(), 0);
+  assert.equal(await prisma.fsrsReview.count(), 0);
+  assert.equal(await prisma.clozeAttempt.count(), 0);
+  assert.equal((await prisma.clozeAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).status, 'ready');
+}));
+
+test('combined cloze write produces the same FSRS card as the standard scheduler', async () => database(async (prisma) => {
+  const clozeSense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const referenceSense = await prisma.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'secondo' } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: clozeSense.id, position: 1, contentJson: JSON.stringify(exercise(clozeSense.id, 1)) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: clozeSense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const fsrs = makeFsrsService(prisma as never);
+  await fsrs.updateConfig({ enableFuzz: false });
+  const { service } = services(prisma, {});
+  const eventId = randomUUID();
+  await service.answer(assignment.id, { eventId, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 });
+  const review = await prisma.fsrsReview.findUniqueOrThrow({ where: { reviewEventId: `cloze:${eventId}` } });
+  const reference = await fsrs.applyReview({ reviewEventId: randomUUID(), lexicalSenseId: referenceSense.id, rating: Rating.Good, reviewedAt: review.reviewedAt });
+  const clozeCard = JSON.parse(review.cardJson); const referenceCard = JSON.parse(JSON.stringify(reference.card));
+  delete clozeCard.cardId; delete referenceCard.cardId;
+  assert.deepEqual(clozeCard, referenceCard);
+}));
+
+test('combined cloze write matches the standard scheduler for an existing FSRS card', async () => database(async (prisma) => {
+  const clozeSense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
+  const referenceSense = await prisma.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'secondo' } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: clozeSense.id, position: 1, contentJson: JSON.stringify(exercise(clozeSense.id, 1)) } });
+  const fsrs = makeFsrsService(prisma as never);
+  await fsrs.updateConfig({ enableFuzz: false });
+  const firstAt = new Date(Date.now() - 86400000), initialId = randomUUID();
+  await fsrs.applyReview({ reviewEventId: initialId, lexicalSenseId: clozeSense.id, rating: Rating.Good, reviewedAt: firstAt });
+  await fsrs.applyReview({ reviewEventId: randomUUID(), lexicalSenseId: referenceSense.id, rating: Rating.Good, reviewedAt: firstAt });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: clozeSense.id, exerciseId: row.id, kind: 'due', status: 'ready', reviewSnapshotJson: JSON.stringify([initialId]) } });
+  const { service } = services(prisma, {});
+  const eventId = randomUUID();
+  await service.answer(assignment.id, { eventId, responses: { word: 'tregua' }, rating: Rating.Hard, mistakeCount: 0 });
+  const review = await prisma.fsrsReview.findUniqueOrThrow({ where: { reviewEventId: `cloze:${eventId}` } });
+  const reference = await fsrs.applyReview({ reviewEventId: randomUUID(), lexicalSenseId: referenceSense.id, rating: Rating.Hard, reviewedAt: review.reviewedAt });
+  const clozeCard = JSON.parse(review.cardJson); const referenceCard = JSON.parse(JSON.stringify(reference.card));
+  delete clozeCard.cardId; delete referenceCard.cardId;
+  assert.deepEqual(clozeCard, referenceCard);
+}));
+
 test('assignment returns the Polish definition belonging to its exact meaning', async () => database(async (prisma) => {
   const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'cessate il fuoco', detailsJson: JSON.stringify({ definition_pl: 'zawieszenie broni' }) } });
   const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: JSON.stringify({ definition_pl: 'chwila wytchnienia' }) } });
@@ -58,6 +207,7 @@ test('one assignment records each FSRS review and only the first grammar observa
   const { service, study } = services(prisma, {});
   const first = await service.create('new');
   assert.equal(first.status, 'ready');
+  assert.deepEqual(first, await service.get(first.id));
   assert.equal((await service.active())?.id, first.id);
   const payload = { eventId: randomUUID(), responses: { word: 'wrong' }, rating: Rating.Again, mistakeCount: 1 };
   const answered = await service.answer(first.id, payload);

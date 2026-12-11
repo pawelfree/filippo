@@ -16,6 +16,7 @@ import { STUDY_OVERVIEW } from '../src/study/study-overview.port';
 import { ACTIVE_ASSIGNMENT } from '../src/cloze/active-assignment.port';
 import { CLOZE_RESET } from '../src/cloze/cloze-reset.port';
 import { STUDY_SELECTION } from '../src/study/study-selection.port';
+import { STUDY_AVAILABILITY } from '../src/study/study-availability.port';
 import { REVIEW_SCHEDULER } from '../src/review-scheduler/review-scheduler.port';
 import { EXERCISE_JOB_RUNNER } from '../src/exercise-generation/exercise-job-runner.port';
 import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-generation.worker';
@@ -80,11 +81,12 @@ test('meaning processing uses substituted catalog and generator', async () => {
 });
 
 @Module({ providers: [StudyService,
+  { provide: STUDY_AVAILABILITY, useValue: {} },
   { provide: EXERCISE_VALIDATOR, useValue: { valid: () => true } },
   { provide: PrismaService, useValue: { studyAttempt: { findMany: async () => [] } } },
   { provide: CLOZE_RESET, useValue: {} },
   { provide: EXERCISE_CATALOG, useValue: {} },
-  { provide: MEANING_CATALOG, useValue: { count: async () => 1, nextNewMeaning: async () => ({ id: 'm1', lexicalItem: 'tregua', definition: 'przerwa', detailsJson: null }), studyMeanings: async () => [] } },
+  { provide: MEANING_CATALOG, useValue: { count: async () => 1, newMeaningIds: async () => ['m1'], nextNewMeaning: async () => ({ id: 'm1', lexicalItem: 'tregua', definition: 'przerwa', detailsJson: null }), studyMeanings: async () => [] } },
   { provide: REVIEW_SCHEDULER, useValue: { prepare: async () => {}, due: async () => [], futureDue: async () => null, allScheduled: async () => [], revision: async () => 1, assertComplete: async () => {} } },
 ] })
 class SubstituteStudySchedulerModule {}

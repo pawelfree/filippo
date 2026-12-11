@@ -87,13 +87,17 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     await prisma.fsrsState.update({ where: { id: state.id }, data: { dueAt: new Date(card.dueAt), schedulerData: JSON.stringify(card) } });
     const next = await (await post('/api/cloze/assignments', { mode: 'review' })).json() as any;
     assert.equal(next.current.exerciseId, started.current.exerciseId);
+    const secondSense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
+    await prisma.clozeExercise.create({ data: { lexicalSenseId: secondSense.id, position: 1, contentJson: JSON.stringify({ ...exercise, lexical_sense_id: secondSense.id }) } });
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const second = await post(`/api/cloze/assignments/${next.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'tregua' }, rating: 3, mistakeCount: 0 });
+    const second = await post(`/api/cloze/assignments/${next.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'tregua' }, rating: 3, mistakeCount: 0, advance: true, advanceMode: 'all' });
     assert.equal(second.status, 201);
-    assert.equal(((await second.json()) as any).finished, true);
+    const secondResult = await second.json() as any;
+    assert.equal(secondResult.finished, true);
+    assert.ok(secondResult.next?.current);
     assert.equal(await prisma.fsrsReview.count(), 2);
     assert.equal(await prisma.grammarObservation.count(), 1);
-    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment, null);
+    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment.id, secondResult.next.id);
   } finally {
     await app?.close();
     await cleanupTestDatabase();

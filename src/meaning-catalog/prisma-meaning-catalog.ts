@@ -27,6 +27,14 @@ export class PrismaMeaningCatalog implements MeaningCatalogPort {
       cursor = records[records.length - 1].id;
     }
   }
+  async newMeaningIds(scheduledIds: string[], eligibleIds: string[] | null, limit: number) {
+    if (limit <= 0 || (eligibleIds && !eligibleIds.length)) return [];
+    const records = await this.prisma.lexicalSense.findMany({
+      where: { id: { notIn: scheduledIds, ...(eligibleIds ? { in: eligibleIds } : {}) } },
+      select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit,
+    });
+    return records.map((record) => record.id);
+  }
   async existingFor(items: string[]): Promise<Array<Record<string, unknown>>> {
     const wanted = new Set(items.map(normalize));
     const records = await this.prisma.lexicalSense.findMany({ where: { language: 'it' } });

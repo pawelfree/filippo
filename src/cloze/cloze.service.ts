@@ -1,8 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { REVIEW_SCHEDULER, type ReviewSchedulerPort } from '../review-scheduler/review-scheduler.port';
-import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
+import { REVIEW_SCHEDULER, type ReviewSchedulerPort, type ReviewSnapshot } from '../review-scheduler/review-scheduler.port';
 import { GRAMMAR_OBSERVATIONS, type GrammarObservationsPort } from '../profile/grammar-profile.port';
 import { STUDY_SELECTION, type StudySelectionPort } from '../study/study-selection.port';
 import { dayKey } from '../shared/study-day';
@@ -23,6 +22,11 @@ function pickExercise(valid: ExerciseRecord[], used: string[], last: { exerciseI
     ?? valid[0];
 }
 function publicExercise(exercise: Exercise) { const { success_checks_by_answer_key: _checks, ...visible } = exercise; return visible; }
+function polishMeaning(detailsJson?: string | null) {
+  const details = parseJson<Record<string, unknown> | null>(detailsJson || '', null);
+  return typeof details?.definition_pl === 'string' && details.definition_pl.trim() ? details.definition_pl.trim() : null;
+}
+type AcceptedAnswer = { correct: boolean; rating: number; kind: string; sentence: string; exercise: ReturnType<typeof publicExercise> };
 @Injectable()
 export class ClozeService implements ClozeAssignmentPort {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService,
@@ -37,24 +41,32 @@ export class ClozeService implements ClozeAssignmentPort {
   async create(modeInput: unknown = 'all') {
     if (!['all', 'review', 'new'].includes(String(modeInput))) throw new BadRequestException('Niepoprawny tryb nauki.');
     const mode = modeInput as 'all' | 'review' | 'new';
-    const baseline = await this.scheduler.reviewSnapshot();
-    const [selected] = await this.study.selectForCloze(1, mode, true);
-    if (!selected) throw new BadRequestException('Nie ma teraz dostępnych znaczeń w wybranym trybie.');
-    const id = selected.lexicalSenseId, at = new Date();
-    const [rows, used, last] = await Promise.all([
-      this.exercises.findBySenses([id]), this.exercises.usedForSenses([id]),
-      this.prisma.clozeAttempt.findFirst({ where: { lexicalSenseId: id, reviewedAt: { lte: at } }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
-    ]);
+    const result = await this.createNext(mode);
+    if (!result) throw new BadRequestException('Nie ma teraz dostępnych znaczeń w wybranym trybie.');
+    return result;
+  }
+  private async createNext(mode: 'all' | 'review' | 'new', assignmentId?: string) {
+    const at = new Date();
+    const selected = await this.study.nextClozeCandidate(mode, at, assignmentId);
+    if (assignmentId && selected.existing) return this.get(assignmentId);
+    if (!selected.candidate) return null;
+    const { lexicalSenseId: id, kind, exercises: rows, used, last, reviewSnapshot, detailsJson } = selected.candidate;
     if (rows.some((row) => Object.keys(parseJson<any>(row.contentJson, {}).answer_keys || {}).length > 1)) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia.');
     const valid = rows.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), id, row.position));
-    const current = pickExercise(valid, used, last, selected.kind, at);
+    const current = pickExercise(valid, used, last, kind, at);
     if (!current && rows.length) throw new ConflictException('Zapisane ćwiczenia dla tego znaczenia są niepoprawne.');
     if (!current) throw new ConflictException('Ćwiczenie nie jest jeszcze dostępne.');
-    const assignment = await this.prisma.clozeAssignment.create({ data: {
-      lexicalSenseId: id, exerciseId: current?.id, kind: selected.kind, status: current ? 'ready' : 'preparing', createdAt: at,
-      reviewSnapshotJson: JSON.stringify(baseline.filter((review) => review.lexicalSenseId === id).map((review) => review.reviewEventId)),
-    } });
-    return this.get(assignment.id);
+    let assignment: { id: string };
+    try { assignment = await this.prisma.clozeAssignment.create({ data: {
+        ...(assignmentId ? { id: assignmentId } : {}), lexicalSenseId: id, exerciseId: current.id, kind, status: 'ready', createdAt: at,
+        reviewSnapshotJson: JSON.stringify(reviewSnapshot),
+      } }); } catch (error) {
+      if (assignmentId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return this.get(assignmentId);
+      throw error;
+    }
+    const exercise = parseJson<Exercise>(current.contentJson, {} as Exercise);
+    return { id: assignment.id, status: 'ready', generation: { processed: 0, total: 1 }, failures: {}, failureLabels: {}, finished: false,
+      current: { kind, exerciseId: current.id, meaningPl: polishMeaning(detailsJson), exercise: publicExercise(exercise) } };
   }
   private superseded(row: { lexicalSenseId: string; reviewSnapshotJson: string }, reviews: Array<{ lexicalSenseId: string; reviewEventId: string }>) {
     const known = new Set(parseJson<string[]>(row.reviewSnapshotJson, []));
@@ -108,8 +120,7 @@ export class ClozeService implements ClozeAssignmentPort {
     const exercise = parseJson<Exercise>(exerciseRow.contentJson, {} as Exercise);
     if (!this.validator.valid(exercise, row.lexicalSenseId, exerciseRow.position)) throw new ConflictException('Przydzielone ćwiczenie jest niepoprawne.');
     const [meaning] = await this.meanings.studyMeanings([row.lexicalSenseId]);
-    const details = parseJson<Record<string, unknown> | null>(meaning?.detailsJson || '', null);
-    const meaningPl = typeof details?.definition_pl === 'string' && details.definition_pl.trim() ? details.definition_pl.trim() : null;
+    const meaningPl = polishMeaning(meaning?.detailsJson);
     return { ...base, current: { kind: row.kind, exerciseId: row.exerciseId, meaningPl, exercise: publicExercise(exercise) } };
   }
   async retry(id: string) {
@@ -146,56 +157,123 @@ export class ClozeService implements ClozeAssignmentPort {
   }
   async resetExerciseUsage() { return { cleared: await this.exercises.resetUsage() }; }
   async answer(id: string, body: ClozeAnswerInput) {
-    const { eventId, responses, rating: grade, mistakeCount } = body || {};
+    const { eventId, responses, rating: grade, mistakeCount, advance, advanceMode } = body || {};
     if (typeof eventId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)
       || !responses || typeof responses !== 'object' || Array.isArray(responses) || Object.values(responses).some((value) => typeof value !== 'string' || value.length > 200)
-      || (grade !== undefined && ![1, 2, 3, 4].includes(grade as number)) || (mistakeCount !== undefined && (!Number.isSafeInteger(mistakeCount) || (mistakeCount as number) < 0))) throw new BadRequestException('Niepoprawna odpowiedź.');
+      || (grade !== undefined && ![1, 2, 3, 4].includes(grade as number)) || (mistakeCount !== undefined && (!Number.isSafeInteger(mistakeCount) || (mistakeCount as number) < 0))
+      || (advance !== undefined && typeof advance !== 'boolean') || (advanceMode !== undefined && !['all', 'review'].includes(String(advanceMode)))) throw new BadRequestException('Niepoprawna odpowiedź.');
     const values = responses as Record<string, string>;
-    await this.scheduler.prepare();
-    let accepted: { correct: boolean; rating: number; kind: string; sentence: string; exercise: ReturnType<typeof publicExercise> } | undefined;
+    let completed: { accepted: AcceptedAnswer; generation: { processed: number; total: number } } | undefined;
     for (let retry = 0; retry < 3; retry++) {
       try {
-        accepted = await this.prisma.$transaction(async (tx) => {
-      const unit = prismaUnitOfWork(tx);
-      const prior = await tx.clozeAttempt.findUnique({ where: { eventId } });
-      if (prior) {
-        if (prior.assignmentId !== id || prior.responseJson !== JSON.stringify(values) || (grade !== undefined && prior.rating !== grade) || (prior.mistakeCount !== null && prior.mistakeCount !== mistakeCount)) throw new ConflictException('Identyfikator odpowiedzi został użyty z innymi danymi.');
-        const row = await this.exercises.findById(unit, prior.exerciseId);
-        if (!row) throw new ConflictException('Nie znaleziono ćwiczenia.');
-        const exercise = parseJson<Exercise>(row.contentJson, {} as Exercise);
-        const attempt = await tx.studyAttempt.findUnique({ where: { eventId }, select: { kind: true } });
-        return { correct: prior.correct, rating: prior.rating, kind: attempt?.kind ?? 'due', sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) };
+        completed = await this.prisma.$transaction(async (tx) => {
+      const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
+      const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
+      const [context] = await tx.$queryRaw<Array<{
+        priorId: string | null; priorAssignmentId: string | null; priorResponse: string | null; priorRating: number | null; priorMistakes: number | null; priorCorrect: boolean | null; priorKind: string | null;
+        assignmentId: string | null; lexicalSenseId: string | null; exerciseId: string | null; assignmentStatus: string | null; assignmentKind: string | null; snapshot: string | null; createdAt: Date | null;
+        contentJson: string | null; position: number | null; exerciseSenseId: string | null; meaningExists: boolean; reviews: string[]; recentReview: boolean; earlierTimes: number[];
+        fsrsReview: ReviewSnapshot['review']; fsrsReviewTime: number | null; fsrsConfig: ReviewSnapshot['config']; fsrsState: ReviewSnapshot['state']; fsrsDue: number | null; fsrsLast: number | null; otherState: boolean; jobProcessed: number | null; jobTotal: number | null;
+      }>>(Prisma.sql`SELECT prior."eventId" AS "priorId", prior."assignmentId" AS "priorAssignmentId", prior."responseJson" AS "priorResponse", prior.rating AS "priorRating", prior."mistakeCount" AS "priorMistakes", prior.correct AS "priorCorrect",
+        prior_study.kind AS "priorKind", job.processed AS "jobProcessed", job.total AS "jobTotal",
+        assignment.id AS "assignmentId", assignment."lexicalSenseId", assignment."exerciseId", assignment.status AS "assignmentStatus", assignment.kind AS "assignmentKind", assignment."reviewSnapshotJson" AS snapshot, assignment."createdAt",
+        exercise."contentJson", exercise.position, exercise."lexicalSenseId" AS "exerciseSenseId",
+        EXISTS(SELECT 1 FROM ${table('LexicalSense')} AS meaning WHERE meaning.id = assignment."lexicalSenseId") AS "meaningExists",
+        ARRAY(SELECT r."reviewEventId" FROM ${table('FsrsReview')} AS r WHERE r."lexicalSenseId" = assignment."lexicalSenseId") AS reviews,
+        EXISTS(SELECT 1 FROM ${table('FsrsReview')} AS r WHERE r."lexicalSenseId" = assignment."lexicalSenseId" AND r."createdAt" >= assignment."createdAt") AS "recentReview",
+        COALESCE((SELECT json_agg((EXTRACT(EPOCH FROM a."reviewedAt") * 1000)::float8) FROM ${table('ClozeAttempt')} AS a WHERE a."exerciseId" = exercise.id), '[]'::json) AS "earlierTimes",
+        row_to_json(review.*) AS "fsrsReview", (EXTRACT(EPOCH FROM review."reviewedAt") * 1000)::float8 AS "fsrsReviewTime",
+        row_to_json(config.*) AS "fsrsConfig", row_to_json(state.*) AS "fsrsState",
+        (EXTRACT(EPOCH FROM state."dueAt") * 1000)::float8 AS "fsrsDue", (EXTRACT(EPOCH FROM state."lastReviewAt") * 1000)::float8 AS "fsrsLast",
+        EXISTS(SELECT 1 FROM ${table('FsrsState')} AS other WHERE other."lexicalSenseId" = assignment."lexicalSenseId") AS "otherState"
+        FROM (SELECT 1) AS singleton
+        LEFT JOIN ${table('ClozeAttempt')} AS prior ON prior."eventId" = ${eventId}
+        LEFT JOIN ${table('StudyAttempt')} AS prior_study ON prior_study."eventId" = prior."eventId"
+        LEFT JOIN ${table('ClozeAssignment')} AS assignment ON assignment.id = ${id}
+        LEFT JOIN ${table('ExerciseGenerationJob')} AS job ON job."assignmentId" = assignment.id
+        LEFT JOIN ${table('ClozeExercise')} AS exercise ON exercise.id = COALESCE(prior."exerciseId", assignment."exerciseId")
+        LEFT JOIN ${table('FsrsReview')} AS review ON review."reviewEventId" = ${`cloze:${eventId}`}
+        LEFT JOIN ${table('FsrsState')} AS state ON state."learnerId" = 'local' AND state."lexicalSenseId" = assignment."lexicalSenseId"
+        LEFT JOIN LATERAL (SELECT * FROM ${table('FsrsConfigRevision')} ORDER BY revision DESC LIMIT 1) AS config ON TRUE`);
+      if (context.priorId) {
+        if (context.priorAssignmentId !== id || context.priorResponse !== JSON.stringify(values) || (grade !== undefined && context.priorRating !== grade) || (context.priorMistakes !== null && context.priorMistakes !== mistakeCount)) throw new ConflictException('Identyfikator odpowiedzi został użyty z innymi danymi.');
+        if (context.contentJson === null) throw new ConflictException('Nie znaleziono ćwiczenia.');
+        const exercise = parseJson<Exercise>(context.contentJson, {} as Exercise);
+        return { accepted: { correct: context.priorCorrect!, rating: context.priorRating!, kind: context.priorKind ?? 'due', sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) }, generation: { processed: context.jobProcessed ?? 0, total: context.jobTotal ?? 1 } };
       }
-      const assignment = await tx.clozeAssignment.findUnique({ where: { id } });
-      if (!assignment || assignment.status !== 'ready' || !assignment.exerciseId) throw new ConflictException('Ćwiczenie nie jest gotowe lub zostało już ocenione.');
-      const row = await this.exercises.findById(unit, assignment.exerciseId);
-      if (!row) throw new ConflictException('Nie znaleziono ćwiczenia.');
+      if (!context.assignmentId || context.assignmentStatus !== 'ready' || !context.exerciseId || !context.lexicalSenseId || !context.createdAt || !context.assignmentKind) throw new ConflictException('Ćwiczenie nie jest gotowe lub zostało już ocenione.');
+      if (context.contentJson === null || context.position === null) throw new ConflictException('Nie znaleziono ćwiczenia.');
+      const assignment = { lexicalSenseId: context.lexicalSenseId, exerciseId: context.exerciseId, kind: context.assignmentKind, reviewSnapshotJson: context.snapshot || '[]', createdAt: context.createdAt };
+      const row = { id: context.exerciseId, position: context.position, contentJson: context.contentJson };
       const exercise = parseJson<Exercise>(row.contentJson, {} as Exercise);
       if (!this.validator.valid(exercise, assignment.lexicalSenseId, row.position) || Object.keys(values).length !== exercise.gaps.length || exercise.gaps.some((gap) => !(gap in values))) throw new BadRequestException('Odpowiedź nie pasuje do luk ćwiczenia.');
-      if (await this.scheduler.hasNewReview(unit, assignment.lexicalSenseId, parseJson(assignment.reviewSnapshotJson, []), assignment.createdAt)) throw new ConflictException('To znaczenie zostało już ocenione.');
+      const snapshot = parseJson<unknown>(assignment.reviewSnapshotJson, []);
+      const hasNewReview = Array.isArray(snapshot) && snapshot.every((item) => typeof item === 'string')
+        ? context.reviews.some((review) => !snapshot.includes(review)) : context.recentReview;
+      if (hasNewReview) throw new ConflictException('To znaczenie zostało już ocenione.');
+      if (!context.meaningExists) throw new NotFoundException('Nie znaleziono LexicalSense.');
       const correct = this.evaluator.evaluate(exercise, values).correct;
       const rating = grade === undefined ? (correct ? Rating.Easy : Rating.Again) : grade as 1 | 2 | 3 | 4;
       const reviewedAt = new Date(), reviewId = `cloze:${eventId}`;
-      await this.scheduler.applyReview(unit, { reviewEventId: reviewId, lexicalSenseId: assignment.lexicalSenseId, rating, reviewedAt });
-      const earlier = await tx.clozeAttempt.findMany({ where: { exerciseId: row.id }, select: { reviewedAt: true } });
-      if (!earlier.some((item) => dayKey(item.reviewedAt) === dayKey(reviewedAt)) && mistakeCount !== undefined) await this.grammar.record(unit, { eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: mistakeCount as number, observedAt: reviewedAt });
-      await tx.studyAttempt.create({ data: { eventId, lexicalSenseId: assignment.lexicalSenseId, presentationToken: `cloze:${id}`, kind: assignment.kind, rating, reviewedAt, dayKey: dayKey(reviewedAt), fsrsReviewEventId: reviewId } });
-      await tx.clozeAttempt.create({ data: { eventId, assignmentId: id, lexicalSenseId: assignment.lexicalSenseId, exerciseId: row.id, responseJson: JSON.stringify(values), correct, rating, mistakeCount: mistakeCount as number | undefined, reviewedAt } });
-      await this.exercises.markUsed(unit, row.id, reviewedAt);
-      const changed = await tx.clozeAssignment.updateMany({ where: { id, status: 'ready' }, data: { status: 'answered' } });
+      const fsrsSnapshot: ReviewSnapshot = {
+        review: context.fsrsReview && { ...context.fsrsReview, reviewedAt: new Date(context.fsrsReviewTime!) },
+        config: context.fsrsConfig,
+        state: context.fsrsState && { ...context.fsrsState, dueAt: new Date(context.fsrsDue!), lastReviewAt: context.fsrsLast === null ? null : new Date(context.fsrsLast) },
+        otherState: context.otherState,
+      };
+      const prepared = await this.scheduler.prepareReview({ reviewEventId: reviewId, lexicalSenseId: assignment.lexicalSenseId, rating, reviewedAt }, fsrsSnapshot);
+      const observation = !context.earlierTimes.some((time) => dayKey(new Date(time)) === dayKey(reviewedAt)) && mistakeCount !== undefined
+        ? this.grammar.prepare({ eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: mistakeCount as number, observedAt: reviewedAt }) : null;
+      const stateWrite = prepared.alreadyApplied ? Prisma.sql`SELECT 1 AS id FROM changed` : prepared.expectedVersion === null
+        ? Prisma.sql`INSERT INTO ${table('FsrsState')} (id, "learnerId", "lexicalSenseId", "dueAt", stability, difficulty, state, reps, lapses, "lastReviewAt", "schedulerData", "configRevision", version, "updatedAt")
+            SELECT ${prepared.stateId}, 'local', ${assignment.lexicalSenseId}, ${prepared.dueAt}, ${prepared.stability}, ${prepared.difficulty}, ${prepared.state}, ${prepared.reps}, ${prepared.lapses}, ${prepared.lastReviewAt}, ${prepared.schedulerData}, ${prepared.configRevision}, 0, ${reviewedAt} FROM changed RETURNING 1 AS id`
+        : Prisma.sql`UPDATE ${table('FsrsState')} SET "dueAt" = ${prepared.dueAt}, stability = ${prepared.stability}, difficulty = ${prepared.difficulty}, state = ${prepared.state}, reps = ${prepared.reps}, lapses = ${prepared.lapses}, "lastReviewAt" = ${prepared.lastReviewAt}, "schedulerData" = ${prepared.schedulerData}, "configRevision" = ${prepared.configRevision}, version = version + 1, "updatedAt" = ${reviewedAt}
+            WHERE id = ${prepared.stateId} AND version = ${prepared.expectedVersion} AND EXISTS (SELECT 1 FROM changed) RETURNING 1 AS id`;
+      const reviewWrite = prepared.alreadyApplied ? Prisma.sql`SELECT 1 AS id FROM state_write`
+        : Prisma.sql`INSERT INTO ${table('FsrsReview')} ("reviewEventId", "lexicalSenseId", rating, "reviewedAt", "revlogJson", "cardJson", "configRevision")
+            SELECT ${reviewId}, ${assignment.lexicalSenseId}, ${rating}, ${reviewedAt}, ${prepared.revlogJson}, ${prepared.schedulerData}, ${prepared.configRevision} FROM state_write RETURNING 1 AS id`;
+      const configWrite = prepared.initializeConfig ? Prisma.sql`INSERT INTO ${table('FsrsConfigRevision')} (revision, "modelVersion", "overridesJson") VALUES (${prepared.configRevision}, ${prepared.configModelVersion}, ${prepared.configOverridesJson}) ON CONFLICT (revision) DO NOTHING RETURNING revision`
+        : Prisma.sql`SELECT 1 AS revision`;
+      const grammarWrite = observation ? Prisma.sql`INSERT INTO ${table('GrammarObservation')} ("eventId", "taxonomyNodeId", outcome, weight, "mistakeCount", "observedAt")
+          SELECT ${observation.eventId}, ${observation.taxonomyNodeId}, ${observation.outcome}, ${observation.weight}, ${observation.mistakeCount}, ${observation.observedAt} FROM attempt RETURNING "eventId"`
+        : Prisma.sql`SELECT NULL::text AS "eventId" WHERE false`;
+      const [changed] = await tx.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+        WITH changed AS (
+          UPDATE ${table('ClozeAssignment')} SET status = 'answered', "updatedAt" = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+          WHERE id = ${id} AND status = 'ready' RETURNING id
+        ), config_write AS (${configWrite}
+        ), state_write AS (${stateWrite}
+        ), review_write AS (${reviewWrite}
+        ), study AS (
+          INSERT INTO ${table('StudyAttempt')} ("eventId", "lexicalSenseId", "presentationToken", kind, rating, "reviewedAt", "dayKey", "fsrsReviewEventId")
+          SELECT ${eventId}, ${assignment.lexicalSenseId}, ${`cloze:${id}`}, ${assignment.kind}, ${rating}, ${reviewedAt}, ${dayKey(reviewedAt)}, ${reviewId}
+          FROM review_write RETURNING "eventId"
+        ), attempt AS (
+          INSERT INTO ${table('ClozeAttempt')} ("eventId", "assignmentId", "lexicalSenseId", "exerciseId", "responseJson", correct, rating, "mistakeCount", "reviewedAt")
+          SELECT ${eventId}, ${id}, ${assignment.lexicalSenseId}, ${row.id}, ${JSON.stringify(values)}, ${correct}, ${rating}, ${mistakeCount as number | undefined ?? null}, ${reviewedAt}
+          FROM study RETURNING "eventId"
+        ), usage AS (
+          INSERT INTO ${table('ClozeExerciseUsage')} ("exerciseId", "usedAt") SELECT ${row.id}, ${reviewedAt} FROM attempt
+          ON CONFLICT ("exerciseId") DO NOTHING RETURNING "exerciseId"
+        ), grammar AS (${grammarWrite}
+        ) SELECT count(*)::int AS count FROM review_write`);
       if (!changed.count) throw new ConflictException('Ćwiczenie zostało już ocenione.');
-      return { correct, rating, kind: assignment.kind, sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) };
+      return { accepted: { correct, rating, kind: assignment.kind, sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) }, generation: { processed: context.jobProcessed ?? 0, total: context.jobTotal ?? 1 } };
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
         break;
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && (['P2002', 'P2034'].includes(error.code) || (error.code === 'P2010' && ['23505', '40001', '40P01'].includes(String(error.meta?.code))))) {
           if (retry < 2) continue;
           throw new ConflictException('Stan ćwiczenia zmienił się podczas zapisu.');
         }
         throw error;
       }
     }
-    if (!accepted) throw new ConflictException('Nie udało się zapisać odpowiedzi.');
-    return { accepted, ...(await this.get(id)) };
+    if (!completed) throw new ConflictException('Nie udało się zapisać odpowiedzi.');
+    const [view, next] = await Promise.all([
+      advance ? Promise.resolve({ id, status: 'ready', generation: completed.generation, failures: {}, failureLabels: {}, finished: true, current: null }) : this.get(id),
+      advance ? this.createNext(advanceMode === 'review' ? 'review' : 'all', `next-${eventId}`) : Promise.resolve(undefined),
+    ]);
+    return { accepted: completed.accepted, ...view, ...(advance ? { next: next ?? null } : {}) };
   }
 }

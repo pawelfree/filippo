@@ -6,9 +6,7 @@ import { PrismaService } from '../database/prisma.service';
 import { REVIEW_SCHEDULER, type ReviewSchedulerPort, type ReviewRating, type ScheduledState } from '../review-scheduler/review-scheduler.port';
 import { MEANING_CATALOG, type MeaningCatalogPort, type StudyMeaning } from '../meaning-catalog/meaning-catalog.port';
 import { EXERCISE_CATALOG, type ExerciseCatalogPort } from '../exercise-catalog/exercise-catalog.port';
-import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
-import type { Exercise } from '../exercise-generation/exercise.types';
-import { parseJson } from '../shared/json';
+import { STUDY_AVAILABILITY, type StudyAvailabilityPort } from './study-availability.port';
 import { CLOZE_RESET, type ClozeResetPort } from '../cloze/cloze-reset.port';
 import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
 import { ReviewGrade as Rating } from '../shared/review-rating';
@@ -40,20 +38,10 @@ function publicSense(sense: StudyMeaning): Record<string, unknown> {
 
 @Injectable()
 export class StudyService implements StudyQueuePort {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort, @Inject(CLOZE_RESET) private readonly clozeReset: ClozeResetPort, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort, @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {}
-
-  private async readySenses(): Promise<Set<string>> {
-    const records = await this.exercises.all();
-    return new Set(records.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), row.lexicalSenseId, row.position)).map((row) => row.lexicalSenseId));
-  }
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort, @Inject(CLOZE_RESET) private readonly clozeReset: ClozeResetPort, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort, @Inject(STUDY_AVAILABILITY) private readonly availability: StudyAvailabilityPort) {}
 
   async clozeOverview(): Promise<Counts> {
-    await this.scheduler.prepare();
-    const now = new Date();
-    const [ready, due, scheduled, future] = await Promise.all([this.readySenses(), this.scheduler.due(now, []), this.scheduler.allScheduled(), this.scheduler.futureDue(now)]);
-    await this.scheduler.assertComplete();
-    const known = new Set(scheduled);
-    return { dueCount: due.filter((state) => ready.has(state.lexicalSenseId)).length, newCount: [...ready].filter((id) => !known.has(id)).length, nextDueAt: future };
+    return this.availability.overview(new Date());
   }
 
   private async todayAttempts(db: StudyDb, day: string): Promise<{ latest: Map<string, StudyAttempt> }> {
@@ -96,20 +84,35 @@ export class StudyService implements StudyQueuePort {
 
   async next(): Promise<Next> { await this.scheduler.prepare(); return this.snapshot(this.prisma, new Date()); }
 
+  async nextClozeCandidate(selection: ClozeSelection, at: Date, assignmentId?: string) {
+    const result = await this.availability.nextClozeCandidate(at, selection, assignmentId);
+    if (result.existing) return { existing: true, candidate: null };
+    if (result.configModel === null) await this.scheduler.prepare();
+    else this.scheduler.assertModelVersion(result.configModel);
+    if (result.incomplete) throw new ConflictException('Starszy stan FSRS wymaga migracji przed użyciem.');
+    for (const state of result.dueToValidate) this.scheduler.validateSnapshot(state);
+    return { existing: false, candidate: result.candidate };
+  }
+
   async selectForCloze(limit: number, selection: ClozeSelection = 'all', preferReady = false): Promise<Array<{ lexicalSenseId: string; kind: Kind }>> {
-    await this.scheduler.prepare();
-    const selected: Array<{ lexicalSenseId: string; kind: Kind }> = [];
-    const ready = preferReady ? await this.readySenses() : null;
-    const excluded = new Set<string>();
+    if (limit <= 0) { await this.scheduler.prepare(); return []; }
     const now = new Date();
-    while (selected.length < limit) {
-      const candidate = (await this.snapshot(this.prisma, now, excluded, selection)).candidate;
-      if (!candidate) break;
-      // Do not skip a due review in favour of a new meaning: the learner must
-      // still approve the transition from reviews to new material.
-      excluded.add(candidate.lexicalSenseId);
-      if (ready && !ready.has(candidate.lexicalSenseId)) continue;
-      selected.push({ lexicalSenseId: candidate.lexicalSenseId, kind: candidate.kind });
+    const [ready, due, scheduled] = await Promise.all([
+      preferReady ? this.availability.readySenses() : Promise.resolve(null),
+      selection === 'new' ? Promise.resolve([]) : this.scheduler.due(now, []),
+      selection === 'review' ? Promise.resolve([]) : this.scheduler.allScheduled(),
+      this.scheduler.assertComplete(),
+      this.scheduler.prepare(),
+    ]);
+    const selected: Array<{ lexicalSenseId: string; kind: Kind }> = [];
+    for (const state of due) {
+      await this.scheduler.validateState(state.lexicalSenseId);
+      if (!ready || ready.has(state.lexicalSenseId)) selected.push({ lexicalSenseId: state.lexicalSenseId, kind: 'due' });
+      if (selected.length >= limit) break;
+    }
+    if (selection !== 'review' && selected.length < limit) {
+      const ids = await this.meanings.newMeaningIds(scheduled, ready ? [...ready] : null, limit - selected.length);
+      selected.push(...ids.map((lexicalSenseId) => ({ lexicalSenseId, kind: 'new' as const })));
     }
     return selected;
   }

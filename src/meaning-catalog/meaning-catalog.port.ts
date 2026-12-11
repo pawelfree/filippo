@@ -5,6 +5,7 @@ export interface StudyMeaning { id: string; lexicalItem: string; definition: str
 export interface MeaningCatalogPort {
   studyMeanings(ids: string[], unit?: UnitOfWork): Promise<StudyMeaning[]>;
   nextNewMeaning(scheduledIds: string[], excluded: string[], unit?: UnitOfWork): Promise<StudyMeaning | null>;
+  newMeaningIds(scheduledIds: string[], eligibleIds: string[] | null, limit: number): Promise<string[]>;
   count(unit?: UnitOfWork): Promise<number>;
   existingFor(items: string[]): Promise<Array<Record<string, unknown>>>;
   findInputs(items: string[]): Promise<Array<Array<Record<string, unknown>>>>;

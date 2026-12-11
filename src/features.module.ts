@@ -45,6 +45,8 @@ import { GRAMMAR_OBSERVATIONS } from './profile/grammar-profile.port';
 import { GrammarObservationsAdapter } from './profile/grammar-observations.adapter';
 import { StudyController } from './study/study.controller';
 import { StudyService } from './study/study.service';
+import { STUDY_AVAILABILITY } from './study/study-availability.port';
+import { PrismaStudyAvailability } from './study/prisma-study-availability';
 import { STUDY_QUEUE } from './study/study-queue.port';
 import { CLOZE_ASSIGNMENT } from './cloze/cloze-assignment.port';
 import { STUDY_OVERVIEW } from './study/study-overview.port';
@@ -82,7 +84,7 @@ export class ExerciseInputModule {}
 export class FsrsModule {}
 @Module({ imports: [TaxonomyModule, ProfileModule], providers: [PrismaExerciseCatalog, { provide: EXERCISE_CATALOG, useExisting: PrismaExerciseCatalog }, { provide: EXERCISE_VALIDATOR, useFactory: (taxonomy: GrammarTaxonomyPort, profile: GrammarProfilePort) => new ExerciseContentValidator(taxonomy.getAll(), profile.baseline()), inject: [GRAMMAR_TAXONOMY, GRAMMAR_PROFILE] }], exports: [EXERCISE_CATALOG, EXERCISE_VALIDATOR] })
 export class ExerciseCatalogModule {}
-@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, StudyService, { provide: STUDY_QUEUE, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useFactory: (study: StudyService) => ({ overview: () => study.clozeOverview() }), inject: [StudyService] }], exports: [STUDY_QUEUE, STUDY_SELECTION, STUDY_OVERVIEW] })
+@Module({ imports: [FsrsModule, MeaningCatalogModule, ExerciseCatalogModule], controllers: [StudyController], providers: [PrismaClozeReset, { provide: CLOZE_RESET, useExisting: PrismaClozeReset }, PrismaStudyAvailability, { provide: STUDY_AVAILABILITY, useExisting: PrismaStudyAvailability }, StudyService, { provide: STUDY_QUEUE, useExisting: StudyService }, { provide: STUDY_SELECTION, useExisting: StudyService }, { provide: STUDY_OVERVIEW, useFactory: (study: StudyService) => ({ overview: () => study.clozeOverview() }), inject: [StudyService] }], exports: [STUDY_QUEUE, STUDY_SELECTION, STUDY_OVERVIEW] })
 export class StudyModule {}
 @Module({ imports: [FsrsModule], controllers: [StudyStatisticsController, StudySimulationController], providers: [StudyStatisticsService, StudySimulationService] })
 export class ProgressModule {}

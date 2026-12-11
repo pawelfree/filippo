@@ -655,6 +655,36 @@ test('learning continues with the next FSRS exercise after an answer', async () 
   } finally { dom.window.close(); }
 });
 
+test('answer response displays its next exercise without a second assignment request', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+    let creates = 0, submitted: any;
+    const card = (id: string, word: string) => ({ id, status: 'ready', failures: {}, finished: false, current: { kind: 'due', exercise: { sentence_pl: word, answer_keys: { a: { fragments: { g: word } } }, prompt: [{ gap_id: 'g' }] } } });
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 1, newCount: 0, nextDueAt: null };
+      if (path === '/api/cloze/assignments' && options?.method === 'POST') { creates++; return card('one', 'casa'); }
+      if (path.endsWith('/answers')) { submitted = JSON.parse(String(options?.body)); return { ...card('one', 'casa'), current: null, finished: true, next: card('two', 'gatto') }; }
+      return [];
+    } });
+    window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    (window.document.querySelector('[data-rating="4"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(submitted.advance, true);
+    assert.equal(submitted.advanceMode, 'review');
+    assert.equal(creates, 1);
+    assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'gatto');
+  } finally { dom.window.close(); }
+});
+
 test('a rejected old pending answer remains saved until the learner discards it', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));

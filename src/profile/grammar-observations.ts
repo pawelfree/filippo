@@ -29,9 +29,13 @@ export async function readGrammarProfile(db: Pick<PrismaClient, 'grammarObservat
   return profile;
 }
 
-export async function recordGrammarObservation(tx: Prisma.TransactionClient, input: { eventId: string; taxonomyNodeId: string; correct: boolean; mistakeCount: number; observedAt: Date }): Promise<void> {
+export function prepareGrammarObservation(input: { eventId: string; taxonomyNodeId: string; correct: boolean; mistakeCount: number; observedAt: Date }) {
   const positive = input.correct && input.mistakeCount === 0;
   const outcome = positive ? 'correct' : 'incorrect';
   const weight = input.correct && input.mistakeCount === 1 ? 0.5 : 1;
-  await tx.grammarObservation.create({ data: { eventId: input.eventId, taxonomyNodeId: input.taxonomyNodeId, outcome, weight, mistakeCount: input.mistakeCount, observedAt: input.observedAt.toISOString() } });
+  return { eventId: input.eventId, taxonomyNodeId: input.taxonomyNodeId, outcome, weight, mistakeCount: input.mistakeCount, observedAt: input.observedAt.toISOString() };
+}
+
+export async function recordGrammarObservation(tx: Prisma.TransactionClient, input: { eventId: string; taxonomyNodeId: string; correct: boolean; mistakeCount: number; observedAt: Date }): Promise<void> {
+  await tx.grammarObservation.create({ data: prepareGrammarObservation(input) });
 }

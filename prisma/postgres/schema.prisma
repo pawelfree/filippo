@@ -31,12 +31,14 @@ model ClozeExercise {
   position       Int
   batch          Int          @default(1)
   contentJson    String
+  validationRevision Int?
   createdAt      DateTime     @default(now())
   lexicalSense   LexicalSense @relation(fields: [lexicalSenseId], references: [id], onDelete: Restrict)
   attempts       ClozeAttempt[]
   usage          ClozeExerciseUsage?
 
   @@unique([lexicalSenseId, batch, position])
+  @@index([validationRevision, lexicalSenseId])
 }
 
 model ClozeExerciseUsage {

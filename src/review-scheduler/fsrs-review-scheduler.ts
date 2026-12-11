@@ -1,9 +1,10 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import type { FsrsState } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { FsrsService } from '../fsrs/fsrs.service';
 import type { UnitOfWork } from '../transactions/unit-of-work';
 import { prismaTransaction } from '../transactions/prisma-unit-of-work';
-import type { ReviewSchedulerPort, ReviewRating } from './review-scheduler.port';
+import type { ReviewSchedulerPort, ReviewRating, ReviewSnapshot } from './review-scheduler.port';
 
 @Injectable()
 export class FsrsReviewScheduler implements ReviewSchedulerPort {
@@ -28,6 +29,7 @@ export class FsrsReviewScheduler implements ReviewSchedulerPort {
     const state = await this.client(unit).fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId: 'local', lexicalSenseId: id } } });
     if (state) this.fsrs.readStoredCard(state);
   }
+  validateSnapshot(state: FsrsState): void { this.fsrs.readStoredCard(state); }
   async state(id: string, unit?: UnitOfWork) {
     const db = this.client(unit);
     const state = await db.fsrsState.findUnique({ where: { learnerId_lexicalSenseId: { learnerId: 'local', lexicalSenseId: id } } });
@@ -44,6 +46,7 @@ export class FsrsReviewScheduler implements ReviewSchedulerPort {
     await db.fsrsConfigRevision.create({ data: { revision: config.revision + 1, modelVersion: config.modelVersion, overridesJson: config.overridesJson } });
   }
   async prepare(): Promise<void> { await this.fsrs.getConfig(); }
+  assertModelVersion(version: string): void { this.fsrs.assertModelVersion(version); }
   reviewSnapshot() { return this.db.fsrsReview.findMany({ select: { reviewEventId: true, lexicalSenseId: true } }); }
   async hasNewReview(unit: UnitOfWork, senseId: string, snapshot: unknown, selectedAt: Date): Promise<boolean> {
     const db = prismaTransaction(unit);
@@ -54,7 +57,10 @@ export class FsrsReviewScheduler implements ReviewSchedulerPort {
     }
     return !!await db.fsrsReview.findFirst({ where: { lexicalSenseId: senseId, createdAt: { gte: selectedAt } }, select: { reviewEventId: true } });
   }
-  async applyReview(unit: UnitOfWork, input: { reviewEventId: string; lexicalSenseId: string; rating: ReviewRating; reviewedAt: Date }): Promise<void> {
-    await this.fsrs.applyReviewInTransaction(prismaTransaction(unit), input);
+  async applyReview(unit: UnitOfWork, input: { reviewEventId: string; lexicalSenseId: string; rating: ReviewRating; reviewedAt: Date }, options?: { meaningVerified: boolean }): Promise<void> {
+    await this.fsrs.applyReviewInTransaction(prismaTransaction(unit), input, options);
+  }
+  prepareReview(input: { reviewEventId: string; lexicalSenseId: string; rating: ReviewRating; reviewedAt: Date }, snapshot: ReviewSnapshot) {
+    return this.fsrs.prepareReview(input, snapshot);
   }
 }

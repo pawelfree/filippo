@@ -21,7 +21,7 @@ export class PrismaExerciseCatalog implements ExerciseCatalogPort {
     return prismaTransaction(unit).clozeExercise.create({ data: { lexicalSenseId, batch, position, contentJson: JSON.stringify(exercise) } });
   }
   async markUsed(unit: UnitOfWork, id: string, usedAt: Date) {
-    await prismaTransaction(unit).clozeExerciseUsage.upsert({ where: { exerciseId: id }, create: { exerciseId: id, usedAt }, update: {} });
+    await prismaTransaction(unit).clozeExerciseUsage.createMany({ data: [{ exerciseId: id, usedAt }], skipDuplicates: true });
   }
   async resetUsage(unit?: UnitOfWork) { return (await (unit ? prismaTransaction(unit) : this.db).clozeExerciseUsage.deleteMany()).count; }
 }

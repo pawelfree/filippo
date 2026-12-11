@@ -27,6 +27,7 @@ import { ExerciseGenerationInputService } from '../src/exercise-generation-input
 import { EXERCISE_INPUT, type ExerciseInputPort } from '../src/exercise-generation-input/exercise-input.port';
 import { MEANING_CATALOG } from '../src/meaning-catalog/meaning-catalog.port';
 import { StudyService } from '../src/study/study.service';
+import { STUDY_AVAILABILITY } from '../src/study/study-availability.port';
 import { PrismaService } from '../src/database/prisma.service';
 import { REVIEW_SCHEDULER } from '../src/review-scheduler/review-scheduler.port';
 import { CLOZE_RESET } from '../src/cloze/cloze-reset.port';
@@ -170,6 +171,7 @@ const resetCalls: string[] = [];
 const contexts: unknown[] = [];
 @Module({ providers: [
   StudyService, ExerciseGenerationInputService, FsrsStatisticsAdapter,
+  { provide: STUDY_AVAILABILITY, useValue: {} },
   { provide: EXERCISE_VALIDATOR, useValue: { valid: () => true } },
   { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService },
   { provide: PrismaService, useValue: {

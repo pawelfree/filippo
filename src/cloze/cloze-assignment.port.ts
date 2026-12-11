@@ -5,7 +5,7 @@ export interface ClozeView {
   generation: { processed: number | null; total: number }; failures: Record<string, string>; failureLabels: Record<string, string>;
   finished: boolean; current: { kind: string; exerciseId: string; meaningPl: string | null; exercise: Omit<Exercise, 'success_checks_by_answer_key'> } | null;
 }
-export interface ClozeAnswerInput { eventId?: unknown; responses?: unknown; rating?: unknown; mistakeCount?: unknown }
+export interface ClozeAnswerInput { eventId?: unknown; responses?: unknown; rating?: unknown; mistakeCount?: unknown; advance?: unknown; advanceMode?: unknown }
 export interface ClozeAssignmentPort {
   create(mode?: unknown): Promise<ClozeView>;
   active(): Promise<{ id: string; status: string; updatedAt: Date } | null>;
@@ -13,6 +13,6 @@ export interface ClozeAssignmentPort {
   retry(id: string): Promise<ClozeView>;
   generationJobs(): Promise<unknown[]>;
   backgroundErrors(): Promise<Array<{ id: string }>>;
-  answer(id: string, body: ClozeAnswerInput): Promise<ClozeView & { accepted: { correct: boolean; rating: number; kind: string; sentence: string; exercise: Omit<Exercise, 'success_checks_by_answer_key'> } }>;
+  answer(id: string, body: ClozeAnswerInput): Promise<ClozeView & { accepted: { correct: boolean; rating: number; kind: string; sentence: string; exercise: Omit<Exercise, 'success_checks_by_answer_key'> }; next?: ClozeView | null }>;
   resetExerciseUsage(): Promise<{ cleared: number }>;
 }

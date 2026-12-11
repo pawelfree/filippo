@@ -365,7 +365,7 @@ function showRating() {
 }
 function chooseRating(value: number) {
   if (!current || !draft || busy || pending || draft.stage !== 'rating' || (draft.originalIncorrect && value !== 1)) return;
-  pending = { assignmentId, eventId: crypto.randomUUID(), responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value, mistakeCount: draft.mistakes };
+  pending = { assignmentId, eventId: crypto.randomUUID(), responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value, mistakeCount: draft.mistakes, advance: true, advanceMode: reviewFlow ? 'review' : 'all' };
   localStorage.setItem(pendingKey, JSON.stringify(pending)); void sendPending();
 }
 async function load(preserveError = false) {
@@ -392,8 +392,12 @@ async function sendPending() {
     const data = await request(`/api/cloze/assignments/${encodeURIComponent(assignmentId)}/answers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pending) });
     pending = null; localStorage.removeItem(pendingKey); setError('');
     draft = null; localStorage.removeItem(draftKey); localStorage.removeItem(`${draftKey}.${assignmentId}`);
-    render(data);
-    advance = data.finished;
+    if (data.next?.id && data.next.current) {
+      assignmentId = data.next.id; localStorage.setItem(assignmentKey, assignmentId!); render(data.next);
+    } else {
+      render(data);
+      advance = data.finished;
+    }
   } catch (cause: any) {
     if (cause.status === 409 || cause.status === 400 || cause.status === 404) {
       pendingRejected = true;

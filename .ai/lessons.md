@@ -175,3 +175,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Odczyt metadanych modelu OpenAI może zwrócić HTTP 200 mimo wycofania możliwości generowania. Diagnozując `model_not_found`, sprawdź rzeczywisty POST Responses API i jawne ustawienia modelu w działającym procesie; po migracji sprawdź używane narzędzia i format wyniku. Zobacz [naprawę 404](runs/2026-12-12-naprawa-openai-404.md).
 
 - Model OpenAI jest ustawieniem środowiska wybieranym przez użytkownika; nie umieszczaj ukrytej nazwy domyślnej w kodzie. Sprawdzaj konfigurację oddzielnie dla lokalnego kontenera i Cloud Run, a przy jej braku zgłaszaj konkretną zmienną. Zobacz [model z konfiguracji](runs/2026-12-12-model-openai-z-env.md).
+
+- W opisie źródła URL może występować wewnątrz tekstu lub linku Markdown. Waliduj obecność poprawnego adresu w całym opisie, a zapisane ostrzeżenia przeliczaj bez usuwania innych uwag i zmieniania historycznej treści. Zobacz [naprawę ostrzeżeń](runs/2026-12-12-ostrzezenia-adresow-zrodel.md).

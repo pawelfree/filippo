@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Inject, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { hasMissingSourceUrl, missingSourceUrlWarning } from '../meaning-generation/openai-meaning-rules';
 import { PrismaService } from '../database/prisma.service';
 import { normalize } from '../meaning-catalog/meaning-identity';
 import type { SenseRecord } from '../meaning-catalog/meaning.types';
@@ -38,7 +39,12 @@ export class LexicalSensesService {
     const related = await this.catalog.matchesFor(proposals.map((proposal) => JSON.parse(proposal.senseJson) as SenseRecord));
     return proposals.map((proposal, index) => {
       const sense = JSON.parse(proposal.senseJson) as SenseRecord;
-      return { id: proposal.id, jobId: proposal.jobId, ...sense, validationWarnings: proposal.validationWarningsJson ? JSON.parse(proposal.validationWarningsJson) : [], matches: related[index] };
+      const savedWarnings: Array<{ warnings: string[]; [key: string]: unknown }> = proposal.validationWarningsJson ? JSON.parse(proposal.validationWarningsJson) : [];
+      const urlStillMissing = !sense.evidence || !Object.keys(sense.evidence).length || hasMissingSourceUrl(sense);
+      const validationWarnings = urlStillMissing ? savedWarnings : savedWarnings.map((entry) => ({
+        ...entry, warnings: entry.warnings.filter((warning) => warning !== missingSourceUrlWarning),
+      })).filter((entry) => entry.warnings.length > 0);
+      return { id: proposal.id, jobId: proposal.jobId, ...sense, validationWarnings, matches: related[index] };
     });
   }
 

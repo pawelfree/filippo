@@ -40,12 +40,17 @@
         <a class="govuk-button" href="/fsrs-config.html">Ustawienia FSRS</a>
       </section>
       <section id="lexical-history" class="lexical-panel" aria-labelledby="lexical-history-heading">
-        <div class="section-heading"><span>Zadania AI</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>
+        <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>
         <div id="lexical-job-error" class="error" role="alert" hidden></div>
         <div id="lexical-job-tabs" class="job-tabs" role="tablist"></div>
         <div id="lexical-jobs" class="cloze-jobs" aria-live="polite"></div>
-        <div id="lexical-job-pagination" class="actions"></div>
         <div class="actions"><button id="lexical-job-refresh" type="button">Odśwież stan</button></div>
+        <dialog id="lexical-job-dialog" class="lexical-job-dialog" aria-labelledby="lexical-job-dialog-heading">
+          <h3 id="lexical-job-dialog-heading" class="govuk-heading-m">Słowa i wyrażenia w zadaniu</h3>
+          <ul id="lexical-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>
+          <p id="lexical-job-dialog-empty" class="govuk-body" hidden>Brak słów i wyrażeń.</p>
+          <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
+        </dialog>
       </section>
       <section id="cloze-history" class="lexical-panel" aria-labelledby="cloze-history-heading">
         <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="cloze-history-heading">Stan generowania ćwiczeń</h2></div>

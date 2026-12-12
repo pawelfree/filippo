@@ -65,3 +65,28 @@ test('proposal card shows evidence warnings and an inline save failure', async (
     assert.match(card.querySelector('[role="alert"]')?.textContent || '', /Nie można zapisać propozycji/);
   } finally { dom.window.close(); }
 });
+
+test('proposal cards show their own equivalents and all examples without changing editable definitions', async () => {
+  const html = await readFile(join(process.cwd(), 'public/generation-proposals.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/generation-proposals.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/generation-proposals.html', runScripts: 'outside-only' });
+  try {
+    const window = dom.window;
+    (window as any).fetch = async (path: string) => ({ ok: true, status: 200, json: async () => path.endsWith('/generation-jobs') ? [] : [
+      { ...proposal, id: 'one', lexical_item_it: 'viandante', definition_pl: 'Osoba wędrująca', glosses_pl: ['wędrowiec', 'piechur'], examples: [
+        { sentence_it: 'Un viandante chiese indicazioni.', translation_pl: 'Wędrowiec zapytał o drogę.' },
+        { sentence_it: 'Il viandante cammina.', translation_pl: 'Wędrowiec idzie.' },
+      ], matches: [] },
+      { ...proposal, id: 'two', lexical_item_it: 'casa', glosses_pl: [], examples: [{ sentence_it: 'Solo italiano.' }, { translation_pl: 'Tylko po polsku.' }, {}], matches: [] },
+    ] });
+    window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    const cards = [...window.document.querySelectorAll<HTMLElement>('#proposals .sense-card')];
+    assert.equal(cards.length, 2);
+    assert.match(cards[0].textContent!, /Polskie odpowiedniki: wędrowiec, piechur/);
+    assert.deepEqual([...cards[0].querySelectorAll('li')].map((item) => item.textContent), ['Un viandante chiese indicazioni. — Wędrowiec zapytał o drogę.', 'Il viandante cammina. — Wędrowiec idzie.']);
+    assert.equal(cards[0].querySelector('span[lang="it"]')?.textContent, 'Un viandante chiese indicazioni.');
+    assert.equal(cards[0].querySelector('textarea')?.value, 'Osoba wędrująca');
+    assert.doesNotMatch(cards[1].textContent!, /wędrowiec|Polskie odpowiedniki/);
+    assert.deepEqual([...cards[1].querySelectorAll('li')].map((item) => item.textContent), ['Solo italiano.', 'Tylko po polsku.']);
+  } finally { dom.window.close(); }
+});

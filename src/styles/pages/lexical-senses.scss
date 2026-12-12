@@ -231,3 +231,18 @@
   background: govuk.govuk-colour("black", $variant: "tint-80");
   color: govuk.govuk-functional-colour("text");
 }
+
+.lexical-job-dialog {
+  box-sizing: border-box;
+  width: calc(100% - #{govuk.govuk-spacing(6)});
+  max-width: map.get(govuk.$govuk-breakpoints, tablet);
+  max-height: calc(100vh - #{govuk.govuk-spacing(6)});
+  overflow: auto;
+  padding: govuk.govuk-spacing(5);
+  border: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background: govuk.govuk-functional-colour("body-background");
+  color: govuk.govuk-functional-colour("text");
+}
+.lexical-job-dialog li {
+  overflow-wrap: anywhere;
+}

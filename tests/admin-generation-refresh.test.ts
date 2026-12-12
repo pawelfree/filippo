@@ -35,7 +35,7 @@ test('both generation components refresh only while visible, retaining filters a
       tab.click(); tab.focus();
     }
     done = true; intervals.forEach((callback) => callback()); await tick();
-    assert.match(window.document.getElementById('lexical-jobs')!.textContent!, /casa/);
+    assert.match(window.document.getElementById('lexical-jobs')!.textContent!, /m1/);
     assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /1 z 1/);
     assert.match(window.document.getElementById('lexical-job-tabs')!.querySelector('[aria-selected="true"]')!.textContent!, /Gotowe/);
     assert.match(window.document.getElementById('cloze-job-tabs')!.querySelector('[aria-selected="true"]')!.textContent!, /Gotowe/);

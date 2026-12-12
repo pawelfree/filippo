@@ -13,6 +13,21 @@ const load = async () => { try {
     header.append(el('h3', `${p.lexical_item_it} · ${p.part_of_speech}`), actions);
     card.append(header, el('p', p.definition_it));
     const definition = document.createElement('textarea'); definition.value = p.definition_pl; definition.rows = 2; card.append(definition);
+    const glosses = Array.isArray(p.glosses_pl) ? p.glosses_pl.filter((value: unknown) => typeof value === 'string' && value.trim()) : [];
+    if (glosses.length) {
+      const equivalents = el('p'); equivalents.append(el('strong', 'Polskie odpowiedniki: '), document.createTextNode(glosses.join(', '))); card.append(equivalents);
+    }
+    const examples = Array.isArray(p.examples) ? p.examples.filter((example: any) => example && (typeof example.sentence_it === 'string' || typeof example.translation_pl === 'string')) : [];
+    if (examples.length) {
+      const list = el('ul'); list.className = 'govuk-list govuk-list--bullet';
+      for (const example of examples) {
+        const item = el('li');
+        if (typeof example.sentence_it === 'string' && example.sentence_it.trim()) { const sentence = el('span', example.sentence_it); sentence.lang = 'it'; item.append(sentence); }
+        if (typeof example.translation_pl === 'string' && example.translation_pl.trim()) { if (item.hasChildNodes()) item.append(document.createTextNode(' — ')); const translation = el('span', example.translation_pl); translation.lang = 'pl'; item.append(translation); }
+        if (item.hasChildNodes()) list.append(item);
+      }
+      if (list.hasChildNodes()) card.append(el('strong', 'Przykłady:'), list);
+    }
     const warnings = (p.validationWarnings || []).flatMap((entry: any) => entry.warnings || []);
     if (!p.examples?.length) warnings.push('Brak przykładu użycia.');
     if (warnings.length) { const box = el('div'); box.className = 'deferred'; box.append(el('strong', 'Braki w propozycji:')); const list = document.createElement('ul'); for (const warning of warnings) list.append(el('li', warning)); box.append(list); card.append(box); }

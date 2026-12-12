@@ -27,6 +27,23 @@ export function openAiFailure(status: number, body: unknown): Error {
   return new BadGatewayException(`OpenAI zwróciło błąd (${status}). Spróbuj ponownie.`);
 }
 
+export const missingSourceUrlWarning = 'Źródło słownikowe, korpusowe lub leksykalne nie ma adresu HTTP(S).';
+
+function hasHttpUrl(locator: string): boolean {
+  const candidates = locator.match(/(?<![\p{L}\p{N}+.-])https?:\/\/[^\s<>"'`]+/giu) || [];
+  return candidates.some((candidate) => {
+    try {
+      const url = new URL(candidate.replace(/[)\],.;!?]+$/u, ''));
+      return (url.protocol === 'http:' || url.protocol === 'https:') && !!url.hostname;
+    } catch { return false; }
+  });
+}
+
+export function hasMissingSourceUrl(record: SenseRecord): boolean {
+  return Object.values(record.evidence).some((entry) =>
+    ['dictionary', 'corpus', 'lexical_database'].includes(entry.source_type) && (typeof entry.locator !== 'string' || !hasHttpUrl(entry.locator)));
+}
+
 export function evidenceFailures(record: SenseRecord): string[] {
   const evidence = Object.values(record.evidence);
   const supports = (claim: string): boolean => evidence.some((entry) => entry.supports.includes(claim));
@@ -37,7 +54,7 @@ export function evidenceFailures(record: SenseRecord): string[] {
   if (record.usage.patterns_it.length > 0 && !supports('pattern')) failures.push('Brak dowodu oznaczonego `pattern`.');
   if (record.usage.constraints_pl.length > 0 && !supports('constraint')) failures.push('Brak dowodu oznaczonego `constraint`.');
   if (record.examples.some((example) => example.origin === 'attested' && (!example.evidence_id || !record.evidence[example.evidence_id]?.supports.includes('example')))) failures.push('Przykład poświadczony nie wskazuje dowodu oznaczonego `example`.');
-  if (evidence.some((entry) => ['dictionary', 'corpus', 'lexical_database'].includes(entry.source_type) && !/^https?:\/\//i.test(entry.locator))) failures.push('Źródło słownikowe, korpusowe lub leksykalne nie ma adresu HTTP(S).');
+  if (hasMissingSourceUrl(record)) failures.push(missingSourceUrlWarning);
   return failures;
 }
 

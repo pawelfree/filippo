@@ -21,14 +21,14 @@ test('only a linked retry removes the retry action', async () => {
     ] });
     dom.window.eval(script); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
-    const complete = rows.find((row) => row.cells[0]?.textContent === 'brace, una fitta leggera, tregua' && row.cells[2]?.textContent === 'Przerwane')!;
+    const complete = rows.find((row) => row.cells[0]?.textContent === 'complete' && row.cells[2]?.textContent === 'Przerwane')!;
     assert.equal(complete.querySelector('button'), null);
     assert.match(complete.textContent!, /ponowione/i);
-    const partial = rows.find((row) => row.textContent?.includes('brace, ignoto'))!;
+    const partial = rows.find((row) => row.cells[0]?.textContent === 'partial')!;
     assert.match(partial.querySelector('button')!.textContent!, /^Ponów$/);
-    const newerFailure = rows.find((row) => row.cells[0]?.textContent === 'brace' && row.cells[2]?.textContent === 'Przerwane')!;
+    const newerFailure = rows.find((row) => row.cells[0]?.querySelector('a')?.title === 'laterfailed' && row.cells[2]?.textContent === 'Przerwane')!;
     assert.ok(newerFailure.querySelector('button'));
-    const unknown = rows.find((row) => !row.cells[0]?.textContent && row.cells[2]?.textContent === 'Przerwane')!;
+    const unknown = rows.find((row) => row.cells[0]?.textContent === 'unknown' && row.cells[2]?.textContent === 'Przerwane')!;
     assert.ok(unknown.querySelector('button'));
   } finally { dom.window.close(); }
 });
@@ -50,7 +50,7 @@ test('administration filters meaning generation jobs and retries failures', asyn
       ] };
     };
     dom.window.eval(script); await tick();
-    assert.match(dom.window.document.getElementById('lexical-jobs')!.textContent!, /casa.*Przerwane.*Brak połączenia/s);
+    assert.match(dom.window.document.getElementById('lexical-jobs')!.textContent!, /old.*Przerwane.*Brak połączenia/s);
     const retry = dom.window.document.querySelector<HTMLButtonElement>('#lexical-jobs button')!;
     retry.click(); await tick();
     assert.match(dom.window.document.getElementById('lexical-job-error')!.textContent!, /Błąd ponawiania/);
@@ -131,5 +131,44 @@ test('after a retry fails, only that latest attempt offers a retry', async () =>
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
     assert.ok(rows.find((row) => row.textContent?.includes('nowszy'))!.querySelector('button'));
     assert.equal(rows.find((row) => row.textContent?.includes('starszy'))!.querySelector('button'), null);
+  } finally { dom.window.close(); }
+});
+
+test('shows the 20 latest job IDs and opens the selected words without losing them on refresh', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    let periodic: () => void = () => {}; let changed = false;
+    Object.defineProperty(window.document, 'hidden', { value: false, configurable: true });
+    (window as any).setInterval = (callback: () => void) => { periodic = callback; return 1; };
+    const dialog = window.document.getElementById('lexical-job-dialog') as HTMLDialogElement;
+    (dialog as any).showModal = () => dialog.setAttribute('open', '');
+    (dialog as any).close = () => { dialog.removeAttribute('open'); dialog.dispatchEvent(new window.Event('close')); };
+    (window as any).fetch = async () => ({ ok: true, json: async () => Array.from({ length: 25 }, (_, i) => ({
+      id: `identifier-${String(i).padStart(2, '0')}`, items: [`słowo-${i}`, 'drugie'],
+      createdAt: new Date(Date.UTC(2026, 11, 12, 0, i)).toISOString(), status: i === 24 && changed ? 'ready' : 'running',
+    })) });
+    window.eval(script); await tick();
+    const rows = [...window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
+    assert.equal(rows.length, 20);
+    assert.equal(window.document.querySelector('#lexical-jobs th')!.textContent, 'Identyfikator zadania');
+    assert.equal(window.document.querySelector('#lexical-job-tabs button')!.textContent, 'Wszystkie (20)');
+    const link = rows[0].querySelector<HTMLAnchorElement>('a')!;
+    assert.equal(link.textContent, 'identifier...');
+    assert.equal(link.title, 'identifier-24');
+    assert.equal(rows[19].querySelector('a')!.title, 'identifier-05');
+    link.click();
+    assert.equal(dialog.hasAttribute('open'), true);
+    assert.deepEqual([...dialog.querySelectorAll('li')].map((li) => li.textContent), ['słowo-24', 'drugie']);
+    changed = true; periodic(); await tick();
+    assert.equal(dialog.hasAttribute('open'), true);
+    assert.deepEqual([...dialog.querySelectorAll('li')].map((li) => li.textContent), ['słowo-24', 'drugie']);
+    (dialog as any).close();
+    assert.equal((window.document.activeElement as HTMLElement).dataset.jobDetails, 'identifier-24');
+    const done = [...window.document.querySelectorAll<HTMLButtonElement>('#lexical-job-tabs button')].find((button) => button.textContent!.startsWith('Gotowe'))!;
+    done.click();
+    assert.equal(window.document.querySelectorAll('#lexical-jobs tbody tr').length, 1);
   } finally { dom.window.close(); }
 });

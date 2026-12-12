@@ -132,11 +132,6 @@
 .cloze-meaning:not(.cloze-meaning-dismissed):focus-within .cloze-meaning-tooltip {
   display:block
 }
-.cloze-rating {
-  margin:0 0 govuk.govuk-spacing(4);
-  font-weight:govuk.$govuk-font-weight-bold;
-  color:govuk.govuk-colour("green", $variant: "shade-25")
-}
 .cloze-ratings {
   display:flex;
   flex-wrap:wrap;

@@ -13,6 +13,10 @@ Updated: 2026-12-10 — pierwsze zatwierdzenie niepustej niepełnej odpowiedzi o
 
 Updated: 2026-12-11 — przejście do ocen po błędnej odpowiedzi zastąpiono wymaganym przepisaniem poprawnej odpowiedzi; pierwotny wynik pozostaje Again. Szczegóły: [przepisanie odpowiedzi](implemented/2026-12-11-przepisanie-blednej-odpowiedzi.md).
 
+Updated: 2026-12-12 — przy błędnej odpowiedzi, gdy dostępne jest tylko Again, nie pokazuje się napisu o proponowanej ocenie; przy poprawnej odpowiedzi propozycja pozostaje widoczna. Zobacz [run](../runs/2026-12-12-cloze-ukrycie-propozycji-again.md).
+
+Updated: 2026-12-12 — powyższą zasadę wyświetlania zastąpiono: napis o proponowanej ocenie usunięto zawsze. Wyliczona ocena nadal wyróżnia przycisk i jest zatwierdzana klawiszem Enter. Zobacz [run](../runs/2026-12-12-usuniecie-napisu-oceny-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.

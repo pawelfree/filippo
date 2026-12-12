@@ -29,7 +29,6 @@ const returnHome = document.getElementById('cloze-return')!;
 const discardPending = document.getElementById('cloze-discard-pending') as HTMLButtonElement;
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
-const rating = document.getElementById('cloze-rating')!;
 const ratings = document.getElementById('cloze-ratings')!;
 const assignmentKey = 'filippo.cloze.assignment';
 const reviewFlowKey = 'filippo.cloze.review-flow';
@@ -320,7 +319,7 @@ function render(data: any) {
   }
   saveDraft(); renderExercise(display);
   if (draft.stage === 'rating') showRating();
-  setStatus(draft.stage === 'correction' ? 'Odpowiedź była błędna. Przepisz szary tekst, aby przejść do oceny.' : draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : 'Wpisz osobno każde brakujące słowo.');
+  else setStatus(draft.stage === 'correction' ? 'Odpowiedź była błędna. Przepisz szary tekst, aby przejść do oceny.' : draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : 'Wpisz osobno każde brakujące słowo.');
   setBusy(false);
   if ((draft.stage === 'typing' || draft.stage === 'correction') && !pending) prompt.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
 }
@@ -352,8 +351,6 @@ function showRating() {
       wrapper.append(fragment, tooltip); solution.append(wrapper);
     }
   }
-  const labels = ['','Again','Hard','Good','Easy'];
-  rating.textContent = `Proponowana ocena: ${labels[draft.proposed]} — ${result.correct ? 'poprawnie' : 'błędnie'}`;
   for (const button of ratings.querySelectorAll<HTMLButtonElement>('button')) {
     const value = Number(button.dataset.rating);
     button.hidden = !!draft.originalIncorrect && value !== 1;
@@ -361,7 +358,7 @@ function showRating() {
     button.setAttribute('aria-pressed', String(value === draft.proposed));
   }
   feedbackPanel.hidden = false; submit.hidden = true;
-  setStatus('Wybierz ocenę lub naciśnij Enter, aby potwierdzić propozycję.');
+  setStatus(draft.originalIncorrect ? 'Naciśnij Again lub Enter, aby przejść dalej.' : 'Wybierz ocenę lub naciśnij Enter, aby potwierdzić propozycję.');
 }
 function chooseRating(value: number) {
   if (!current || !draft || busy || pending || draft.stage !== 'rating' || (draft.originalIncorrect && value !== 1)) return;

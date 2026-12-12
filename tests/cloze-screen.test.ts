@@ -216,7 +216,7 @@ test('a previously assigned exercise offers four FSRS ratings and confirms with 
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     const visible = [...window.document.querySelectorAll<HTMLButtonElement>('#cloze-ratings button')].filter((button) => !button.hidden);
     assert.deepEqual(visible.map((button) => button.textContent), ['Again', 'Hard', 'Good', 'Easy']);
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Easy/);
+    assert.equal(window.document.querySelector('#cloze-ratings [data-rating="4"]')!.getAttribute('aria-pressed'), 'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(sent[0].rating, 4);
@@ -245,7 +245,8 @@ test('accent buttons insert into the focused gap, preserve grading and hide duri
     assert.equal(window.document.activeElement, input);
     assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).mistakes, 0);
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Easy/);
+    assert.equal(window.document.getElementById('cloze-rating'), null);
+    assert.equal(window.document.querySelector('#cloze-ratings [data-rating="4"]')!.getAttribute('aria-pressed'), 'true');
     assert.equal(panel.hidden, true);
   } finally { dom.window.close(); }
 });
@@ -284,7 +285,7 @@ test('macOS accent replacement and composition insert accented letters without r
       assert.equal(input.value, 'caffè');
       assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).mistakes, mode === 'wrong-accent' || mode === 'prior-error' ? 1 : 0);
       (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-      assert.match(window.document.getElementById('cloze-rating')!.textContent!, mode === 'wrong-accent' || mode === 'prior-error' ? /Good/ : /Easy/);
+      assert.equal(window.document.querySelector('#cloze-ratings [aria-pressed="true"]')!.getAttribute('data-rating'), mode === 'wrong-accent' || mode === 'prior-error' ? '3' : '4');
     } finally { dom.window.close(); }
   }
 });
@@ -314,7 +315,7 @@ test('cloze counts incorrect runs and lets the learner confirm the proposed FSRS
     assert.equal(window.document.querySelectorAll('.cloze-wrong').length, 2);
     enter('ca'); enter('cas'); enter('casx'); enter('cas'); enter('casa');
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Hard/);
+    assert.equal(window.document.querySelector('#cloze-ratings [data-rating="2"]')!.getAttribute('aria-pressed'), 'true');
     assert.equal(sent.length, 0);
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -342,7 +343,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
     assert.deepEqual([...window.document.querySelectorAll('.cloze-expected')].map((node) => node.textContent), ['una mano', 'mia']);
     correction[0].value = 'una mano'; correction[1].value = 'mia';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+    assert.equal(window.document.getElementById('cloze-rating'), null);
     assert.equal(sentenceText(window.document), 'una mano sono mia');
     assert.deepEqual([...window.document.querySelectorAll('#cloze-solution u')].map((node) => node.textContent), ['una mano', 'mia']);
     const fragments = [...window.document.querySelectorAll<HTMLElement>('#cloze-solution u')];
@@ -526,7 +527,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     assert.equal(sentenceText(window.document), 'La tregua è breve.');
     assert.deepEqual([...window.document.querySelectorAll('#cloze-solution u')].map((node) => node.textContent), ['tregua']);
     assert.match(window.document.querySelector('#cloze-solution [role="tooltip"]')!.textContent!, /Brak polskiego wyjaśnienia/);
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+    assert.equal(window.document.getElementById('cloze-rating'), null);
     assert.deepEqual([...window.document.querySelectorAll<HTMLButtonElement>('#cloze-ratings button')].filter((button) => !button.hidden).map((button) => button.textContent), ['Again']);
     assert.equal(window.document.getElementById('cloze-progress')!.textContent, 'Ćwiczenie');
     const resume = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
@@ -804,7 +805,7 @@ test('incomplete answer warns before rating, recolors on edit and warns again if
     const rewrite = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
     rewrite.value = 'casa'; rewrite.dispatchEvent(new window.Event('input', { bubbles: true })); submit();
     assert.equal(window.document.getElementById('cloze-feedback')!.hidden, false);
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+    assert.equal(window.document.getElementById('cloze-rating'), null);
   } finally { dom.window.close(); }
 });
 
@@ -826,7 +827,7 @@ test('completing an incomplete answer restores coloring and proceeds to its earn
     const submit = () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     type('ca'); submit(); type('casa');
     assert.equal(window.document.querySelectorAll('.cloze-correct').length, 4);
-    submit(); assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Good/);
+    submit(); assert.equal(window.document.querySelector('#cloze-ratings [data-rating="3"]')!.getAttribute('aria-pressed'), 'true');
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(sent[0].rating, 3); assert.equal(sent[0].mistakeCount, 1);
@@ -853,7 +854,7 @@ test('a multi-field answer with text still warns when another field is empty', a
     submit();
     const rewrite = [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')];
     rewrite[0].value = 'casa'; rewrite[1].value = 'mia'; submit();
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+    assert.equal(window.document.getElementById('cloze-rating'), null);
   } finally { dom.window.close(); }
 });
 
@@ -873,7 +874,7 @@ test('an empty answer immediately opens correction, then rating with Again', asy
     window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!.value = 'casa';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(window.document.getElementById('cloze-feedback')!.hidden, false);
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Again/);
+    assert.equal(window.document.getElementById('cloze-rating'), null);
   } finally { dom.window.close(); }
 });
 
@@ -891,7 +892,7 @@ test('a typing mistake and an incomplete submission together lead to Hard', asyn
     const type = (value: string) => { input.value = value; input.dispatchEvent(new window.Event('input', { bubbles: true })); };
     const submit = () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     type('cax'); type('ca'); submit(); type('casa'); submit();
-    assert.match(window.document.getElementById('cloze-rating')!.textContent!, /Hard/);
+    assert.equal(window.document.querySelector('#cloze-ratings [data-rating="2"]')!.getAttribute('aria-pressed'), 'true');
     assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).mistakes, 2);
   } finally { dom.window.close(); }
 });
@@ -996,7 +997,8 @@ test('straight apostrophe is accepted while typing and rewriting a curly-apostro
       for (const char of "d'ognintorno") { input.value += char; input.dispatchEvent(new window.Event('input', { bubbles: true })); }
       assert.equal(window.document.querySelectorAll('.cloze-wrong').length, 0, 'apostrophe does not mark the rest as wrong');
       submit();
-      assert.match(window.document.getElementById('cloze-rating')!.textContent!, correction ? /Again/ : /Easy/);
+      assert.equal(window.document.getElementById('cloze-rating'), null);
+      assert.equal(window.document.querySelector('#cloze-ratings [aria-pressed="true"]')!.getAttribute('data-rating'), correction ? '1' : '4');
     } finally { dom.window.close(); }
   }
 });

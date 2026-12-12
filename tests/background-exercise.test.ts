@@ -336,3 +336,24 @@ test('archived failed job is hidden from history but remains retryable', async (
   assert.equal(history.length, 1);
   assert.equal(history[0].status, 'queued');
 }));
+
+test('background generation replenishes an exhausted pool but leaves available exercises alone', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'kot' } });
+  const existing = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const store = new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator());
+  assert.deepEqual(await store.missingSenseIds([], 10), []);
+  await prisma.clozeExerciseUsage.create({ data: { exerciseId: existing.id } });
+  assert.deepEqual(await store.missingSenseIds([], 10), [sense.id]);
+  const generator = { generate: async (ids: string[]) => ({ results: ids.map((id) => ({ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) })) }) };
+  await new BackgroundExerciseWorker(store, generator as never, validInput).runCycle();
+  assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id, batch: 2 } }), 4);
+  assert.deepEqual(await store.missingSenseIds([], 10), []);
+}));
+
+test('stale validation results do not trigger duplicate generation before revalidation', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'kot' } });
+  const old = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await prisma.clozeExercise.update({ where: { id: old.id }, data: { validationRevision: -1 } });
+  const store = new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator());
+  assert.deepEqual(await store.missingSenseIds([], 10), []);
+}));

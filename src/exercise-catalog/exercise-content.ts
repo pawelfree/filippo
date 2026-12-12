@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import type { ExerciseValidatorPort } from './exercise-validator.port';
 import type { Exercise } from '../exercise-generation/exercise.types';
+import { hasSplitItalianContraction } from './italian-contractions';
 
 const read = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
 const schema = read('.ai/docs/generate-lexical-exercises/references/exercise.schema.json');
@@ -16,6 +17,7 @@ export function validContent(exercise: Exercise, id: string, position: number, t
   if (Object.keys(exercise.answer_keys).length !== Object.keys(exercise.success_checks_by_answer_key).length) return false;
   for (const [key, answer] of Object.entries(exercise.answer_keys)) {
     if (!exercise.success_checks_by_answer_key[key] || Object.keys(answer.fragments).length !== seen.length || seen.some((gap) => !answer.fragments[gap])) return false;
+    if (hasSplitItalianContraction(exercise, answer.fragments)) return false;
     if (exercise.success_checks_by_answer_key[key].some((check) => !taxonomyRules.variants.some((variant: any) => variant.id === check.taxonomy_node_id))) return false;
   }
   const target = exercise.primary_grammar_target as { taxonomy_node_id: string; aspect_id?: string; case_id?: string };

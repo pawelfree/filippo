@@ -3,7 +3,6 @@ import { EXERCISE_CATALOG, type ExerciseCatalogPort } from '../exercise-catalog/
 import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
 import { EXERCISE_GENERATOR, type ExerciseGeneratorPort } from './exercise-generator.port';
 import { parseJson } from '../shared/json';
-import { dayKey } from '../shared/study-day';
 import type { Exercise } from './exercise.types';
 import { EXERCISE_JOB_STORE, type ExerciseJobStore } from './exercise-job-store.port';
 
@@ -26,21 +25,18 @@ export class ExerciseGenerationWorker implements OnModuleInit, OnModuleDestroy {
       const job = await this.jobs.claimNext();
       if (!job) return;
       id = job.id;
-      const [present, used, last] = await Promise.all([
+      const [present, used] = await Promise.all([
         this.exercises.findBySenses([job.lexicalSenseId]), this.exercises.usedForSenses([job.lexicalSenseId]),
-        job.kind === 'due' ? this.jobs.lastAttempt(job.lexicalSenseId, job.createdAt) : Promise.resolve(null),
       ]);
       const valid = present.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), job.lexicalSenseId, row.position));
-      const sameDay = last && dayKey(last.reviewedAt) === dayKey(job.createdAt);
-      const available = (sameDay ? valid.find((row) => row.id === last.exerciseId) : undefined)
-        ?? valid.find((row) => !used.includes(row.id) && row.id !== last?.exerciseId)
-        ?? valid.find((row) => row.id !== last?.exerciseId)
-        ?? valid[0];
+      // Historical jobs must not revive an already used exercise after its cycle.
+      // The background worker fills an exhausted pool independently.
+      const available = valid.find((row) => !used.includes(row.id));
       if (available) {
         await this.jobs.complete(job.id, async () => ({ exerciseId: available.id, failures: {} }));
         return;
       }
-      if (present.length) throw new Error('Zapisane ćwiczenia dla tego znaczenia są niepoprawne.');
+      if (present.length) throw new Error('Brak niewykorzystanego ćwiczenia; trwa przygotowanie kolejnych.');
       const batch = Math.max(0, ...present.map((row) => row.batch)) + 1;
       const generated = await this.generator.generate([job.lexicalSenseId]);
       await this.jobs.complete(job.id, async (unit) => {

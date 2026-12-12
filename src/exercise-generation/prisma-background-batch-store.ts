@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
 import { parseJson } from '../shared/json';
+import { exerciseValidationRevision } from '../exercise-catalog/validation-revision';
 import type { GenerationResult } from './exercise.types';
 import type { BackgroundBatchStore } from './background-batch-store.port';
 
@@ -16,7 +17,10 @@ export class PrismaBackgroundBatchStore implements BackgroundBatchStore {
     return jobs.flatMap((job) => parseJson<string[]>(job.lexicalSenseIdsJson, []));
   }
   async missingSenseIds(excluded: string[], limit: number) {
-    const rows = await this.db.lexicalSense.findMany({ where: { clozeExercises: { none: {} }, id: { notIn: excluded } }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit });
+    const rows = await this.db.lexicalSense.findMany({ where: {
+      id: { notIn: excluded },
+      clozeExercises: { none: { usage: { is: null }, OR: [{ validationRevision: { not: -exerciseValidationRevision } }, { validationRevision: null }] } },
+    }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit });
     return rows.map((row) => row.id);
   }
   create(ids: string[]) { return this.db.backgroundExerciseBatch.create({ data: { lexicalSenseIdsJson: JSON.stringify(ids), total: ids.length } }); }
@@ -33,13 +37,15 @@ export class PrismaBackgroundBatchStore implements BackgroundBatchStore {
       const returned = new Map(result.results.map((entry) => [entry.lexical_sense_id, entry]));
       for (const senseId of ids) {
         const sense = await tx.lexicalSense.findUnique({ where: { id: senseId }, select: { id: true } });
-        if (!sense || await tx.clozeExercise.count({ where: { lexicalSenseId: senseId } })) continue;
+        if (!sense || await tx.clozeExercise.count({ where: { lexicalSenseId: senseId, usage: { is: null }, OR: [{ validationRevision: { not: -exerciseValidationRevision } }, { validationRevision: null }] } })) continue;
+        const previous = await tx.clozeExercise.aggregate({ where: { lexicalSenseId: senseId }, _max: { batch: true } });
+        const batchNumber = (previous._max.batch ?? 0) + 1;
         const slots = returned.get(senseId)?.slots || [];
         let saved = 0;
         let firstExerciseId: string | null = null;
         for (const slot of slots) {
           if (slot.exercise && this.validator.valid(slot.exercise, senseId, slot.position)) {
-            const exercise = await tx.clozeExercise.create({ data: { lexicalSenseId: senseId, batch: 1, position: slot.position, contentJson: JSON.stringify(slot.exercise) } });
+            const exercise = await tx.clozeExercise.create({ data: { lexicalSenseId: senseId, batch: batchNumber, position: slot.position, contentJson: JSON.stringify(slot.exercise) } });
             firstExerciseId ??= exercise.id;
             saved++;
           } else failures[`${senseId}:${slot.position}`] = slot.failure?.reason || 'Nie udało się wygenerować poprawnego ćwiczenia.';

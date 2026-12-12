@@ -7,9 +7,9 @@ import { parseJson } from '../shared/json';
 import type { StudyAvailabilityPort } from './study-availability.port';
 import type { ClozeCandidate } from './study-selection.port';
 import type { FsrsState } from '@prisma/client';
+import { dayKey } from '../shared/study-day';
+import { exerciseValidationRevision } from '../exercise-catalog/validation-revision';
 
-// Increment when exercise validation rules or the taxonomy change.
-const exerciseValidationRevision = 1;
 
 @Injectable()
 export class PrismaStudyAvailability implements StudyAvailabilityPort {
@@ -32,28 +32,56 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
     }
   }
 
+  private successfulDays(exerciseId: Prisma.Sql, usedAt: Prisma.Sql, now: Date, table: (name: string) => Prisma.Sql) {
+    return Prisma.sql`(SELECT count(*)::int FROM (
+      SELECT DISTINCT ON ((a."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date)
+        a.correct
+      FROM ${table('ClozeAttempt')} a
+      WHERE a."exerciseId" = ${exerciseId} AND a."reviewedAt" >= ${usedAt} AND a."reviewedAt" <= ${now}
+      ORDER BY (a."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date, a."reviewedAt", a."eventId"
+    ) first_attempt WHERE first_attempt.correct)`;
+  }
+
+  private availableExercise(senseId: Prisma.Sql, now: Date, table: (name: string) => Prisma.Sql) {
+    return Prisma.sql`(EXISTS (SELECT 1 FROM ${table('ClozeExercise')} e
+      WHERE e."lexicalSenseId" = ${senseId} AND e."validationRevision" = ${exerciseValidationRevision}
+        AND NOT EXISTS (SELECT 1 FROM ${table('ClozeExerciseUsage')} u WHERE u."exerciseId" = e.id))
+      OR EXISTS (SELECT 1 FROM (SELECT a."exerciseId", a."reviewedAt", u."usedAt" FROM ${table('ClozeAttempt')} a
+        JOIN ${table('ClozeExerciseUsage')} u ON u."exerciseId" = a."exerciseId" AND a."reviewedAt" >= u."usedAt"
+        WHERE a."lexicalSenseId" = ${senseId} AND a."reviewedAt" <= ${now}
+        ORDER BY a."reviewedAt" DESC, a."eventId" DESC LIMIT 1) last_attempt
+        JOIN ${table('ClozeExercise')} e ON e.id = last_attempt."exerciseId" AND e."validationRevision" = ${exerciseValidationRevision}
+        WHERE (last_attempt."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date = ${dayKey(now)}::date
+          OR ${this.successfulDays(Prisma.sql`last_attempt."exerciseId"`, Prisma.sql`last_attempt."usedAt"`, now, table)} < 3))`;
+  }
+
   async readySenses(): Promise<Set<string>> {
     await this.validatePendingExercises();
-    const records = await this.prisma.clozeExercise.findMany({ where: { validationRevision: exerciseValidationRevision }, select: { lexicalSenseId: true }, distinct: ['lexicalSenseId'] });
-    return new Set(records.map((row) => row.lexicalSenseId));
+    const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
+    const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
+    const records = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT sense.id FROM ${table('LexicalSense')} sense WHERE ${this.availableExercise(Prisma.sql`sense.id`, new Date(), table)}
+    `);
+    return new Set(records.map((row) => row.id));
   }
 
   async nextClozeCandidate(now: Date, mode: 'all' | 'review' | 'new', assignmentId?: string) {
     const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
     const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
     type Due = { card: FsrsState; dueMs: number; lastMs: number | null };
-    type Candidate = Omit<ClozeCandidate, 'last'> & { last: { exerciseId: string; reviewedMs: number } | null };
+    type Candidate = Omit<ClozeCandidate, 'last'> & { last: { exerciseId: string; reviewedMs: number; successfulDays: number } | null };
     type Result = { existing: boolean; candidate: Candidate | null; incomplete: boolean; configModel: string | null; dueToValidate: Due[]; pending: boolean };
+    const available = (senseId: Prisma.Sql) => this.availableExercise(senseId, now, table);
     const read = async () => (await this.prisma.$queryRaw<Result[]>(Prisma.sql`
       WITH due AS MATERIALIZED (
-        SELECT state.*, EXISTS(SELECT 1 FROM ${table('ClozeExercise')} AS exercise WHERE exercise."lexicalSenseId" = state."lexicalSenseId" AND exercise."validationRevision" = ${exerciseValidationRevision}) AS ready
+        SELECT state.*, ${available(Prisma.sql`state."lexicalSenseId"`)} AS ready
         FROM ${table('FsrsState')} AS state WHERE state."learnerId" = 'local' AND state."dueAt" <= ${now}
       ), due_choice AS (
         SELECT "lexicalSenseId", "dueAt" FROM due WHERE ready AND ${mode} <> 'new' ORDER BY "dueAt", "lexicalSenseId" LIMIT 1
       ), new_choice AS (
         SELECT sense.id FROM ${table('LexicalSense')} AS sense
         WHERE ${mode} <> 'review' AND NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
-          AND EXISTS (SELECT 1 FROM ${table('ClozeExercise')} AS exercise WHERE exercise."lexicalSenseId" = sense.id AND exercise."validationRevision" = ${exerciseValidationRevision})
+          AND ${available(Prisma.sql`sense.id`)}
         ORDER BY sense."createdAt", sense.id LIMIT 1
       ), choice AS (
         SELECT "lexicalSenseId" AS id, 'due'::text AS kind, 0 AS priority FROM due_choice
@@ -70,7 +98,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
           'lexicalSenseId', choice.id, 'kind', choice.kind, 'detailsJson', sense."detailsJson",
           'exercises', COALESCE((SELECT json_agg(json_build_object('id', exercise.id, 'lexicalSenseId', exercise."lexicalSenseId", 'batch', exercise.batch, 'position', exercise.position, 'contentJson', exercise."contentJson") ORDER BY exercise.batch, exercise.position) FROM ${table('ClozeExercise')} AS exercise WHERE exercise."lexicalSenseId" = choice.id), '[]'::json),
           'used', ARRAY(SELECT usage."exerciseId" FROM ${table('ClozeExerciseUsage')} AS usage JOIN ${table('ClozeExercise')} AS exercise ON exercise.id = usage."exerciseId" WHERE exercise."lexicalSenseId" = choice.id),
-          'last', (SELECT json_build_object('exerciseId', attempt."exerciseId", 'reviewedMs', (EXTRACT(EPOCH FROM attempt."reviewedAt") * 1000)::float8) FROM ${table('ClozeAttempt')} AS attempt WHERE attempt."lexicalSenseId" = choice.id AND attempt."reviewedAt" <= ${now} ORDER BY attempt."reviewedAt" DESC, attempt."eventId" DESC LIMIT 1),
+          'last', (SELECT json_build_object('exerciseId', attempt."exerciseId", 'reviewedMs', (EXTRACT(EPOCH FROM attempt."reviewedAt") * 1000)::float8, 'successfulDays', ${this.successfulDays(Prisma.sql`attempt."exerciseId"`, Prisma.sql`usage."usedAt"`, now, table)}) FROM ${table('ClozeAttempt')} AS attempt JOIN ${table('ClozeExerciseUsage')} usage ON usage."exerciseId" = attempt."exerciseId" AND attempt."reviewedAt" >= usage."usedAt" WHERE attempt."lexicalSenseId" = choice.id AND attempt."reviewedAt" <= ${now} ORDER BY attempt."reviewedAt" DESC, attempt."eventId" DESC LIMIT 1),
           'reviewSnapshot', ARRAY(SELECT review."reviewEventId" FROM ${table('FsrsReview')} AS review WHERE review."lexicalSenseId" = choice.id)
         ) FROM choice JOIN ${table('LexicalSense')} AS sense ON sense.id = choice.id) AS candidate
     `))[0];
@@ -78,7 +106,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
     if (result.pending && !result.existing) { await this.validatePendingExercises(); result = await read(); }
     const candidate: ClozeCandidate | null = result.candidate && {
       ...result.candidate,
-      last: result.candidate.last && { exerciseId: result.candidate.last.exerciseId, reviewedAt: new Date(result.candidate.last.reviewedMs) },
+      last: result.candidate.last && { exerciseId: result.candidate.last.exerciseId, reviewedAt: new Date(result.candidate.last.reviewedMs), successfulDays: result.candidate.last.successfulDays },
     };
     const dueToValidate = result.dueToValidate.map(({ card, dueMs, lastMs }) => ({ ...card, dueAt: new Date(dueMs), lastReviewAt: lastMs === null ? null : new Date(lastMs) }));
     return { existing: result.existing, candidate, incomplete: result.incomplete, configModel: result.configModel, dueToValidate };
@@ -87,19 +115,22 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
   async overview(now: Date) {
     const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
     const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
-    const read = async () => (await this.prisma.$queryRaw<Array<{ dueCount: number; newCount: number; nextDueAt: Date | null; pending: boolean }>>(Prisma.sql`
+    const available = (senseId: Prisma.Sql) => this.availableExercise(senseId, now, table);
+    const read = async () => (await this.prisma.$queryRaw<Array<{ dueCount: number; newCount: number; nextDueAt: Date | null; pending: boolean; blockedCount: number }>>(Prisma.sql`
       SELECT
         (SELECT count(*)::int FROM ${table('FsrsState')} AS state
           WHERE state."learnerId" = 'local' AND state."dueAt" <= ${now}
-            AND EXISTS (SELECT 1 FROM ${table('ClozeExercise')} AS exercise WHERE exercise."lexicalSenseId" = state."lexicalSenseId" AND exercise."validationRevision" = ${exerciseValidationRevision})) AS "dueCount",
+            AND ${available(Prisma.sql`state."lexicalSenseId"`)}) AS "dueCount",
         (SELECT count(*)::int FROM ${table('LexicalSense')} AS sense
           WHERE NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
-            AND EXISTS (SELECT 1 FROM ${table('ClozeExercise')} AS exercise WHERE exercise."lexicalSenseId" = sense.id AND exercise."validationRevision" = ${exerciseValidationRevision})) AS "newCount",
+            AND ${available(Prisma.sql`sense.id`)}) AS "newCount",
         (SELECT min(state."dueAt") FROM ${table('FsrsState')} AS state WHERE state."learnerId" = 'local' AND state."dueAt" > ${now}) AS "nextDueAt",
+        ((SELECT count(*)::int FROM ${table('FsrsState')} state WHERE state."learnerId" = 'local' AND state."dueAt" <= ${now} AND NOT ${available(Prisma.sql`state."lexicalSenseId"`)})
+         + (SELECT count(*)::int FROM ${table('LexicalSense')} sense WHERE NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} state WHERE state."lexicalSenseId" = sense.id) AND NOT ${available(Prisma.sql`sense.id`)})) AS "blockedCount",
         EXISTS (SELECT 1 FROM ${table('ClozeExercise')} AS exercise WHERE exercise."validationRevision" IS NULL OR exercise."validationRevision" NOT IN (${exerciseValidationRevision}, ${-exerciseValidationRevision})) AS pending
     `))[0];
     let result = await read();
     if (result.pending) { await this.validatePendingExercises(); result = await read(); }
-    return { dueCount: result.dueCount, newCount: result.newCount, nextDueAt: result.nextDueAt };
+    return { dueCount: result.dueCount, newCount: result.newCount, nextDueAt: result.nextDueAt, ...(result.blockedCount ? { blockedCount: result.blockedCount } : {}) };
   }
 }

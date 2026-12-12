@@ -121,6 +121,11 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative = { fragments: { word: 'pausa' } };
     assert.ok((await service.generate([id])).results[0].slots[0].failure);
     delete (batch.results[0].slots[0].exercise.answer_keys as Record<string, unknown>).alternative;
+    batch.results[0].slots[0].exercise.prompt = [{ text: 'Danno voce ' }, { gap_id: 'word' }, { text: ' i lavoratori.' }];
+    batch.results[0].slots[0].exercise.answer_keys.main.fragments.word = 'a';
+    const contractions = await service.generate([id]);
+    assert.match(contractions.results[0].slots[0].failure!.reason, /walidacji/);
+    assert.ok(contractions.results[0].slots[1].exercise);
     delete batch.results[0].slots[0].exercise.sentence_pl;
     assert.ok((await service.generate([id])).results[0].slots[0].failure);
   } finally {

@@ -331,16 +331,12 @@ test('a stale failed assignment is not resumed after a later review of the meani
   assert.deepEqual(old.failures, {});
 }));
 
-test('all previously used exercises can be reused without creating a generation job', async () => database(async (prisma) => {
+test('an exhausted pool is not silently reused', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'penna', definition: 'x' } });
   const existing = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   await prisma.clozeExerciseUsage.create({ data: { exerciseId: existing.id } });
-  const { service, worker } = services(prisma, { generate: async () => { throw new Error('unexpected OpenAI call'); } });
-  const assignment = await service.create('new');
-  assert.equal(assignment.status, 'ready');
-  assert.equal(assignment.current?.exerciseId, existing.id);
-  assert.equal(await prisma.exerciseGenerationJob.count(), 0);
-  await worker.runNext();
+  const { service } = services(prisma, {});
+  await assert.rejects(() => service.create('new'), /Nie ma teraz dostępnych znaczeń/);
 }));
 
 test('a failed assignment uses a saved exercise without calling OpenAI', async () => database(async (prisma) => {
@@ -355,14 +351,56 @@ test('a failed assignment uses a saved exercise without calling OpenAI', async (
   assert.equal((await service.retry(old.id)).status, 'ready');
 }));
 
-test('a queued historical job reuses an existing used exercise without calling OpenAI', async () => database(async (prisma) => {
+test('a historical job does not reuse an exhausted exercise', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'penna', definition: 'x' } });
   const saved = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   await prisma.clozeExerciseUsage.create({ data: { exerciseId: saved.id } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'preparing', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]) } } } });
   let calls = 0;
-  const { worker, service } = services(prisma, { generate: async () => { calls++; throw new Error('unexpected OpenAI call'); } });
+  const { worker } = services(prisma, { generate: async () => { calls++; throw new Error('unexpected OpenAI call'); } });
   await worker.runNext();
   assert.equal(calls, 0);
-  assert.equal((await service.get(assignment.id)).current?.exerciseId, saved.id);
+  assert.equal((await prisma.clozeAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).status, 'failed');
+}));
+
+test('context stays until three successful first answers on separate days, then changes and reset starts a new cycle', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'kot' } });
+  const first = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const second = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 2, contentJson: JSON.stringify(exercise(sense.id, 2)) } });
+  const base = Date.now() - 6 * 86400000;
+  const day = (offset: number, minute = 0) => new Date(base + offset * 86400000 + minute * 60000);
+  await prisma.clozeExerciseUsage.create({ data: { exerciseId: first.id, usedAt: day(0) } });
+  const attempt = async (when: Date, correct: boolean) => {
+    const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: first.id, kind: 'due', status: 'answered', createdAt: when } });
+    await prisma.clozeAttempt.create({ data: { eventId: randomUUID(), assignmentId: assignment.id, lexicalSenseId: sense.id, exerciseId: first.id, responseJson: '{}', correct, rating: 3, reviewedAt: when } });
+  };
+  await attempt(day(0), true);
+  await attempt(day(1), false);
+  await attempt(day(1, 1), true);
+  await attempt(day(2), true);
+  const { study, service } = services(prisma, {});
+  let candidate = (await study.nextClozeCandidate('new', day(2, 2))).candidate!;
+  assert.equal(candidate.last?.successfulDays, 2, 'a later correct answer does not repair the first incorrect answer of a day');
+  await attempt(day(3), true);
+  candidate = (await study.nextClozeCandidate('new', day(3, 2))).candidate!;
+  assert.equal(candidate.last?.successfulDays, 3);
+  const next = await service.create('new');
+  assert.equal(next.current?.exerciseId, second.id, 'the context changes on a subsequent day');
+  await attempt(new Date(Date.now() - 60000), true);
+  const sameDay = await service.create('new');
+  assert.equal(sameDay.current?.exerciseId, first.id, 'the context stays unchanged for the rest of the same day');
+  await service.resetExerciseUsage();
+  const reset = await service.create('new');
+  assert.equal(reset.current?.exerciseId, first.id, 'reset starts a new cycle despite preserved attempt history');
+  assert.equal(await prisma.clozeAttempt.count(), 6);
+}));
+
+test('previously validated split contractions are excluded after validation revision changes', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'dare voce', definition: 'wyrażać' } });
+  const bad = { ...exercise(sense.id, 1), prompt: [{ text: 'Danno voce ' }, { gap_id: 'word' }, { text: ' i lavoratori.' }], answer_keys: { main: { fragments: { word: 'a' } } } };
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(bad) } });
+  await prisma.clozeExercise.update({ where: { id: row.id }, data: { validationRevision: 1 } });
+  const { study } = services(prisma, {});
+  assert.equal((await study.clozeOverview()).newCount, 0);
+  assert.equal((await prisma.clozeExercise.findUniqueOrThrow({ where: { id: row.id } })).validationRevision, -2);
 }));

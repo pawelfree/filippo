@@ -14,12 +14,10 @@ import { ANSWER_EVALUATOR, type AnswerEvaluatorPort } from '../answer-evaluation
 import { ReviewGrade as Rating } from '../shared/review-rating';
 import type { ClozeAssignmentPort, ClozeAnswerInput } from './cloze-assignment.port';
 
-function pickExercise(valid: ExerciseRecord[], used: string[], last: { exerciseId: string; reviewedAt: Date } | null, kind: string, at: Date) {
-  const sameDay = kind === 'due' && last && dayKey(last.reviewedAt) === dayKey(at);
-  return (sameDay ? valid.find((row) => row.id === last.exerciseId) : undefined)
-    ?? valid.find((row) => !used.includes(row.id) && !(kind === 'due' && row.id === last?.exerciseId))
-    ?? valid.find((row) => row.id !== last?.exerciseId)
-    ?? valid[0];
+function pickExercise(valid: ExerciseRecord[], used: string[], last: { exerciseId: string; reviewedAt: Date; successfulDays: number } | null, kind: string, at: Date) {
+  const current = last && valid.find((row) => row.id === last.exerciseId);
+  if (current && (dayKey(last.reviewedAt) === dayKey(at) || last.successfulDays < 3)) return current;
+  return valid.find((row) => !used.includes(row.id));
 }
 function publicExercise(exercise: Exercise) { const { success_checks_by_answer_key: _checks, ...visible } = exercise; return visible; }
 function polishMeaning(detailsJson?: string | null) {
@@ -95,12 +93,11 @@ export class ClozeService implements ClozeAssignmentPort {
       return { id, status: 'ready', generation: { processed: 0, total: 0 }, failures: {}, failureLabels: {}, finished: true, current: null };
     }
     if (row.status === 'failed' || row.status === 'preparing') {
-      const [rows, used, last] = await Promise.all([
+      const [rows, used] = await Promise.all([
         this.exercises.findBySenses([row.lexicalSenseId]), this.exercises.usedForSenses([row.lexicalSenseId]),
-        this.prisma.clozeAttempt.findFirst({ where: { lexicalSenseId: row.lexicalSenseId, reviewedAt: { lte: row.createdAt } }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] }),
       ]);
       const valid = rows.filter((item) => this.validator.valid(parseJson<Exercise>(item.contentJson, {} as Exercise), row!.lexicalSenseId, item.position));
-      const available = pickExercise(valid, used, last, row.kind, row.createdAt);
+      const available = valid.find((exercise) => !used.includes(exercise.id));
       if (available) {
         await this.prisma.clozeAssignment.updateMany({ where: { id, status: { in: ['preparing', 'failed'] }, exerciseId: null }, data: { exerciseId: available.id, status: 'ready' } });
         row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });

@@ -81,7 +81,7 @@ async function loadOverview() {
       overviewTimer = window.setTimeout(() => { overviewTimer = undefined; void refreshOverview(); }, delay);
     }
     setBusy(busy);
-    overviewNote.textContent = data.nextDueAt ? `${availableReview || availableNew ? '' : 'Na teraz wszystko gotowe. '}Następna powtórka: ${new Date(data.nextDueAt).toLocaleString('pl-PL')}.` : availableReview || availableNew ? '' : 'Na teraz wszystko gotowe.';
+    overviewNote.textContent = data.blockedCount ? `Część znaczeń (${data.blockedCount}) oczekuje na dostępne ćwiczenia.` : data.nextDueAt ? `${availableReview || availableNew ? '' : 'Na teraz wszystko gotowe. '}Następna powtórka: ${new Date(data.nextDueAt).toLocaleString('pl-PL')}.` : availableReview || availableNew ? '' : 'Na teraz wszystko gotowe.';
     return true;
   } catch (cause: any) {
     if (requestNumber !== overviewRequest) return false;

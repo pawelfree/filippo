@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BadGatewayException, ConflictException, HttpException, HttpStatus, UnauthorizedException } from '@nestjs/common';
+import { openAiModel } from '../shared/openai-model';
 import Ajv2020 from 'ajv/dist/2020';
 import type { ExerciseInputPort } from '../exercise-generation-input/exercise-input.port';
 import { projectTaxonomyForGeneration } from './taxonomy-generation-input';
@@ -19,10 +20,10 @@ const reference = (name: string) => readFileSync(join(root, 'references', name),
 const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
 ajv.addSchema(JSON.parse(reference('exercise.schema.json')), 'exercise.schema.json');
 const validateResult = ajv.compile<GenerationResult>(JSON.parse(reference('generation_result.schema.json')));
-const model = process.env.OPENAI_EXERCISE_MODEL || process.env.OPENAI_MODEL || 'gpt-5';
 function openAiGenerationFailure(status: number, body: unknown): Error {
   const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
   const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+  if (status === 404 && code === 'model_not_found') return new BadGatewayException('OpenAI nie udostępnia skonfigurowanego modelu. Sprawdź OPENAI_EXERCISE_MODEL lub OPENAI_MODEL i dostępność modelu w API.');
   if (status === 401) return new UnauthorizedException('OpenAI odrzuciło klucz API. Sprawdź aktywną wartość OPENAI_API_KEY na serwerze.');
   if (status === 429) {
     const messages: Record<string, string> = {
@@ -42,6 +43,7 @@ export class ExerciseGenerator {
   constructor(private readonly input: ExerciseInputPort, private readonly source: GenerationContextPort, private readonly validator: ExerciseValidatorPort) {}
   async generate(ids: string[], resume?: ExerciseGenerationResume): Promise<GenerationResult> {
     if (!process.env.OPENAI_API_KEY) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
+    const model = resume?.responseId ? undefined : openAiModel(true);
     let context: Record<string, unknown> | undefined;
     let instructions = '';
     if (!resume?.responseId) {

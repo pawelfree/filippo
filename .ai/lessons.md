@@ -171,3 +171,7 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Rotacja kontekstu cloze korzysta z pierwszej odpowiedzi danego dnia od początku bieżącego cyklu użycia. Reset znaczników rozpoczyna nowy cykl bez usuwania historii; dawne założenie o ponownym używaniu ćwiczeń po wyczerpaniu puli zastąpiono na polecenie użytkownika. Zobacz [trwałe konteksty](specs/implemented/2026-12-12-trwale-konteksty-cloze.md).
 
 - W ćwiczeniach cloze sprawdzaj zdanie po wstawieniu odpowiedzi, także na granicach luk: poprawne fragmenty osobno mogą dać niepoprawne `a i`. Przy zmianie walidatora zwiększ wspólną rewizję i traktuj starsze wyniki jako oczekujące, zanim worker uzna pulę za pustą. Zobacz [kontrolę ściągnięć](specs/implemented/2026-12-12-wloskie-sciagniecia-cloze.md).
+
+- Odczyt metadanych modelu OpenAI może zwrócić HTTP 200 mimo wycofania możliwości generowania. Diagnozując `model_not_found`, sprawdź rzeczywisty POST Responses API i jawne ustawienia modelu w działającym procesie; po migracji sprawdź używane narzędzia i format wyniku. Zobacz [naprawę 404](runs/2026-12-12-naprawa-openai-404.md).
+
+- Model OpenAI jest ustawieniem środowiska wybieranym przez użytkownika; nie umieszczaj ukrytej nazwy domyślnej w kodzie. Sprawdzaj konfigurację oddzielnie dla lokalnego kontenera i Cloud Run, a przy jej braku zgłaszaj konkretną zmienną. Zobacz [model z konfiguracji](runs/2026-12-12-model-openai-z-env.md).

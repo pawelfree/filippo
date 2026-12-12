@@ -12,6 +12,7 @@ export function openAiFailure(status: number, body: unknown): Error {
   const code = typeof body === 'object' && body !== null && 'error' in body
     && typeof body.error === 'object' && body.error !== null && 'code' in body.error
     && typeof body.error.code === 'string' ? body.error.code : undefined;
+  if (status === 404 && code === 'model_not_found') return new BadGatewayException('OpenAI nie udostępnia skonfigurowanego modelu. Sprawdź OPENAI_MODEL i dostępność modelu w API.');
   if (status === 401) return new UnauthorizedException('OpenAI odrzuciło klucz API. Sprawdź, czy serwer używa aktywnej wartości OPENAI_API_KEY.');
   if (status === 429) {
     const messages: Record<string, string> = {

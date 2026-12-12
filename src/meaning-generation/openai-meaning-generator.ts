@@ -1,4 +1,5 @@
 import { BadGatewayException, ServiceUnavailableException } from '@nestjs/common';
+import { openAiModel } from '../shared/openai-model';
 import type { MeaningResultLogPort } from './meaning-result-log.port';
 import { normalize, identity } from '../meaning-catalog/meaning-identity';
 import { evidenceFailures, openAiFailure, instructions, responseFormat, validateBatch } from './openai-meaning-rules';
@@ -17,6 +18,7 @@ export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
   async generate(items: string[]): Promise<BatchResult & { validationWarnings: Array<{ recordIndex: number; lexicalItem: string; warnings: string[] }> }> {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
+    const model = openAiModel();
     let existing: Record<string, unknown>[];
     try { existing = await this.catalog.existingFor(items); }
     catch { throw new ServiceUnavailableException('Baza danych jest chwilowo niedostępna. Spróbuj ponownie.'); }
@@ -26,7 +28,7 @@ export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
         method: 'POST',
         headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || 'gpt-5', instructions,
+          model, instructions,
           input: JSON.stringify({ items, existing_senses: existing, guidance: 'Nie powtarzaj istniejących znaczeń; zwróć nowe odczytania oraz coverage i deferred.' }),
           tools: [{ type: 'web_search' }], tool_choice: 'required', text: { format: responseFormat },
         }),

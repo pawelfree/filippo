@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { parse } from 'yaml';
@@ -64,4 +66,32 @@ test('GitHub checkout and setup-node actions use pinned Node 24 versions', () =>
   assert.equal(workflow.jobs.test.steps.find((step: any) => step.name === 'Check out the pushed commit').uses, checkout);
   assert.equal(workflow.jobs.test.steps.find((step: any) => step.name === 'Install Node.js').uses, setupNode);
   assert.equal(workflow.jobs.deploy.steps.find((step: any) => step.name === 'Check out the tested commit').uses, checkout);
+});
+
+
+test('test runner supplies isolated model configuration without depending on local environment', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'filippo-ci-model-'));
+  try {
+    const fixture = join(dir, 'model-environment.test.cjs');
+    writeFileSync(fixture, `const { test } = require('node:test');
+const assert = require('node:assert/strict');
+test('test runner supplies isolated model - child', () => { assert.equal(process.env.OPENAI_MODEL, 'test-model'); assert.equal(process.env.OPENAI_EXERCISE_MODEL, 'test-model'); });
+`);
+    const parentEnv = { ...process.env };
+    delete parentEnv.NODE_TEST_CONTEXT;
+    delete parentEnv.OPENAI_MODEL;
+    delete parentEnv.OPENAI_EXERCISE_MODEL;
+    for (const models of [{}, { OPENAI_MODEL: 'production-model', OPENAI_EXERCISE_MODEL: 'production-exercise-model' }]) {
+      const result = spawnSync(process.execPath, ['scripts/run-tests.cjs', fixture], {
+        encoding: 'utf8', env: { ...parentEnv,
+          DATABASE_URL: 'postgresql://test-guard@production.example/db',
+          TEST_DATABASE_URL: 'postgresql://u:p@test-pooler.example/db',
+          TEST_DATABASE_URL_UNPOOLED: 'postgresql://u:p@test.example/db',
+          ...models,
+        },
+      });
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.match(result.stdout, /test runner supplies isolated model - child/);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

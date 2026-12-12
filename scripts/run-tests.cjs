@@ -12,7 +12,8 @@ if (!production || !test || !direct || host(production) === host(test) || host(t
 }
 const guarded = new URL(test);
 guarded.searchParams.set('schema', 'filippo_test_scope_required');
-const env = { ...process.env, NODE_ENV: 'test', DATABASE_URL: guarded.toString(), TEST_DATABASE_URL: test, TEST_DATABASE_URL_UNPOOLED: direct, TEST_PRODUCTION_HOST: host(production) };
+// Generators use mocked OpenAI responses in this suite; never inherit a real model selection.
+const env = { ...process.env, NODE_ENV: 'test', OPENAI_MODEL: 'test-model', OPENAI_EXERCISE_MODEL: 'test-model', DATABASE_URL: guarded.toString(), TEST_DATABASE_URL: test, TEST_DATABASE_URL_UNPOOLED: direct, TEST_PRODUCTION_HOST: host(production) };
 const selected = process.argv.slice(2);
 const files = selected.length ? selected : fs.readdirSync('tests').filter(name => name.endsWith('.test.ts')).map(name => `tests/${name}`);
 const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', ...files], { stdio: 'inherit', env });

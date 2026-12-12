@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/assets/cloze.css" />
     <script src="/assets/cloze-generation.js" defer></script>
     <script src="/assets/administration.js" defer></script>
+    <script src="/assets/exercise-verifications.js" defer></script>
     <script src="/assets/lexical-generation-jobs.js" defer></script>
     <script type="module" src="/assets/govuk-init.js"></script>
     <script src="/assets/navigation.js" defer></script>
@@ -38,6 +39,18 @@
         <div class="section-heading"><span>Planowanie powtórek</span><h2 id="fsrs-config-heading">Konfiguracja FSRS</h2></div>
         <p>Sprawdź i zmień ustawienia planowania powtórek.</p>
         <a class="govuk-button" href="/fsrs-config.html">Ustawienia FSRS</a>
+      </section>
+      <section class="lexical-panel" aria-labelledby="verification-heading">
+        <div class="section-heading"><span>Ćwiczenia cloze</span><h2 id="verification-heading">Weryfikacje</h2></div>
+        <p>Sprawdź dostępność i poprawność zapisanych ćwiczeń.</p>
+        <p>Kontrola poprawności i poprawianie korzystają z AI, mogą potrwać i generują koszty. Po zamknięciu strony kolejne partie nie zostaną uruchomione. Zapisane wyniki pozostaną zachowane.</p>
+        <div class="actions">
+          <button id="verify-exercise-coverage" type="button">Sprawdź brakujące ćwiczenia</button>
+          <button id="verify-exercise-quality" type="button">Sprawdź i popraw ćwiczenia</button>
+          <button id="stop-exercise-quality" type="button" hidden>Zatrzymaj po bieżącym kroku</button>
+        </div>
+        <div id="exercise-verification-result" class="govuk-body" role="status" aria-live="polite"></div>
+        <div id="exercise-verification-error" class="error" role="alert" hidden></div>
       </section>
       <section id="lexical-history" class="lexical-panel" aria-labelledby="lexical-history-heading">
         <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>

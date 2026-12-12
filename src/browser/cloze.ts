@@ -157,7 +157,7 @@ function displayExercise(exercise: any) {
   return { ...exercise, prompt, answer_keys, groups };
 }
 function originalResponses(exercise: any, display: any, values: Record<string, string>) {
-  const matching = Object.entries(display.answer_keys).find(([, key]: [string, any]) => display.groups.every((group: any) => (values[group.id] || '').trim() === key.fragments[group.id]));
+  const matching = Object.entries(display.answer_keys).find(([, key]: [string, any]) => display.groups.every((group: any) => normalizeApostrophes((values[group.id] || '').trim()) === normalizeApostrophes(key.fragments[group.id] || '')));
   if (matching) return { ...exercise.answer_keys[matching[0]].fragments };
   const result: Record<string, string> = {};
   for (const group of display.groups) {

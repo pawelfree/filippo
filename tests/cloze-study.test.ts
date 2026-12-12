@@ -293,6 +293,10 @@ test('grammar aspect and case identifiers must belong to their selected variant'
   assert.equal(validator.valid({ ...base, primary_grammar_target: target }, 'sense', 1), true);
   assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, case_id: 'PP-10},' } }, 'sense', 1), false);
   assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, aspect_id: 'invented' } }, 'sense', 1), false);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, case_id: 'PP-10', aspect_id: 'subject_agreement' } }, 'sense', 1), true);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, case_id: 'PP-06', aspect_id: 'subject_agreement' } }, 'sense', 1), false);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { taxonomy_node_id: target.taxonomy_node_id, aspect_id: 'subject_agreement' } }, 'sense', 1), false);
+  assert.equal(validator.valid({ ...base, primary_grammar_target: { ...target, case_id: 'PP-10},', aspect_id: 'subject_agreement' } }, 'sense', 1), false);
   assert.equal(validator.valid({ ...base, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-01-VAR-004', aspect_id: 'common_fixed_uses' } }, 'sense', 1), true);
   assert.equal(validator.valid({ ...base, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-01-VAR-004', case_id: 'PP-01' } }, 'sense', 1), false);
 });

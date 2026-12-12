@@ -1,5 +1,15 @@
 # Lessons learned
 
+- Po zmianie aplikacji uruchomionej przez Docker Compose przebuduj i odtwórz kontener; lokalny build nie zmienia plików w istniejącym obrazie. Sprawdź treść skryptu zwracanego przez działający serwer. Zobacz [diagnozę weryfikacji](runs/2026-12-12-nieaktualna-automatyczna-weryfikacja.md).
+
+- Czyszczenie listy wyników w trakcie równoległej pracy powinno obejmować migawkę widocznych pozycji i zachowywać stan właściwych rekordów; nowe lub zmienione wyniki nie mogą zniknąć wskutek wcześniejszego żądania. Zobacz [czyszczenie poprawek](runs/2026-12-12-czyszczenie-listy-poprawek.md).
+
+- W równoległej weryfikacji blokuj operacje dla konkretnego ćwiczenia, nie dla całej tabeli; niezależne odświeżenia powinny odrzucać spóźnione odpowiedzi. Zobacz [niezależne przyciski](runs/2026-12-12-niezalezne-przyciski-cwiczen.md).
+
+- Aspekt celu gramatycznego może należeć do wybranego przypadku taksonomii, a nie do wariantu; sprawdzaj właściwy przypadek, przypadki normatywne i rewizję pamięci walidacji. Zobacz [naprawę PP-10](runs/2026-12-12-walidacja-aspektu-pp10.md).
+
+- Usuwanie ćwiczenia powiązanego z historią prób wymaga zachowania jego identyfikatora i migawki treści w rekordach historii przed usunięciem oraz obsługi pustego klucza obcego; sprawdź też aktywne przydziały. Zobacz [trwałe weryfikacje](runs/2026-12-12-trwale-weryfikacje.md).
+
 - Po przeniesieniu migracji do GitHub Actions usuń adres migracyjny także ze zmiennych Cloud Run i konfiguracji Cloud Build. Sprawdź klienta Prisma bez zmiennej migracyjnej; zobacz [zmianę](runs/2026-12-11-usuniecie-unpooled-z-gcp.md). Kontrolę celu aplikacji w Cloud Build następnie usunięto na życzenie użytkownika: [dziennik](runs/2026-12-11-cloud-build-bez-dostepu-do-bazy.md).
 
 - Kontrola izolacji testów w GitHub Actions wykorzystuje host produkcyjny zamiast kopii testowych danych w GCP. Późniejszą kontrolę w Cloud Build usunięto na życzenie użytkownika; zobacz [dziennik](runs/2026-12-11-cloud-build-bez-dostepu-do-bazy.md).
@@ -179,3 +189,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - W opisie źródła URL może występować wewnątrz tekstu lub linku Markdown. Waliduj obecność poprawnego adresu w całym opisie, a zapisane ostrzeżenia przeliczaj bez usuwania innych uwag i zmieniania historycznej treści. Zobacz [naprawę ostrzeżeń](runs/2026-12-12-ostrzezenia-adresow-zrodel.md).
 
 - Gdy konfiguracja wymagana dla aplikacji staje się obowiązkowa, ustaw fikcyjne wartości w odizolowanym procesie testowym i uruchom pełny zestaw bez lokalnych plików `.env`. Inaczej lokalne ustawienia mogą ukryć błąd GitHub Actions. Zobacz [naprawę CI](runs/2026-12-12-naprawa-testow-modelu-w-ci.md).
+
+- W cloze normalizuj typograficzne warianty apostrofu zarówno podczas oceny fragmentu w przeglądarce, jak i po stronie serwera; nie pomijaj samego apostrofu. Testuj także przepisywanie po błędzie i zapis oceny. Zobacz [naprawę apostrofu](runs/2026-12-12-apostrof-cloze.md).

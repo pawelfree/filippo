@@ -36,9 +36,21 @@ model ClozeExercise {
   lexicalSense   LexicalSense @relation(fields: [lexicalSenseId], references: [id], onDelete: Restrict)
   attempts       ClozeAttempt[]
   usage          ClozeExerciseUsage?
+  verification   ExerciseVerification?
 
   @@unique([lexicalSenseId, batch, position])
   @@index([validationRevision, lexicalSenseId])
+}
+
+model ExerciseVerification {
+  exerciseId String @id
+  contentHash String
+  status String
+  explanation String @default("")
+  repairAttempts Int @default(0)
+  previousContentJson String?
+  updatedAt DateTime @updatedAt
+  exercise ClozeExercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
 }
 
 model ClozeExerciseUsage {
@@ -95,14 +107,16 @@ model ClozeAttempt {
   eventId        String        @id
   assignmentId   String        @unique
   lexicalSenseId String
-  exerciseId     String
+  exerciseId     String?
+  deletedExerciseId String?
+  deletedExerciseContentJson String?
   responseJson   String
   correct        Boolean
   rating         Int
   mistakeCount   Int?
   reviewedAt     DateTime
   assignment     ClozeAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
-  exercise       ClozeExercise @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  exercise       ClozeExercise? @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
 
   @@index([lexicalSenseId, reviewedAt])
 }

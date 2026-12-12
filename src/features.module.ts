@@ -67,6 +67,8 @@ import { ClozeController } from './cloze/cloze.controller';
 import { ClozeService } from './cloze/cloze.service';
 import { TodayController } from './today/today.controller';
 import { TodayService } from './today/today.service';
+import { ExerciseVerificationController } from './verification/exercise-verification.controller';
+import { ExerciseVerificationService } from './verification/exercise-verification.service';
 
 @Module({ controllers: [TaxonomyController], providers: [TaxonomyService, { provide: GRAMMAR_TAXONOMY, useExisting: TaxonomyService }], exports: [GRAMMAR_TAXONOMY] })
 export class TaxonomyModule {}
@@ -98,3 +100,6 @@ export class AnswerEvaluationModule {}
 export class ClozeModule {}
 @Module({ imports: [StudyModule, ClozeModule, MeaningCatalogModule], controllers: [TodayController], providers: [TodayService] })
 export class TodayModule {}
+
+@Module({ imports: [ExerciseCatalogModule], controllers: [ExerciseVerificationController], providers: [ExerciseVerificationService] })
+export class VerificationModule {}

@@ -402,5 +402,17 @@ test('previously validated split contractions are excluded after validation revi
   await prisma.clozeExercise.update({ where: { id: row.id }, data: { validationRevision: 1 } });
   const { study } = services(prisma, {});
   assert.equal((await study.clozeOverview()).newCount, 0);
-  assert.equal((await prisma.clozeExercise.findUniqueOrThrow({ where: { id: row.id } })).validationRevision, -2);
+  assert.equal((await prisma.clozeExercise.findUniqueOrThrow({ where: { id: row.id } })).validationRevision, -3);
+}));
+
+test('answer with a straight apostrophe is saved as correct when the key uses a typographic one', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'ognintorno', definition: 'dovunque intorno' } });
+  const content = exercise(sense.id, 1);
+  content.answer_keys.main.fragments.word = 'd’ognintorno';
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const { service } = services(prisma, {});
+  const result = await service.answer(assignment.id, { eventId: randomUUID(), responses: { word: "d'ognintorno" }, rating: Rating.Good, mistakeCount: 0 });
+  assert.equal(result.accepted.correct, true);
+  assert.equal((await prisma.clozeAttempt.findFirstOrThrow()).correct, true);
 }));

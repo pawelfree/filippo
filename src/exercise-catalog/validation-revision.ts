@@ -1,2 +1,2 @@
 // Bump whenever exercise validation rules or taxonomy change.
-export const exerciseValidationRevision = 2;
+export const exerciseValidationRevision = 3;

@@ -23,8 +23,9 @@ export class PrismaExerciseJobStore implements ExerciseJobStore {
     const claimed = await this.db.exerciseGenerationJob.updateMany({ where: { id: queued.id, status: 'queued' }, data: { status: 'running' } });
     return claimed.count ? { id: queued.id, assignmentId: queued.assignment.id, lexicalSenseId: queued.assignment.lexicalSenseId, kind: queued.assignment.kind, createdAt: queued.assignment.createdAt } : null;
   }
-  lastAttempt(lexicalSenseId: string, before: Date) {
-    return this.db.clozeAttempt.findFirst({ where: { lexicalSenseId, reviewedAt: { lte: before } }, select: { exerciseId: true, reviewedAt: true }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] });
+  async lastAttempt(lexicalSenseId: string, before: Date) {
+    const result = await this.db.clozeAttempt.findFirst({ where: { lexicalSenseId, reviewedAt: { lte: before } }, select: { exerciseId: true, reviewedAt: true }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] });
+    return result?.exerciseId ? { exerciseId: result.exerciseId, reviewedAt: result.reviewedAt } : null;
   }
   async complete(id: string, apply: Parameters<ExerciseJobStore['complete']>[1]) {
     return this.db.$transaction(async (tx) => {

@@ -1,0 +1,145 @@
+(() => {
+  const coverage = document.getElementById('verify-exercise-coverage') as HTMLButtonElement;
+  const quality = document.getElementById('verify-exercise-quality') as HTMLButtonElement;
+  const stop = document.getElementById('stop-exercise-quality') as HTMLButtonElement;
+  const result = document.getElementById('exercise-verification-result')!;
+  const error = document.getElementById('exercise-verification-error')!;
+  const base = '/api/administration/verifications/exercise-quality';
+  let stopped = false;
+  let busy = false;
+  let clearingRepaired = false;
+  const activeItems = new Map<string, string>();
+  let latestRefresh = 0;
+  let qualityView = true;
+  const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); node.textContent = text; return node; };
+  const clearError = () => { error.hidden = true; error.textContent = ''; };
+  const showError = (cause: unknown) => { error.textContent = (cause as Error).message; error.hidden = false; };
+  const lock = (value: boolean) => { busy = value; coverage.disabled = value; quality.disabled = value; };
+  async function request(url: string, options?: RequestInit) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      let message = `Błąd ${response.status}`;
+      try { const body = await response.json(); if (typeof body.message === 'string') message = body.message; } catch {}
+      throw new Error(message);
+    }
+    return response.json();
+  }
+  const post = (url: string, data: unknown) => request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  coverage.addEventListener('click', () => { void (async () => {
+    if (busy) return;
+    qualityView = false;
+    latestRefresh++;
+    lock(true); clearError(); result.textContent = 'Sprawdzanie…';
+    try {
+      const data = await request('/api/administration/verifications/exercise-coverage');
+      result.replaceChildren(element('p', `Sprawdzono ${data.checkedItems} słów i wyrażeń oraz ${data.checkedMeanings} znaczeń. Bez poprawnego ćwiczenia: ${data.missingItems} słów i wyrażeń, ${data.missingMeanings} znaczeń.`));
+      if (data.missing?.length) {
+        const list = element('ul'); list.className = 'govuk-list govuk-list--bullet';
+        for (const sense of data.missing) list.append(element('li', `${sense.lexicalItem} — ${sense.definition}: ${sense.reason === 'no_exercises' ? 'nie wygenerowano ćwiczeń' : 'brak poprawnych ćwiczeń'}.`));
+        result.append(list);
+      } else result.append(element('p', 'Wszystkie znaczenia mają co najmniej jedno poprawne ćwiczenie.'));
+    } catch (cause) { result.textContent = ''; showError(cause); } finally { lock(false); }
+  })(); });
+  const oldSentences = (json: string) => {
+    try {
+      const content = JSON.parse(json);
+      const italian = Object.values(content.answer_keys || {}).map((answer: any) => content.prompt.map((part: any) => 'text' in part ? part.text : answer.fragments[part.gap_id]).join('')).join(' / ');
+      return `${italian} — ${content.sentence_pl || ''}`;
+    } catch { return 'Nieczytelna poprzednia treść.'; }
+  };
+  function render(data: any, label = 'Wyniki weryfikacji') {
+    const allFindings = [...data.invalid, ...data.findings];
+    const findings = allFindings.filter((item: any) => item.attempts >= 3);
+    const pending = data.ids.length + allFindings.length - findings.length;
+    result.replaceChildren(element('p', `${label}: ${data.accepted} zaakceptowanych, ${pending} oczekujących na sprawdzenie lub poprawę, ${findings.length} do decyzji (łącznie ${data.total} ćwiczeń).`));
+    if (findings.length) {
+      const table = element('table'); table.className = 'govuk-table';
+      const caption = element('caption', 'Ćwiczenia wymagające uwagi'); caption.className = 'govuk-table__caption govuk-table__caption--m'; table.append(caption);
+      const head = element('thead'); head.className = 'govuk-table__head'; const hr = element('tr'); hr.className = 'govuk-table__row';
+      for (const heading of ['Słowo i znaczenie', 'Ćwiczenie', 'Uwaga', 'Decyzja']) { const th = element('th', heading); th.className = 'govuk-table__header'; th.scope = 'col'; hr.append(th); } head.append(hr); table.append(head);
+      const body = element('tbody'); body.className = 'govuk-table__body';
+      for (const item of findings) {
+        const row = element('tr'); row.className = 'govuk-table__row';
+        const cell = (content = '') => { const td = element('td', content); td.className = 'govuk-table__cell'; row.append(td); return td; };
+        cell(`${item.lexicalItem} — ${item.definition}`);
+        const exercise = cell(`${(item.sentences_it || []).join(' / ')} — ${item.sentence_pl || ''}`);
+        if (item.previous) exercise.append(element('p', `Przed poprawą: ${oldSentences(item.previous)}`));
+        cell(item.explanation);
+        const actions = cell();
+        const actionGroup = element('div'); actionGroup.className = 'exercise-verification-actions'; actions.append(actionGroup);
+        const button = (label: string, action: string, disabled = false) => {
+          const node = element('button', label);
+          node.type = 'button'; node.disabled = disabled || activeItems.has(item.id);
+          node.addEventListener('click', () => { void act(item, action, actionGroup); }); actionGroup.append(node);
+        };
+        button('Jest dobrze', 'accept', !item.structurallyValid);
+        button('Usuń ćwiczenie', 'delete');
+        if (!item.structurallyValid) actions.append(element('p', 'Błędna struktura uniemożliwia ręczną akceptację; usuń ćwiczenie.'));
+        body.append(row);
+      }
+      table.append(body); result.append(table);
+    }
+    if (data.repaired?.length) {
+      result.append(element('h3', 'Poprawione i zaakceptowane ćwiczenia'));
+      const list = element('ul'); list.className = 'govuk-list govuk-list--bullet';
+      for (const item of data.repaired) list.append(element('li', `${item.lexicalItem} — ${item.definition}. Przed: ${oldSentences(item.previous)}. Po: ${(item.sentences_it || []).join(' / ')} — ${item.sentence_pl}. ${item.status === 'manual' ? 'Zaakceptowane ręcznie.' : 'Zaakceptowane przez AI.'}`));
+      result.append(list);
+      const clearButton = element('button', clearingRepaired ? 'Czyszczenie listy…' : 'Wyczyść listę');
+      clearButton.type = 'button'; clearButton.disabled = clearingRepaired;
+      clearButton.addEventListener('click', () => { void clearRepaired(data.repaired, clearButton); });
+      result.append(clearButton);
+    }
+  }
+  async function refresh(label?: string) {
+    const sequence = ++latestRefresh;
+    const data = await request(base);
+    if (qualityView && sequence === latestRefresh) render(data, label);
+    return data;
+  }
+  async function clearRepaired(items: any[], button: HTMLButtonElement) {
+    if (clearingRepaired) return;
+    clearingRepaired = true; button.disabled = true; button.textContent = 'Czyszczenie listy…'; clearError();
+    try { await post(`${base}/clear-repaired`, { items: items.map((item) => ({ id: item.id, hash: item.hash, previous: item.previous })) }); }
+    catch (cause) { showError(cause); }
+    finally { clearingRepaired = false; try { await refresh(); } catch (cause) { showError(cause); } }
+  }
+  async function act(item: any, action: string, group: HTMLElement) {
+    if (activeItems.has(item.id)) return;
+    if (action === 'delete' && !window.confirm(`Usunąć ćwiczenie dla „${item.lexicalItem}”? Historia odpowiedzi zostanie zachowana.`)) return;
+    activeItems.set(item.id, action); clearError();
+    for (const button of group.querySelectorAll('button')) {
+      button.disabled = true;
+    }
+    try {
+      await post(`${base}/${encodeURIComponent(item.id)}/${action}`, { hash: item.hash });
+      await refresh();
+    } catch (cause) { try { await refresh(); } catch {} showError(cause); }
+    finally { activeItems.delete(item.id); try { await refresh(); } catch {} }
+  }
+  stop.addEventListener('click', () => { stopped = true; stop.disabled = true; stop.textContent = 'Zatrzymywanie po bieżącym kroku…'; });
+  quality.addEventListener('click', () => { void (async () => {
+    if (busy) return;
+    qualityView = true;
+    lock(true); clearError(); stopped = false; stop.hidden = false; stop.disabled = false; stop.textContent = 'Zatrzymaj po bieżącym kroku'; result.textContent = 'Sprawdzanie struktury ćwiczeń…';
+    try {
+      let data = await refresh('Weryfikacja w toku');
+      while (!stopped) {
+        const item = [...data.invalid, ...data.findings].find((entry: any) => entry.attempts < 3 && !activeItems.has(entry.id));
+        if (item) {
+          activeItems.set(item.id, 'repair');
+          render(data, 'Automatyczna poprawa w toku');
+          try { await post(`${base}/${encodeURIComponent(item.id)}/repair`, { hash: item.hash }); }
+          finally { activeItems.delete(item.id); }
+        } else {
+          const ids = data.ids.filter((id: string) => !activeItems.has(id)).slice(0, 10);
+          if (!ids.length) break;
+          await post(base, { ids });
+        }
+        data = await refresh(stopped ? 'Zatrzymano weryfikację' : 'Weryfikacja w toku');
+      }
+      await refresh(stopped ? 'Zatrzymano weryfikację' : 'Weryfikacja zakończona');
+    } catch (cause) { try { await refresh('Weryfikacja przerwana'); } catch {} showError(cause); }
+    finally { stop.hidden = true; lock(false); try { await refresh(stopped ? 'Zatrzymano weryfikację' : 'Wyniki weryfikacji'); } catch {} }
+  })(); });
+  void refresh().catch(() => {});
+})();

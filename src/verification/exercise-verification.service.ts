@@ -1,0 +1,196 @@
+import { BadGatewayException, BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
+import type { Exercise } from '../exercise-generation/exercise.types';
+import { parseJson } from '../shared/json';
+import { openAiModel } from '../shared/openai-model';
+import { decodeStructuredResult, structuredExerciseSchema } from '../exercise-generation/structured-output';
+import { splitMultiwordGaps } from '../exercise-generation/split-multiword-gaps';
+
+const fingerprint = (record: { contentJson: string; lexicalSenseId: string; position: number; lexicalSense: { lexicalItem: string; definition: string } }) => createHash('sha256').update(JSON.stringify([record.contentJson, record.lexicalSenseId, record.position, record.lexicalSense.lexicalItem, record.lexicalSense.definition])).digest('hex');
+const textOf = (content: Exercise) => {
+  if (!content || !Array.isArray(content.prompt) || !content.answer_keys || typeof content.answer_keys !== 'object') return [];
+  return Object.values(content.answer_keys).flatMap((answer) => {
+    if (!answer?.fragments || typeof answer.fragments !== 'object') return [];
+    return [content.prompt.map((part) => !part || typeof part !== 'object' ? '' : 'text' in part ? part.text : answer.fragments[part.gap_id] || '').join('')];
+  });
+};
+const selectRecord = { id: true, position: true, contentJson: true, lexicalSenseId: true, lexicalSense: { select: { lexicalItem: true, definition: true } }, verification: true } as const;
+
+@Injectable()
+export class ExerciseVerificationService {
+  constructor(@Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {}
+
+  async coverage() {
+    const senses = await this.db.lexicalSense.findMany({
+      select: { id: true, lexicalItem: true, definition: true, language: true,
+        clozeExercises: { select: { id: true, position: true, contentJson: true } } },
+      orderBy: [{ lexicalItem: 'asc' }, { definition: 'asc' }, { id: 'asc' }],
+    });
+    const items = new Set(senses.map((sense) => `${sense.language}\0${sense.lexicalItem.trim().toLocaleLowerCase('it')}`));
+    const missing = senses.filter((sense) => !sense.clozeExercises.some((exercise) =>
+      this.validator.valid(parseJson<Exercise>(exercise.contentJson, {} as Exercise), sense.id, exercise.position)))
+      .map((sense) => ({ id: sense.id, lexicalItem: sense.lexicalItem, definition: sense.definition, language: sense.language,
+        reason: sense.clozeExercises.length ? 'no_valid_exercises' : 'no_exercises' }));
+    const missingItems = new Set(missing.map((sense) => `${sense.language}\0${sense.lexicalItem.trim().toLocaleLowerCase('it')}`));
+    return { checkedItems: items.size, checkedMeanings: senses.length, missingItems: missingItems.size, missingMeanings: missing.length, missing };
+  }
+
+  async qualityInventory() {
+    const records = await this.db.clozeExercise.findMany({
+      select: selectRecord,
+      orderBy: [{ lexicalSenseId: 'asc' }, { batch: 'asc' }, { position: 'asc' }],
+    });
+    const invalid: any[] = [];
+    const findings: any[] = [];
+    const repaired: any[] = [];
+    const ids: string[] = [];
+    let accepted = 0;
+    for (const record of records) {
+      const content = parseJson<Exercise>(record.contentJson, {} as Exercise);
+      const current = record.verification?.contentHash === fingerprint(record) ? record.verification : null;
+      const valid = this.validator.valid(content, record.lexicalSenseId, record.position);
+      const details = { id: record.id, hash: fingerprint(record), ...record.lexicalSense, sentences_it: textOf(content), sentence_pl: typeof content?.sentence_pl === 'string' ? content.sentence_pl : '', status: current?.status || 'problem', explanation: current?.explanation || 'Nie przeszło kontroli struktury, luk lub celu gramatycznego.', attempts: current?.repairAttempts || 0, previous: current?.previousContentJson || null, structurallyValid: valid };
+      if (!valid) invalid.push(details);
+      else if (current && ['ok', 'manual'].includes(current.status)) { accepted++; if (current.previousContentJson) repaired.push(details); }
+      else if (current) findings.push(details);
+      else ids.push(record.id);
+    }
+    return { total: records.length, invalid, findings, repaired, accepted, ids };
+  }
+
+  async clearRepaired(items: unknown) {
+    if (!Array.isArray(items) || !items.length || items.length > 10000 || items.some((item) => !item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id || typeof item.hash !== 'string' || !item.hash || typeof item.previous !== 'string' || !item.previous)) throw new BadRequestException('Niepoprawna lista poprawionych ćwiczeń.');
+    const result = await this.db.exerciseVerification.updateMany({
+      where: { status: { in: ['ok', 'manual'] }, OR: items.map((item) => ({ exerciseId: item.id, contentHash: item.hash, previousContentJson: item.previous })) },
+      data: { previousContentJson: null },
+    });
+    return { cleared: result.count };
+  }
+
+  async qualityBatch(ids: unknown) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 10 || ids.some((id) => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) throw new BadRequestException('Podaj od 1 do 10 różnych identyfikatorów ćwiczeń.');
+    const records = await this.db.clozeExercise.findMany({ where: { id: { in: ids } },
+      select: selectRecord });
+    if (records.length !== ids.length) throw new BadRequestException('Lista ćwiczeń zmieniła się. Uruchom weryfikację ponownie.');
+    const exercises = records.map((record) => {
+      const content = parseJson<Exercise>(record.contentJson, {} as Exercise);
+      if (!this.validator.valid(content, record.lexicalSenseId, record.position)) throw new BadRequestException('Ćwiczenie zmieniło się w trakcie weryfikacji. Uruchom ją ponownie.');
+      if (record.verification?.contentHash === fingerprint(record)) throw new ConflictException('Wynik tego ćwiczenia już zapisano. Odśwież weryfikację.');
+      return { id: record.id, lexicalItem: record.lexicalSense.lexicalItem, definition: record.lexicalSense.definition, sentences_it: textOf(content), sentence_pl: content.sentence_pl };
+    });
+    const results = await this.review(exercises);
+    await this.db.$transaction(async (tx) => {
+      for (const record of records) {
+        const fresh = await tx.clozeExercise.findUnique({ where: { id: record.id }, select: selectRecord });
+        if (!fresh || fingerprint(fresh) !== fingerprint(record) || fresh.verification?.updatedAt.getTime() !== record.verification?.updatedAt.getTime()) throw new ConflictException('Ćwiczenie lub wynik zmieniły się podczas weryfikacji.');
+        const result = results.find((entry: any) => entry.id === record.id)!;
+        await tx.exerciseVerification.upsert({ where: { exerciseId: record.id }, create: { exerciseId: record.id, contentHash: fingerprint(record), status: result.verdict, explanation: result.explanation }, update: { contentHash: fingerprint(record), status: result.verdict, explanation: result.explanation, repairAttempts: 0, previousContentJson: null } });
+      }
+    }, { isolationLevel: 'Serializable' });
+    return results;
+  }
+
+  private async review(exercises: Array<{ id: string; lexicalItem: string; definition: string; sentences_it: string[]; sentence_pl: string }>) {
+    const ids = exercises.map((exercise) => exercise.id);
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new BadGatewayException('Brak konfiguracji OPENAI_API_KEY na serwerze.');
+    const model = openAiModel(true);
+    const schema = { type: 'object', additionalProperties: false, required: ['results'], properties: { results: { type: 'array', items: {
+      type: 'object', additionalProperties: false, required: ['id', 'verdict', 'explanation'], properties: {
+        id: { type: 'string' }, verdict: { type: 'string', enum: ['ok', 'problem', 'uncertain'] }, explanation: { type: 'string' },
+      },
+    } } } };
+    let response: Response;
+    try { response = await fetch(process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses', {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model, instructions: 'Oceń każde ćwiczenie włoskiego: poprawność gramatyczną i naturalność włoskiego zdania, zgodność z podanym znaczeniem oraz wierność polskiego tłumaczenia. Oceń wszystkie warianty zdania. Nie wymyślaj błędów; jeśli nie masz pewności, wybierz uncertain. Dla problem i uncertain wyjaśnij krótko po polsku, co wymaga sprawdzenia. Dla ok zwróć pusty opis. Zachowaj dokładnie wszystkie identyfikatory, każdy raz.', input: JSON.stringify(exercises), text: { format: { type: 'json_schema', name: 'exercise_review', strict: true, schema } } }),
+      signal: AbortSignal.timeout(180_000),
+    }); } catch { throw new BadGatewayException('Nie udało się połączyć z OpenAI podczas weryfikacji.'); }
+    if (!response.ok) throw new BadGatewayException(`OpenAI zwróciło błąd HTTP ${response.status} podczas weryfikacji.`);
+    let raw: any;
+    try { raw = await response.json(); } catch { throw new BadGatewayException('OpenAI zwróciło nieczytelną odpowiedź.'); }
+    const text = raw.output_text || raw.output?.flatMap((item: any) => item.content || []).filter((part: any) => part.type === 'output_text').map((part: any) => part.text).join('');
+    const parsed = parseJson<any>(text || '', null);
+    const results = parsed?.results;
+    if (!Array.isArray(results) || results.length !== ids.length || new Set(results.map((entry: any) => entry?.id)).size !== ids.length || results.some((entry: any) => !ids.includes(entry?.id) || !['ok', 'problem', 'uncertain'].includes(entry?.verdict) || typeof entry?.explanation !== 'string' || (entry.verdict !== 'ok' && !entry.explanation.trim()))) throw new BadGatewayException('OpenAI zwróciło niepełną lub niepoprawną ocenę ćwiczeń.');
+    return results.map((entry: any) => ({ ...entry, ...exercises.find((exercise) => exercise.id === entry.id) }));
+  }
+
+  private async record(id: string, hash: unknown) {
+    const record = await this.db.clozeExercise.findUnique({ where: { id }, select: selectRecord });
+    if (!record) throw new NotFoundException('Ćwiczenie już nie istnieje.');
+    if (typeof hash !== 'string' || fingerprint(record) !== hash) throw new ConflictException('Ćwiczenie lub znaczenie zmieniło się. Odśwież wynik weryfikacji.');
+    return record;
+  }
+
+  async accept(id: string, hash: unknown) {
+    const record = await this.record(id, hash);
+    const content = parseJson<Exercise>(record.contentJson, {} as Exercise);
+    if (!this.validator.valid(content, record.lexicalSenseId, record.position)) throw new BadRequestException('Ćwiczenie ma błędną strukturę lub luki i nie może być używane. Popraw je albo usuń.');
+    await this.db.$transaction(async (tx) => {
+      const fresh = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
+      if (!fresh || fingerprint(fresh) !== hash) throw new ConflictException('Ćwiczenie zmieniło się.');
+      await tx.exerciseVerification.upsert({ where: { exerciseId: id }, create: { exerciseId: id, contentHash: hash as string, status: 'manual' }, update: { contentHash: hash as string, status: 'manual', explanation: '' } });
+    });
+    return { status: 'manual' };
+  }
+
+  async remove(id: string, hash: unknown) {
+    await this.record(id, hash);
+    await this.db.$transaction(async (tx) => {
+      const record = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
+      if (!record || fingerprint(record) !== hash) throw new ConflictException('Ćwiczenie zmieniło się.');
+      if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki. Zakończ je przed usunięciem.');
+      await tx.clozeAttempt.updateMany({ where: { exerciseId: id }, data: { deletedExerciseId: id, deletedExerciseContentJson: record.contentJson } });
+      await tx.clozeAssignment.updateMany({ where: { exerciseId: id }, data: { exerciseId: null } });
+      await tx.clozeExercise.delete({ where: { id } });
+    }, { isolationLevel: 'Serializable' });
+    return { deleted: true };
+  }
+
+  async repair(id: string, hash: unknown) {
+    const record = await this.record(id, hash);
+    if (await this.db.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki. Zakończ je przed poprawą.');
+    const existing = record.verification?.contentHash === hash ? record.verification : null;
+    if (existing && existing.repairAttempts >= 3) throw new BadRequestException('Wykorzystano trzy próby poprawy. Wybierz decyzję dla ćwiczenia.');
+    const original = parseJson<Exercise>(record.contentJson, {} as Exercise);
+    const issue = existing?.explanation || 'Ćwiczenie nie przeszło kontroli struktury lub luk.';
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new BadGatewayException('Brak konfiguracji OPENAI_API_KEY na serwerze.');
+    const model = openAiModel(true);
+    const saved = await this.db.$transaction(async (tx) => {
+      const fresh = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
+      if (!fresh || fingerprint(fresh) !== hash || fresh.verification?.updatedAt.getTime() !== record.verification?.updatedAt.getTime()) throw new ConflictException('Ćwiczenie lub wynik zmieniły się.');
+      if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki.');
+      return tx.exerciseVerification.upsert({ where: { exerciseId: id },
+        create: { exerciseId: id, contentHash: hash as string, status: 'problem', explanation: issue, repairAttempts: 1, previousContentJson: record.contentJson },
+        update: existing ? { repairAttempts: { increment: 1 }, previousContentJson: existing.previousContentJson || record.contentJson } : { contentHash: hash as string, status: 'problem', explanation: issue, repairAttempts: 1, previousContentJson: record.contentJson } });
+    }, { isolationLevel: 'Serializable' });
+    let response: Response;
+    try { response = await fetch(process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model, instructions: 'Popraw jedno ćwiczenie włoskiego, usuwając wskazany problem. Zachowaj jego identyfikator, identyfikator znaczenia, numer pozycji i cel gramatyczny. Zdanie włoskie ma być naturalne i poprawne, zgodne ze znaczeniem, a pełne tłumaczenie polskie wierne. Zwróć dokładnie jeden wynik z jednym slotem zgodnym ze schematem. Jeżeli nie umiesz poprawić, zwróć failure.', input: JSON.stringify({ meaning: record.lexicalSense, position: record.position, issue, exercise: original }), text: { format: { type: 'json_schema', name: 'exercise_repair', strict: true, schema: structuredExerciseSchema } } }), signal: AbortSignal.timeout(180_000) });
+    } catch { throw new BadGatewayException('Nie udało się połączyć z OpenAI podczas poprawiania. Próba została zapisana.'); }
+    if (!response.ok) throw new BadGatewayException(`OpenAI zwróciło błąd HTTP ${response.status}. Próba została zapisana.`);
+    const raw: any = await response.json();
+    const output = raw.output_text || raw.output?.flatMap((item: any) => item.content || []).filter((part: any) => part.type === 'output_text').map((part: any) => part.text).join('');
+    const decoded = decodeStructuredResult(parseJson(output || '', null));
+    const candidate = decoded?.results.length === 1 && decoded.results[0].lexical_sense_id === record.lexicalSenseId && decoded.results[0].slots.length === 1 && decoded.results[0].slots[0].position === record.position ? decoded.results[0].slots[0].exercise : undefined;
+    const content = candidate ? splitMultiwordGaps(candidate) : null;
+    if (!content || content.exercise_id !== original.exercise_id || !this.validator.valid(content, record.lexicalSenseId, record.position)) {
+      await this.db.exerciseVerification.updateMany({ where: { exerciseId: id, contentHash: hash as string, repairAttempts: saved.repairAttempts }, data: { explanation: 'Propozycja AI nie przeszła kontroli struktury lub celu gramatycznego.' } });
+      return { status: 'problem', attempts: saved.repairAttempts };
+    }
+    const [review] = await this.review([{ id, ...record.lexicalSense, sentences_it: textOf(content), sentence_pl: content.sentence_pl }]);
+    await this.db.$transaction(async (tx) => {
+      const fresh = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
+      if (!fresh || fingerprint(fresh) !== hash || fresh.verification?.repairAttempts !== saved.repairAttempts) throw new ConflictException('Ćwiczenie zmieniło się podczas poprawiania.');
+      if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie zostało przydzielone do nauki podczas poprawiania.');
+      const updated = await tx.clozeExercise.update({ where: { id }, data: { contentJson: JSON.stringify(content), validationRevision: null }, select: selectRecord });
+      await tx.exerciseVerification.update({ where: { exerciseId: id }, data: { contentHash: fingerprint(updated), status: review.verdict, explanation: review.explanation } });
+    }, { isolationLevel: 'Serializable' });
+    return { status: review.verdict, attempts: saved.repairAttempts };
+  }
+}

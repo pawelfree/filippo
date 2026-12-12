@@ -978,3 +978,25 @@ test('new shortcut opens an exercise directly and preserves active or pending wo
     } finally { dom.window.close(); }
   }
 });
+
+test('straight apostrophe is accepted while typing and rewriting a curly-apostrophe answer', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  for (const correction of [false, true]) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      window.localStorage.setItem('filippo.cloze.assignment', 'apostrophe');
+      const card = { kind: 'new', exercise: { sentence_pl: 'Dochodziły głosy.', answer_keys: { a: { fragments: { g: 'd’ognintorno' } } }, prompt: [{ text: 'Arrivavano ' }, { gap_id: 'g' }, { text: ' delle voci.' }] } };
+      (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : { id: 'apostrophe', status: 'ready', failures: {}, current: card, finished: false } });
+      window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+      const submit = () => (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      if (correction) submit();
+      const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+      for (const char of "d'ognintorno") { input.value += char; input.dispatchEvent(new window.Event('input', { bubbles: true })); }
+      assert.equal(window.document.querySelectorAll('.cloze-wrong').length, 0, 'apostrophe does not mark the rest as wrong');
+      submit();
+      assert.match(window.document.getElementById('cloze-rating')!.textContent!, correction ? /Again/ : /Easy/);
+    } finally { dom.window.close(); }
+  }
+});

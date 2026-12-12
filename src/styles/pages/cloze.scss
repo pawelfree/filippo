@@ -204,6 +204,16 @@
 .cloze-jobs {
   overflow-x:auto
 }
+.exercise-verification-actions {
+  display:grid;
+  grid-auto-rows:1fr;
+  gap:govuk.govuk-spacing(2);
+  width:100%;
+}
+.exercise-verification-actions > button {
+  box-sizing:border-box;
+  width:100%;
+}
 .cloze-jobs .job-table {
   min-width:map.get(govuk.$govuk-breakpoints, tablet)
 }

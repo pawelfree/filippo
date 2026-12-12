@@ -23,8 +23,11 @@ export function validContent(exercise: Exercise, id: string, position: number, t
   const target = exercise.primary_grammar_target as { taxonomy_node_id: string; aspect_id?: string; case_id?: string };
   const variant = taxonomyRules.variants.find((item: any) => item.id === target.taxonomy_node_id);
   if (!variant) return false;
-  if (target.aspect_id && !variant.cefr?.aspects?.some((item: any) => item.aspect_id === target.aspect_id)) return false;
-  if (target.case_id && ![...(variant.operational_profile?.rule_cases ?? []), ...(variant.operational_profile?.normative_cases ?? [])].some((item: any) => item.case_id === target.case_id)) return false;
+  const cases = [...(variant.operational_profile?.rule_cases ?? []), ...(variant.operational_profile?.normative_cases ?? [])];
+  const selectedCase = target.case_id ? cases.find((item: any) => item.case_id === target.case_id) : undefined;
+  if (target.case_id && !selectedCase) return false;
+  if (target.aspect_id && !variant.cefr?.aspects?.some((item: any) => item.aspect_id === target.aspect_id)
+    && !selectedCase?.cefr?.aspects?.some((item: any) => item.aspect_id === target.aspect_id)) return false;
   return position >= 1 && position <= 4
     && taxonomyRules.variants.some((variant: any) => variant.id === exercise.primary_grammar_target.taxonomy_node_id)
     && profileRules.competencies.some((competency: any) => competency.taxonomy_node_id === exercise.primary_grammar_target.taxonomy_node_id);

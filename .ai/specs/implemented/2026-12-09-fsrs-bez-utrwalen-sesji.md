@@ -4,6 +4,7 @@ Status: implemented
 Implemented: 2026-12-09 — mechanizm FSRS, rotacja ćwiczeń oraz pojedyncza obserwacja gramatyczna; testy 94/94.
 Updated: 2026-12-09 — użytkownik potwierdził, że dawnych sesji nie ma; usunięto ścieżki zgodności z ich formatem.
 Updated: 2026-12-09 — po rozpoczęciu od powtórek przejście do nowych znaczeń wymaga potwierdzenia; rozpoczęcie od nowych nie wymaga pytania.
+Updated: 2026-12-13 — zasady zmiany trybu zastąpiono przez [świadomą zmianę trybu](2026-12-13-swiadoma-zmiana-trybu-nauki.md).
 Updated: 2026-12-10 — po wyczerpaniu puli używaj zapisanych ćwiczeń zamiast zlecać nowe; zobacz [korektę](2026-12-10-cloze-wykorzystanie-gotowych-cwiczen.md).
 Created: 2026-12-09
 

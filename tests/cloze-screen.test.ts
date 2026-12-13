@@ -167,7 +167,7 @@ test('review shortcut starts only when there is no saved session', async () => {
       dom.window.eval(script);
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(posts.length, saved ? 0 : 1);
-      if (!saved) assert.deepEqual(posts[0], { mode: 'all' });
+      if (!saved) assert.deepEqual(posts[0], { mode: 'review' });
       assert.equal(dom.window.location.search, '');
     } finally { dom.window.close(); }
   }
@@ -188,7 +188,7 @@ test('review shortcut starts after a locally saved session has finished', async 
     };
     dom.window.eval(script);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(posts, [{ mode: 'all' }]);
+    assert.deepEqual(posts, [{ mode: 'review' }]);
   } finally { dom.window.close(); }
 });
 
@@ -379,7 +379,7 @@ test('cloze start separates reviews from new meanings', async () => {
 
     (dom.window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(posts[0], { mode: 'all' });
+    assert.deepEqual(posts[0], { mode: 'review' });
     (dom.window.document.getElementById('cloze-new') as HTMLButtonElement).click();
     (dom.window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -770,6 +770,81 @@ test('review-to-new question survives reload after the last review', async () =>
   } finally { dom.window.close(); }
 });
 
+for (const decision of ['accept', 'decline'] as const) {
+  test(`new learning asks before due reviews: ${decision}`, async () => {
+    const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+    const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+      let answered = false;
+      const modes: string[] = [];
+      let answer: any;
+      const card = (id: string, kind: string) => ({ id, status: 'ready', failures: {}, finished: false, current: { kind, exercise: { sentence_pl: id, answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } } });
+      (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+        if (path === '/api/study/overview') return { dueCount: answered ? 1 : 0, newCount: 2 };
+        if (path === '/api/cloze/assignments' && options?.method === 'POST') { const mode = JSON.parse(String(options.body)).mode; modes.push(mode); return card(`card${modes.length}`, mode === 'new' ? 'new' : 'due'); }
+        if (path.endsWith('/answers')) { answer = JSON.parse(String(options?.body)); answered = true; return { id: 'card1', status: 'ready', failures: {}, finished: true, current: null }; }
+        return [];
+      } });
+      window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+      (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'casa';
+      (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      (window.document.querySelector('[data-rating="4"]') as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(answer.advance, false);
+      assert.deepEqual(modes, ['new']);
+      assert.equal(window.document.getElementById('cloze-confirm-review')!.hidden, false);
+      (window.document.getElementById(`cloze-confirm-review-${decision === 'accept' ? 'yes' : 'no'}`) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.deepEqual(modes, ['new', decision === 'accept' ? 'review' : 'new']);
+      assert.equal(window.localStorage.getItem('filippo.cloze.mode'), decision === 'accept' ? 'review' : 'new');
+      if (decision === 'decline') assert.equal(window.localStorage.getItem('filippo.cloze.declined-review'), 'true');
+    } finally { dom.window.close(); }
+  });
+}
+
+test('finished new exercise asks for reviews after reload', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    dom.window.localStorage.setItem('filippo.cloze.assignment', 'finished');
+    dom.window.localStorage.setItem('filippo.cloze.mode', 'new');
+    let posts = 0;
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 1, newCount: 1 };
+      if (options?.method === 'POST') posts++;
+      return { id: 'finished', status: 'ready', failures: {}, finished: true, current: null };
+    } });
+    dom.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(posts, 0);
+    assert.equal(dom.window.document.getElementById('cloze-confirm-review')!.hidden, false);
+  } finally { dom.window.close(); }
+});
+
+test('review disappearing at start never selects a new meaning without confirmation', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    let available = true; const modes: string[] = [];
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (path === '/api/study/overview') return { ok: true, json: async () => ({ dueCount: available ? 1 : 0, newCount: 1 }) };
+      if (options?.method === 'POST') { modes.push(JSON.parse(String(options.body)).mode); available = false; return { ok: false, status: 400, json: async () => ({ message: 'Brak powtórek.' }) }; }
+      return { ok: true, json: async () => [] };
+    };
+    dom.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    (dom.window.document.getElementById('cloze-review-start') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(modes, ['review']);
+    assert.equal(dom.window.document.getElementById('cloze-confirm-new')!.hidden, false);
+  } finally { dom.window.close(); }
+});
+
 test('incomplete answer warns before rating, recolors on edit and warns again if still incomplete', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
@@ -929,7 +1004,7 @@ test('review availability refreshes at the due time, every ten minutes and when 
   } finally { dom.window.close(); }
 });
 
-test('waiting after completed learning starts one due review and does not replace an active exercise', async () => {
+test('waiting after completed new learning asks before starting a due review', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
@@ -945,6 +1020,10 @@ test('waiting after completed learning starts one due review and does not replac
     };
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     due = true; periodic!(); periodic!(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(posts, 0);
+    assert.equal(window.document.getElementById('cloze-confirm-review')!.hidden, false);
+    (window.document.getElementById('cloze-confirm-review-yes') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(posts, 1);
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Przerwa.');
     periodic!(); await new Promise((resolve) => setTimeout(resolve, 0));

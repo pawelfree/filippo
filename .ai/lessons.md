@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Zgoda na zmianę rodzaju nauki musi ograniczać także wybór następnego zadania po stronie kolejki: ogólny tryb może ominąć pytanie, gdy dostępność zmieni się między odczytem a przydziałem. Zapisuj wybrany tryb i sprawdzaj ponowienie oraz odświeżenie; zobacz [zmianę trybu](runs/2026-12-13-swiadoma-zmiana-trybu.md).
+
 - Po zmianie aplikacji uruchomionej przez Docker Compose przebuduj i odtwórz kontener; lokalny build nie zmienia plików w istniejącym obrazie. Sprawdź treść skryptu zwracanego przez działający serwer. Zobacz [diagnozę weryfikacji](runs/2026-12-12-nieaktualna-automatyczna-weryfikacja.md).
 
 - Czyszczenie listy wyników w trakcie równoległej pracy powinno obejmować migawkę widocznych pozycji i zachowywać stan właściwych rekordów; nowe lub zmienione wyniki nie mogą zniknąć wskutek wcześniejszego żądania. Zobacz [czyszczenie poprawek](runs/2026-12-12-czyszczenie-listy-poprawek.md).

@@ -36,3 +36,24 @@ test('every page with the shared navigation loads its behavior', async () => {
     }
   }
 });
+
+test('mobile navigation toggle opens and closes the menu with Escape and outside click', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/navigation.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    dom.window.eval(script);
+    const nav = dom.window.document.querySelector<HTMLElement>('.page-nav')!;
+    const toggle = dom.window.document.querySelector<HTMLButtonElement>('.mobile-nav-toggle')!;
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(nav.classList.contains('mobile-nav-open'), true);
+    toggle.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(nav.classList.contains('mobile-nav-open'), false);
+    toggle.click();
+    dom.window.document.querySelector<HTMLElement>('main')!.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  } finally { dom.window.close(); }
+});

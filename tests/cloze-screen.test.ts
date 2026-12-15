@@ -1102,6 +1102,8 @@ test('mobile rating controls mirror the proposed rating and submit the selected 
     } });
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     const bar = window.document.getElementById('cloze-mobile-ratings')!;
+    assert.equal(bar.parentElement?.id, 'cloze-card');
+    assert.equal(bar.nextElementSibling?.textContent?.trim(), 'Zdanie po polsku');
     assert.equal(bar.hidden, true);
     const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
     input.value = 'casa'; input.dispatchEvent(new window.Event('input', { bubbles: true }));

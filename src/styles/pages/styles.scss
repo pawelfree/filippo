@@ -570,3 +570,32 @@ h1 em {
   font-family: govuk.$govuk-font-family;
 }
 .background-generation-notice[hidden] { display: none; }
+
+.mobile-nav-toggle {
+  display:none;
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .mobile-nav-toggle {
+    display:block;
+    border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+    background:govuk.govuk-functional-colour("body-background");
+    color:govuk.govuk-colour("green", $variant: "shade-25");
+    padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3);
+    font-size:map.get(govuk.$govuk-typography-scale, 24, tablet, font-size);
+    line-height:1;
+  }
+  .page-nav.mobile-nav-ready:not(.mobile-nav-open) {
+    display:none;
+  }
+  .page-nav.mobile-nav-ready.mobile-nav-open {
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+  }
+  .page-nav.mobile-nav-ready .lexical-menu-items,
+  .page-nav.mobile-nav-ready .lexical-menu:last-of-type .lexical-menu-items {
+    position:static;
+    border:0;
+    padding-left:govuk.govuk-spacing(4);
+  }
+}

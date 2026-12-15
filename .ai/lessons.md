@@ -195,3 +195,4 @@ Read this index before working on related areas. Add concise, evidence-based les
 - W cloze normalizuj typograficzne warianty apostrofu zarówno podczas oceny fragmentu w przeglądarce, jak i po stronie serwera; nie pomijaj samego apostrofu. Testuj także przepisywanie po błędzie i zapis oceny. Zobacz [naprawę apostrofu](runs/2026-12-12-apostrof-cloze.md).
 
 - Powiększenie zdań cloze na komputerze wymaga osobnego rozmiaru dla telefonu; pola luk powinny jawnie wyłączać automatyczną kapitalizację i korektę mobilnej klawiatury. Zobacz [poprawkę](runs/2026-12-15-nauka-na-telefonie.md).
+- Mobilne przyciski oceny cloze umieszczaj w karcie ćwiczenia przed polskim zdaniem, a nie ponad całym panelem nauki; użytkownik oczekuje ich w kontekście zadania. Zobacz [korektę](runs/2026-12-15-poprawa-mobilnego-menu-i-ocen.md).

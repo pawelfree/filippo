@@ -234,6 +234,8 @@ test('accent buttons insert into the focused gap, preserve grading and hide duri
     (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : { id: 'accent', status: 'ready', failures: {}, current: card, finished: false } });
     window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
     const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+    assert.equal(input.getAttribute('autocapitalize'), 'none');
+    assert.equal(input.getAttribute('autocorrect'), 'off');
     input.focus(); input.value = 'caff'; input.dispatchEvent(new window.Event('input', { bubbles: true }));
     const panel = window.document.getElementById('cloze-accents-panel') as HTMLDetailsElement;
     assert.equal(panel.open, false);

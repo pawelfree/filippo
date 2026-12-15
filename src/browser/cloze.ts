@@ -213,7 +213,7 @@ function renderExercise(exercise: any) {
     if (typeof part.text === 'string') { const span = document.createElement('span'); span.textContent = part.text; prompt.append(span); }
     else {
       const input = document.createElement('input'); input.className = 'cloze-gap'; input.type = 'text';
-      input.autocomplete = 'off'; input.spellcheck = false; input.dataset.gap = part.gap_id;
+      input.autocomplete = 'off'; input.setAttribute('autocapitalize', 'none'); input.setAttribute('autocorrect', 'off'); input.spellcheck = false; input.dataset.gap = part.gap_id;
       input.setAttribute('aria-label', `Luka ${part.gap_id}`); const wrap = document.createElement('span'); wrap.className = 'cloze-gap-wrap'; if (draft?.stage === 'correction') wrap.classList.add('cloze-gap-wrap-correction'); const typed = document.createElement('span'); typed.className = 'cloze-typed'; typed.setAttribute('aria-hidden', 'true'); wrap.append(input, typed); prompt.append(wrap);
       input.value = draft?.responses?.[part.gap_id] || '';
       if (draft?.stage === 'correction') { const key: any = Object.values(exercise.answer_keys || {})[0]; input.dataset.exampleLength = String(Array.from(key?.fragments?.[part.gap_id] || '').length); }

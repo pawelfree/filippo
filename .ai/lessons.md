@@ -193,3 +193,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Gdy konfiguracja wymagana dla aplikacji staje się obowiązkowa, ustaw fikcyjne wartości w odizolowanym procesie testowym i uruchom pełny zestaw bez lokalnych plików `.env`. Inaczej lokalne ustawienia mogą ukryć błąd GitHub Actions. Zobacz [naprawę CI](runs/2026-12-12-naprawa-testow-modelu-w-ci.md).
 
 - W cloze normalizuj typograficzne warianty apostrofu zarówno podczas oceny fragmentu w przeglądarce, jak i po stronie serwera; nie pomijaj samego apostrofu. Testuj także przepisywanie po błędzie i zapis oceny. Zobacz [naprawę apostrofu](runs/2026-12-12-apostrof-cloze.md).
+
+- Powiększenie zdań cloze na komputerze wymaga osobnego rozmiaru dla telefonu; pola luk powinny jawnie wyłączać automatyczną kapitalizację i korektę mobilnej klawiatury. Zobacz [poprawkę](runs/2026-12-15-nauka-na-telefonie.md).

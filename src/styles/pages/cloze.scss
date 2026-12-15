@@ -235,4 +235,7 @@
   .cloze-card {
     padding:govuk.govuk-spacing(3)
   }
+  .cloze-polish, .cloze-prompt, .cloze-solution {
+    font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  }
 }

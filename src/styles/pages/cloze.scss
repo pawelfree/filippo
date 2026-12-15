@@ -132,12 +132,15 @@
 .cloze-meaning:not(.cloze-meaning-dismissed):focus-within .cloze-meaning-tooltip {
   display:block
 }
+.cloze-mobile-ratings {
+  display:none;
+}
 .cloze-ratings {
   display:flex;
   flex-wrap:wrap;
   gap:govuk.govuk-spacing(2)
 }
-.cloze-ratings button[aria-pressed="true"] {
+.cloze-ratings button[aria-pressed="true"], .cloze-mobile-ratings button[aria-pressed="true"] {
   outline:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("focus");
   outline-offset:govuk.govuk-spacing(1)
 }
@@ -237,5 +240,28 @@
   }
   .cloze-polish, .cloze-prompt, .cloze-solution {
     font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  }
+}
+
+@include govuk.govuk-media-query($until: tablet) {
+  #cloze-exercise-panel > .study-counters {
+    position:static;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .cloze-mobile-ratings:not([hidden]) {
+    position:sticky;
+    top:0;
+    z-index:3;
+    display:flex;
+    flex-wrap:wrap;
+    gap:govuk.govuk-spacing(1);
+    padding:govuk.govuk-spacing(2) 0;
+    background:govuk.govuk-functional-colour("body-background");
+  }
+  .cloze-mobile-ratings button {
+    flex:1 1 auto;
+  }
+  #cloze-feedback .cloze-ratings {
+    display:none;
   }
 }

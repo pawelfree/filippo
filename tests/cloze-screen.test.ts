@@ -1083,3 +1083,34 @@ test('straight apostrophe is accepted while typing and rewriting a curly-apostro
     } finally { dom.window.close(); }
   }
 });
+
+test('mobile rating controls mirror the proposed rating and submit the selected value', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+    window.localStorage.setItem('filippo.cloze.assignment', 'mobile');
+    const card = { kind: 'due', position: 0, exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+    const started = { id: 'mobile', status: 'ready', failures: {}, current: card, finished: false };
+    const sent: any[] = [];
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+      if (path === '/api/study/overview') return { dueCount: 1, newCount: 0 };
+      if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
+      return started;
+    } });
+    window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    const bar = window.document.getElementById('cloze-mobile-ratings')!;
+    assert.equal(bar.hidden, true);
+    const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+    input.value = 'casa'; input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(bar.hidden, false);
+    assert.equal(bar.querySelector('[data-rating="4"]')!.getAttribute('aria-pressed'), 'true');
+    bar.querySelector<HTMLButtonElement>('[data-rating="3"]')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(sent[0].rating, 3);
+    assert.equal(bar.hidden, true);
+  } finally { dom.window.close(); }
+});

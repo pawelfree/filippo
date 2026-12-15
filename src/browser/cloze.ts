@@ -33,6 +33,7 @@ const discardPending = document.getElementById('cloze-discard-pending') as HTMLB
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
 const ratings = document.getElementById('cloze-ratings')!;
+const mobileRatings = document.getElementById('cloze-mobile-ratings')!;
 const assignmentKey = 'filippo.cloze.assignment';
 const reviewFlowKey = 'filippo.cloze.review-flow';
 const modeKey = 'filippo.cloze.mode';
@@ -289,7 +290,7 @@ function render(data: any) {
   completion.hidden = true; returnHome.hidden = true; confirmNew.hidden = true; confirmReview.hidden = true;
   showFailures(data.failures || {}, data.failureLabels || {});
   card.hidden = true;
-  feedbackPanel.hidden = true; submit.hidden = false;
+  feedbackPanel.hidden = true; mobileRatings.hidden = true; submit.hidden = false;
   current = data.current;
   if (data.status === 'ready') void loadOverview();
   if (data.status === 'queued' || data.status === 'running') {
@@ -359,13 +360,13 @@ function showRating() {
       wrapper.append(fragment, tooltip); solution.append(wrapper);
     }
   }
-  for (const button of ratings.querySelectorAll<HTMLButtonElement>('button')) {
+  for (const button of [...ratings.querySelectorAll<HTMLButtonElement>('button'), ...mobileRatings.querySelectorAll<HTMLButtonElement>('button')]) {
     const value = Number(button.dataset.rating);
     button.hidden = !!draft.originalIncorrect && value !== 1;
     if (value === 3) button.textContent = 'Good';
     button.setAttribute('aria-pressed', String(value === draft.proposed));
   }
-  feedbackPanel.hidden = false; submit.hidden = true;
+  feedbackPanel.hidden = false; mobileRatings.hidden = false; submit.hidden = true;
   setStatus(draft.originalIncorrect ? 'Naciśnij Again lub Enter, aby przejść dalej.' : 'Wybierz ocenę lub naciśnij Enter, aby potwierdzić propozycję.');
 }
 function chooseRating(value: number) {
@@ -518,7 +519,8 @@ accents.addEventListener('click', (event) => {
   input.focus();
 });
 ratings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
-document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { if (event.target instanceof Element && event.target.closest('[data-meaning]')) return; event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
+mobileRatings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { if (event.target instanceof Element && event.target.closest('[data-meaning]')) return; event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating], #cloze-mobile-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
 retry.addEventListener('click', () => { void sendPending(); });
 discardPending.addEventListener('click', () => {
   if (!pending || busy || !window.confirm('Odrzucić niezapisaną odpowiedź? Tej operacji nie można cofnąć.')) return;

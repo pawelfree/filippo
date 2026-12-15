@@ -265,3 +265,10 @@
     display:none;
   }
 }
+
+@include govuk.govuk-media-query($until: tablet) {
+  .lexical-shell:has(#cloze-card:not([hidden])) > .intro,
+  #cloze-exercise-panel:has(#cloze-card:not([hidden])) > .section-heading {
+    display:none;
+  }
+}

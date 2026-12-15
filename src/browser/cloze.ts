@@ -145,12 +145,13 @@ function generationProgress(data: any) {
 function displayExercise(exercise: any) {
   const prompt: any[] = [], groups: Array<{ id: string; gaps: string[]; separators: string[] }> = [];
   const parts = exercise.prompt;
+  const fragments: any = (Object.values(exercise.answer_keys || {})[0] as any)?.fragments || {};
   for (let i = 0; i < parts.length; i++) {
     if (!parts[i].gap_id) { prompt.push(parts[i]); continue; }
     const gaps = [parts[i].gap_id], separators: string[] = [];
     while (i + 1 < parts.length) {
       const next = parts[i + 1];
-      if (next.gap_id) { separators.push(' '); gaps.push(next.gap_id); i++; continue; }
+      if (next.gap_id) { separators.push(normalizeApostrophes(fragments[gaps[gaps.length - 1]] || '').endsWith("'") ? '' : ' '); gaps.push(next.gap_id); i++; continue; }
       if (typeof next.text === 'string' && /^\s+$/.test(next.text) && parts[i + 2]?.gap_id) {
         separators.push(next.text); gaps.push(parts[i + 2].gap_id); i += 2; continue;
       }

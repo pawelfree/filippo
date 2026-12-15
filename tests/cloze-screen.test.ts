@@ -1116,3 +1116,36 @@ test('mobile rating controls mirror the proposed rating and submit the selected 
     assert.equal(bar.hidden, true);
   } finally { dom.window.close(); }
 });
+
+test('adjacent elided fragments form one answer without an added space', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  for (const [prefix, correction] of [["l'", false], ['dell’', false], ["l'", true]] as const) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID });
+      window.localStorage.setItem('filippo.cloze.assignment', 'elision');
+      const card = { kind: 'due', position: 0, exercise: { sentence_pl: 'Usunąłem tłuszcz.', answer_keys: { a: { fragments: { g1: prefix, g2: 'unto' } } }, prompt: [{ text: 'Ho tolto ' }, { gap_id: 'g1' }, { gap_id: 'g2' }, { text: '.' }] } };
+      const started = { id: 'elision', status: 'ready', failures: {}, current: card, finished: false };
+      const sent: any[] = [];
+      (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => {
+        if (path === '/api/study/overview') return { dueCount: 1, newCount: 0 };
+        if (path.endsWith('/answers')) { sent.push(JSON.parse(String(options?.body))); return { ...started, current: null, finished: true }; }
+        return started;
+      } });
+      window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+      const form = window.document.getElementById('cloze-answer-form') as HTMLFormElement;
+      if (correction) form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+      input.value = `${prefix.replace('’', "'")}unto`; input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      assert.equal(window.document.getElementById('cloze-feedback')!.hidden, false);
+      assert.equal(window.document.querySelector('#cloze-solution u')!.textContent, `${prefix}unto`);
+      window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(sent[0].responses, correction ? { g1: '', g2: '' } : { g1: prefix, g2: 'unto' });
+      assert.equal(sent[0].rating, correction ? 1 : 4);
+    } finally { dom.window.close(); }
+  }
+});

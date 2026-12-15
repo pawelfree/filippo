@@ -196,3 +196,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 
 - Powiększenie zdań cloze na komputerze wymaga osobnego rozmiaru dla telefonu; pola luk powinny jawnie wyłączać automatyczną kapitalizację i korektę mobilnej klawiatury. Zobacz [poprawkę](runs/2026-12-15-nauka-na-telefonie.md).
 - Mobilne przyciski oceny cloze umieszczaj w karcie ćwiczenia przed polskim zdaniem, a nie ponad całym panelem nauki; użytkownik oczekuje ich w kontekście zadania. Zobacz [korektę](runs/2026-12-15-poprawa-mobilnego-menu-i-ocen.md).
+- Polskie zdanie cloze nie powinno pozostawiać włoskiej formy szukanego słowa: ujawnia odpowiedź i nie stanowi polskiego tłumaczenia. Dla tytułów historycznych dobieraj zrozumiały polski odpowiednik do kontekstu; zobacz [poprawkę podestà](runs/2026-12-15-podesta-polskie-zdania.md).
+- Łącząc sąsiednie luki cloze, nie wstawiaj spacji po fragmencie zakończonym apostrofem: poprawny zapis fragmentów `l'` i `unto` dawał na ekranie błędne `l' unto`. Sprawdzaj też zapis oryginalnych fragmentów i przepisywanie odpowiedzi; zobacz [poprawkę](runs/2026-12-15-apostrof-sasiednie-luki.md).

@@ -42,6 +42,46 @@
     if (Array.isArray(details.examples)) section(additional, 'Przykłady', details.examples.map((example: any) => `${example.sentence_it} — ${example.translation_pl} (${example.origin === 'attested' ? 'poświadczony' : 'opracowany'}${example.evidence_id ? `, źródło ${example.evidence_id}` : ''})`));
     if (details.evidence && typeof details.evidence === 'object') section(additional, 'Źródła', Object.entries<any>(details.evidence).map(([id, source]) => `${id}: ${source.source_type} · ${source.locator} · ${Array.isArray(source.supports) ? source.supports.join(', ') : ''}`));
     if (additional.children.length > 1) content.append(additional);
+    const actions = element('div'); actions.className = 'stored-icon-actions';
+    const edit = element('button', 'Edytuj'); edit.type = 'button'; edit.className = 'secondary';
+    const remove = element('button', 'Usuń'); remove.type = 'button'; remove.className = 'secondary';
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('Usunąć to znaczenie?')) return;
+      try {
+        remove.disabled = true; error.hidden = true;
+        const response = await fetch(`/api/lexical-senses/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(Array.isArray(result.message) ? result.message.join(' ') : result.message || `Błąd ${response.status}`);
+        await load(); status.textContent = 'Usunięto znaczenie.';
+      } catch (cause: any) { error.textContent = cause?.message || 'Nie udało się usunąć znaczenia.'; error.hidden = false; }
+      finally { remove.disabled = false; }
+    });
+    actions.append(edit, remove); content.append(actions);
+    if (!item.editable) {
+      edit.disabled = true;
+      content.append(element('p', 'Ten starszy wpis nie ma pełnych danych i nie może być edytowany na tej stronie.'));
+    } else {
+      const form = element('form'); form.hidden = true;
+      const italian = element('label', 'Włoskie wyjaśnienie');
+      const italianInput = element('textarea'); italianInput.rows = 2; italianInput.value = item.definition_it || ''; italian.append(italianInput);
+      const polish = element('label', 'Polskie wyjaśnienie');
+      const polishInput = element('textarea'); polishInput.rows = 2; polishInput.value = item.definition_pl || ''; polish.append(polishInput);
+      const save = element('button', 'Zapisz'); save.type = 'submit';
+      const cancel = element('button', 'Anuluj'); cancel.type = 'button'; cancel.className = 'secondary';
+      edit.addEventListener('click', () => { form.hidden = false; edit.hidden = true; italianInput.focus(); });
+      cancel.addEventListener('click', () => { form.hidden = true; edit.hidden = false; italianInput.value = item.definition_it || ''; polishInput.value = item.definition_pl || ''; edit.focus(); });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault(); save.disabled = true; error.hidden = true;
+        try {
+          const response = await fetch(`/api/lexical-senses/${encodeURIComponent(item.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ definition_it: italianInput.value, definition_pl: polishInput.value }) });
+          const result = await response.json();
+          if (!response.ok) throw new Error(Array.isArray(result.message) ? result.message.join(' ') : result.message || `Błąd ${response.status}`);
+          await load(); status.textContent = `Zapisano zmiany dla „${result.lexical_item_it}”.`;
+        } catch (cause: any) { error.textContent = cause?.message || 'Nie udało się zapisać znaczenia.'; error.hidden = false; }
+        finally { save.disabled = false; }
+      });
+      form.append(italian, polish, save, cancel); content.append(form);
+    }
     article.append(content); return article;
   }
   async function load() {

@@ -1,0 +1,10 @@
+{
+  "id": "/",
+  "name": "Filippo",
+  "short_name": "Filippo",
+  "description": "Nauka włoskiego słownictwa i ćwiczenia cloze.",
+  "lang": "pl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone"
+}

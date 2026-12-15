@@ -71,3 +71,41 @@ test('meaning browser explains when the running server cannot supply full detail
     assert.match(dom.window.document.getElementById('sense-list')!.textContent!, /casa.*abitazione/s);
   } finally { dom.window.close(); }
 });
+
+test('meaning browser edits and deletes entries while retaining details and legacy entries', async () => {
+  const html = await readFile(join(process.cwd(), 'public/study.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/study.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/study.html', runScripts: 'outside-only' });
+  try {
+    let items = [
+      { id: '1', lexical_item_it: 'casa', definition_it: 'abitazione', definition_pl: 'dom', editable: true, details: { examples: [{ sentence_it: 'A casa', translation_pl: 'W domu' }] } },
+      { id: '2', lexical_item_it: 'vecchio', definition_it: 'antico', definition_pl: 'stary', editable: false, details: {} },
+    ];
+    const calls: string[] = [];
+    (dom.window as any).confirm = () => true;
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+      calls.push(options?.method || 'GET');
+      if (options?.method === 'PATCH') { const data = JSON.parse(String(options.body)); items[0] = { ...items[0], ...data }; return { ok: true, json: async () => items[0] }; }
+      if (options?.method === 'DELETE') { items = items.slice(1); return { ok: true, json: async () => ({ id: '1' }) }; }
+      return { ok: true, json: async () => ({ page: 1, totalPages: 1, total: items.length, items }) };
+    };
+    dom.window.eval(script);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const doc = dom.window.document;
+    let cards = doc.querySelectorAll<HTMLElement>('.study-sense');
+    assert.match(cards[0].textContent!, /A casa/);
+    assert.equal(cards[1].querySelector<HTMLButtonElement>('button')!.disabled, true);
+    cards[0].querySelector<HTMLButtonElement>('button')!.click();
+    let form = cards[0].querySelector('form')!;
+    assert.equal(form.hidden, false);
+    form.querySelectorAll('textarea')[1].value = 'mieszkanie';
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    cards = doc.querySelectorAll<HTMLElement>('.study-sense');
+    assert.match(cards[0].textContent!, /mieszkanie/);
+    cards[0].querySelectorAll<HTMLButtonElement>('button')[1].click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.doesNotMatch(doc.getElementById('sense-list')!.textContent!, /casa/);
+    assert.deepEqual(calls, ['GET', 'PATCH', 'GET', 'DELETE', 'GET']);
+  } finally { dom.window.close(); }
+});

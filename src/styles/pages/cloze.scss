@@ -42,13 +42,13 @@
 }
 .cloze-polish {
   margin:0 0 govuk.govuk-spacing(5);
-  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   color:govuk.govuk-colour("green", $variant: "shade-25")
 }
 .cloze-prompt {
   margin:0 0 govuk.govuk-spacing(5);
-  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 36, tablet, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   color:govuk.govuk-colour("green", $variant: "shade-25");
   white-space:pre-wrap
@@ -104,7 +104,7 @@
 .cloze-solution {
   position:relative;
   margin:0 0 govuk.govuk-spacing(2);
-  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
+  font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   color:govuk.govuk-colour("green", $variant: "shade-25")
 }
@@ -234,11 +234,5 @@
 @include govuk.govuk-media-query($until: tablet) {
   .cloze-card {
     padding:govuk.govuk-spacing(3)
-  }
-  .cloze-prompt {
-    font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
-  }
-  .cloze-polish {
-    font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
   }
 }

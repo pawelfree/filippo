@@ -17,6 +17,8 @@ Updated: 2026-12-12 — przy błędnej odpowiedzi, gdy dostępne jest tylko Agai
 
 Updated: 2026-12-12 — powyższą zasadę wyświetlania zastąpiono: napis o proponowanej ocenie usunięto zawsze. Wyliczona ocena nadal wyróżnia przycisk i jest zatwierdzana klawiszem Enter. Zobacz [run](../runs/2026-12-12-usuniecie-napisu-oceny-cloze.md).
 
+Updated: 2026-12-15 — poprawna odpowiedź z proponowaną oceną Easy jest automatycznie zapisywana i przechodzi do następnego ćwiczenia; dla pozostałych ocen pozostaje ręczny wybór. Zobacz [run](../runs/2026-12-15-automatyczne-oceny-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.
@@ -40,8 +42,8 @@ Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywany
 - Kolorowanie uwzględnia wielkość liter i znaki diakrytyczne, zgodnie z obecnym porównaniem. Wszystkie luki muszą pasować do jedynego klucza.
 - Jeśli pierwszy znak jest błędny, czerwony ciąg obejmujący również znaki po pierwszej pozycji jest jedną pomyłką. Po jego usunięciu i poprawieniu nowy czerwony ciąg jest kolejną pomyłką. Licznik nie cofa się przy usuwaniu.
 - Sąsiadujące luki, także oddzielone wyłącznie białymi znakami, tworzą jedno pole na pełne wyrażenie. Luki rozdzielone stałym tekstem mają osobne pola. Warianty porównuje się w całości, a zapis używa oryginalnych identyfikatorów luk. Kolejność pól jest kolejnością w zdaniu. Uczeń przechodzi do następnego pola klawiszem Tab lub dotknięciem; nie ma automatycznego przejścia zależnego od długości odpowiedzi. Aby poprawić wcześniejsze pole, trzeba usunąć późniejsze znaki. Wklejony tekst trafia do bieżącego pola i jest traktowany jako sekwencja kolejnych znaków. Wstawianie, zastępowanie i usuwanie w środku nie jest możliwe.
-- Po zakończeniu wpisywania pokazuje się jedyne poprawne rozwiązanie.
-- Stan ekranu: wpisywanie, wybór oceny, zapisywanie/przejście dalej. Przed wyborem oceny nie zapisuje się przeglądu FSRS ani nie przesuwa kursora. Przycisk ekranowy zastępuje Enter na urządzeniach dotykowych; Enter na etapie ocen zatwierdza propozycję, a kliknięcie dowolnej oceny natychmiast ją zapisuje.
+- Po zakończeniu wpisywania poprawna odpowiedź oceniona na Easy jest zapisywana automatycznie. Przy innych ocenach pokazuje się jedyne poprawne rozwiązanie i wybór oceny.
+- Stan ekranu: wpisywanie, opcjonalny wybór oceny, zapisywanie/przejście dalej. Ocena Easy jest zapisywana automatycznie, pozostałe wymagają wyboru. Przycisk ekranowy zastępuje Enter na urządzeniach dotykowych; Enter na etapie ocen zatwierdza propozycję, a kliknięcie dowolnej oceny natychmiast ją zapisuje.
 - Wybrana ocena i poprawność są odrębne. Użytkownik może wybrać dowolną dostępną ocenę po błędnej odpowiedzi. Formalna ocena Again powoduje utrwalenie; wybranie innej oceny nie tworzy utrwalenia z tego powodu. Utrwalenie pokazuje Again/OK (domyślnie Again dla błędnej, OK dla poprawnej odpowiedzi). Again przy utrwaleniu ponownie dodaje to samo ćwiczenie do sesji; OK je kończy. Utrwalenie nie tworzy kolejnej formalnej oceny FSRS.
 - Odczyt danych dla bieżącego ćwiczenia może udostępnić jego klucze przeglądarce do kolorowania; jest to świadomy kompromis, a nie ochrona przed podejrzeniem odpowiedzi. Klucze nieprzydzielonych ćwiczeń pozostają niedostępne.
 - Istniejący endpoint odpowiedzi przyjmuje wybraną ocenę i dane potrzebne do odtworzenia propozycji; serwer sprawdza poprawność pełnej odpowiedzi, zakres oceny i aktualną pozycję. W jednej transakcji zapisuje próbę, wybraną ocenę, stan FSRS i przesuwa kursor. Ten sam identyfikator i dane oznaczają bezpieczne ponowienie; inne dane to konflikt.

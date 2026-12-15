@@ -506,7 +506,10 @@ answerForm.addEventListener('submit', (event) => {
     renderExercise(exercise); setBusy(false); setStatus('Odpowiedź była błędna. Przepisz szary tekst, aby przejść do oceny.');
     prompt.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus(); return;
   }
-  draft.stage = 'rating'; saveDraft(); showRating();
+  draft.stage = 'rating'; saveDraft();
+  const result = resultFor(exercise, responses, draft.mistakes);
+  if (result.rating === 4) chooseRating(4);
+  else showRating();
 });
 accents.addEventListener('click', (event) => {
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-accent]');

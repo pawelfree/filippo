@@ -49,6 +49,9 @@ test('administration shows status, error and recognized words for photo jobs', a
   const html = await readFile('public/cloze-generation.html', 'utf8');
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
   const win = dom.window as any;
+  const dialog = win.document.querySelector('#photo-job-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new win.Event('close')); };
   win.fetch = async () => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => [
     { id: 'one', fileName: 'strona.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'ready', result: { recognized: ['casa'], added: 1, existing: 0, unrecognized: 0 } },
     { id: 'two', fileName: 'inna.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'failed', errorMessage: 'Błąd rozpoznania', result: null },
@@ -56,7 +59,16 @@ test('administration shows status, error and recognized words for photo jobs', a
   win.eval(await readFile('dist/browser/photo-jobs.js', 'utf8'));
   for (let i = 0; i < 200 && !win.document.querySelector('#photo-jobs').textContent.includes('strona.jpg'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   const text = win.document.querySelector('#photo-jobs').textContent;
-  assert.match(text, /strona.jpg/); assert.match(text, /Gotowe/); assert.match(text, /casa/); assert.match(text, /Błąd rozpoznania/);
+  assert.match(text, /strona.jpg/); assert.match(text, /Gotowe/); assert.doesNotMatch(text, /casa|Rozpoznane słowa i wyrażenia/); assert.match(text, /Błąd rozpoznania/);
+  const first = win.document.querySelector('a[data-photo-job-details="one"]');
+  assert.equal(first.textContent, 'one');
+  first.click();
+  assert.equal(dialog.open, true);
+  assert.match(win.document.querySelector('#photo-job-dialog-items').textContent, /casa/);
+  dialog.close();
+  assert.equal(win.document.activeElement, first);
+  win.document.querySelector('a[data-photo-job-details="two"]').click();
+  assert.equal(win.document.querySelector('#photo-job-dialog-empty').hidden, false);
   dom.window.close();
 });
 

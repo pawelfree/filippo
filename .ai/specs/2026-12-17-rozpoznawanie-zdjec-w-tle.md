@@ -15,6 +15,7 @@ Po wysłaniu każde zdjęcie staje się zapisanym zadaniem. Serwer jednym wywoł
 - [ ] Zadania działają bez otwartej strony i bez stale uruchomionej instancji.
 - [ ] Po przerwaniu serwera stan i możliwe dalsze kroki są zachowane bez podwójnego zapisu.
 - [x] Administracja pokazuje stan, wynik i błąd każdego zdjęcia.
+- [x] Identyfikator zadania otwiera okno z rozpoznanymi słowami, zgodnie z historią generowania znaczeń.
 - [ ] Testy i kontrola interfejsu potwierdzają zachowanie.
 
 ## Pytania otwarte

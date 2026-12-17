@@ -44,12 +44,30 @@ test('shared dark palette has readable text and chart colours', async () => {
   assert.ok(contrast(value('chart-green-light'), value('black')) >= 3);
   assert.ok(contrast(value('chart-yellow-light'), value('track')) >= 3);
   assert.ok(contrast(value('black'), value('track')) >= 4.5);
+  for (const role of ['answer-correct', 'answer-wrong']) {
+    assert.ok(contrast(value(role), value('answer-surface')) >= 4.5, role);
+  }
+  assert.notEqual(value('answer-correct'), value('answer-wrong'));
   const used = new Set<string>();
   for (const file of (await readdir('dist/browser')).filter(name => name.endsWith('.css') && name !== 'govuk.css')) {
     const css = await readFile(`dist/browser/${file}`, 'utf8');
     for (const match of css.matchAll(/var\((--filippo-[a-z-]+)\)/g)) used.add(match[1]);
   }
   for (const name of used) assert.ok(light.style.getPropertyValue(name).trim(), `${name} is not defined in shared palette`);
+});
+
+test('cloze answer overlay uses distinct colours and the input keeps its text transparent', async () => {
+  const css = await readFile('dist/browser/cloze.css', 'utf8');
+  const doc = new JSDOM(`<style>${css}</style>`).window.document;
+  const rules = Array.from(doc.styleSheets[0].cssRules) as any[];
+  const rule = (selector: string) => rules.find(item => item.selectorText === selector)?.style;
+  assert.equal(rule('.cloze-correct')?.color, 'var(--filippo-answer-correct)');
+  assert.equal(rule('.cloze-wrong')?.color, 'var(--filippo-answer-wrong)');
+  const input = rule('.lexical-panel input[type=text].cloze-gap');
+  assert.ok(input);
+  assert.equal(input.color, 'transparent');
+  assert.equal(input.getPropertyValue('-webkit-text-fill-color'), 'transparent');
+  assert.equal(input.background, 'var(--filippo-answer-surface)');
 });
 
 test('screen styles use shared semantic colours', async () => {

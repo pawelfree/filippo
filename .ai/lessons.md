@@ -238,3 +238,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Wspólny motyw utrzymuj jako semantyczne zmienne zdefiniowane w jednym miejscu na podstawie tokenów design systemu; arkusze ekranów odwołują się do tych zmiennych, bez powtarzania wartości kolorów. Przy refaktoryzacji porównuj również dotychczasowe wartości jasnego wariantu; zobacz [pełny ciemny motyw](runs/2026-12-17-pelny-ciemny-motyw.md).
 
 - W podsumowaniu historii zadań korzystaj z istniejących odczytów poszczególnych sekcji, jawnie podawaj zakres historii i pokazuj błąd odczytu zamiast zera. Błąd historyczny nie musi oznaczać aktualnego problemu; zobacz [przegląd administracji](runs/2026-12-17-przeglad-administracji.md).
+
+- W ciemnym motywie stany odpowiedzi cloze muszą zachować łatwo rozróżnialną zieleń i czerwień: ogólne, bardzo jasne kolory tekstu były bliskie bieli. Sprawdzaj kolory i kontrast na tle pola oraz przezroczystość właściwego inputu pod nakładką; zobacz [poprawkę](runs/2026-12-17-kolory-odpowiedzi-cloze.md).

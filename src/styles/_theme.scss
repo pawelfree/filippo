@@ -21,6 +21,9 @@
     --filippo-accent: #{govuk.govuk-colour("green", $variant: "shade-25")};
     --filippo-link: #{govuk.govuk-colour("blue", $variant: "shade-50")};
     --filippo-error: #{govuk.govuk-functional-colour("error")};
+    --filippo-answer-surface: #{govuk.govuk-functional-colour("body-background")};
+    --filippo-answer-correct: #{govuk.govuk-colour("green", $variant: "shade-25")};
+    --filippo-answer-wrong: #{govuk.govuk-functional-colour("error")};
     --filippo-focus: #{govuk.govuk-functional-colour("focus")};
     --filippo-white: #{govuk.govuk-colour("white")};
     --filippo-black: #{govuk.govuk-colour("black")};
@@ -55,6 +58,9 @@
       --filippo-accent: #{govuk.govuk-colour("green", $variant: "tint-80")};
       --filippo-link: #{govuk.govuk-colour("blue", $variant: "tint-80")};
       --filippo-error: #{govuk.govuk-colour("red", $variant: "tint-80")};
+      --filippo-answer-surface: #{govuk.govuk-colour("black")};
+      --filippo-answer-correct: #{govuk.govuk-colour("green", $variant: "tint-50")};
+      --filippo-answer-wrong: #{govuk.govuk-colour("red", $variant: "tint-50")};
     }
   }
 }

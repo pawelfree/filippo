@@ -151,8 +151,10 @@
   vertical-align:middle;
   margin:govuk.govuk-spacing(2)
 }
-.cloze-gap {
+.lexical-panel input[type="text"].cloze-gap {
+  background:theme.colour("answer-surface");
   color:transparent;
+  -webkit-text-fill-color:transparent;
   caret-color:theme.colour("accent")
 }
 .cloze-typed {
@@ -180,11 +182,11 @@
   padding-inline:calc(#{govuk.$govuk-border-width-form-element} + #{govuk.govuk-spacing(1)});
 }
 .cloze-correct {
-  color:theme.colour("accent")
+  color:theme.colour("answer-correct")
 }
 .cloze-expected { color:theme.colour("expected") }
 .cloze-wrong {
-  color:theme.colour("error");
+  color:theme.colour("answer-wrong");
   text-decoration:underline
 }
 .cloze-failures {

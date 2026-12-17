@@ -236,3 +236,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Preferencja systemu `prefers-color-scheme: dark` nie dowodzi, że strona ma ciemne tło: selektywne style wykresów zmieniły jasny widok na komputerze użytkownika. Przy poprawkach motywów sprawdzaj rzeczywiste tło aplikacji oraz zachowanie automatycznego przyciemniania przeglądarki; zobacz [poprawkę jasnego widoku](runs/2026-12-17-jasny-motyw-rozkladow.md).
 
 - Wspólny motyw utrzymuj jako semantyczne zmienne zdefiniowane w jednym miejscu na podstawie tokenów design systemu; arkusze ekranów odwołują się do tych zmiennych, bez powtarzania wartości kolorów. Przy refaktoryzacji porównuj również dotychczasowe wartości jasnego wariantu; zobacz [pełny ciemny motyw](runs/2026-12-17-pelny-ciemny-motyw.md).
+
+- W podsumowaniu historii zadań korzystaj z istniejących odczytów poszczególnych sekcji, jawnie podawaj zakres historii i pokazuj błąd odczytu zamiast zera. Błąd historyczny nie musi oznaczać aktualnego problemu; zobacz [przegląd administracji](runs/2026-12-17-przeglad-administracji.md).

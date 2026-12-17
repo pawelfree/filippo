@@ -7,6 +7,7 @@ let selectedHistoryStatus = "all";
 let historyBusy = false;
 let historyRefreshRequested = false;
 let historyFailed = false;
+const reportOverview = (entries: any[] | null) => document.dispatchEvent(new CustomEvent('filippo:admin-job-status', { detail: { source: 'exercises', jobs: entries?.map(item => ({ status: item.status })) ?? null } }));
 async function request(url: string) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Błąd ${response.status}`);
@@ -69,9 +70,11 @@ async function loadHistory(manual = false) {
     const updated = await request('/api/cloze/generation-jobs');
     if (historyFailed || JSON.stringify(updated) !== JSON.stringify(allJobs) || !jobs.hasChildNodes()) { allJobs = updated; renderHistory(); }
     historyFailed = false;
+    reportOverview(allJobs);
   }
   catch (cause: any) {
     historyFailed = true;
+    reportOverview(null);
     jobs.textContent = `Nie udało się odczytać stanu generowania: ${cause.message}`;
   }
   finally {

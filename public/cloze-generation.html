@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="/assets/lexical-senses.css" />
     <link rel="stylesheet" href="/assets/study.css" />
     <link rel="stylesheet" href="/assets/cloze.css" />
+    <link rel="stylesheet" href="/assets/administration.css" />
+    <script src="/assets/administration-overview.js" defer></script>
     <script src="/assets/cloze-generation.js" defer></script>
     <script src="/assets/administration.js" defer></script>
     <script src="/assets/exercise-verifications.js" defer></script>
@@ -27,46 +29,17 @@
       <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Dzisiaj</a><a href="/cloze.html">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><a href="/cloze-generation.html" class="current" aria-current="page">Administracja</a></nav>
     </header>
     <main class="shell lexical-shell">
-      <section class="intro"><div><p class="eyebrow">Ustawienia</p><h1>Administracja <em>nauką</em></h1><p>Zarządzaj postępem nauki i historią przygotowania ćwiczeń.</p></div></section>
-      <section class="lexical-panel" aria-labelledby="admin-reset-heading">
-        <div class="section-heading"><span>Postęp i ćwiczenia</span><h2 id="admin-reset-heading">Zarządzanie nauką</h2></div>
-        <p>Wyczyść postęp nauki lub przywróć dostępność wykorzystanych ćwiczeń.</p>
-        <div id="admin-status" class="status" role="status" aria-live="polite"></div>
-        <div id="admin-error" class="error" role="alert" hidden></div>
-        <div class="actions">
-          <button id="admin-reset-study" class="secondary study-reset" type="button">Wyczyść postęp nauki</button>
-          <button id="admin-reset-cloze-usage" class="secondary study-reset" type="button">Wyczyść użycie ćwiczeń cloze</button>
-          <button id="admin-retry-study" class="secondary" type="button" hidden>Ponów zapis poprzedniej oceny</button>
+      <section class="intro"><div><p class="eyebrow">Ustawienia</p><h1>Administracja <em>nauką</em></h1><p>Sprawdzaj zadania i zarządzaj nauką w jednym miejscu.</p></div></section>
+      <section class="lexical-panel admin-overview" aria-labelledby="admin-overview-heading">
+        <div class="section-heading"><span>Przegląd</span><h2 id="admin-overview-heading">Zadania i weryfikacja</h2></div>
+        <p class="admin-overview-copy">Zobacz, co jest w toku i co zakończyło się błędem. Wcześniejsze błędy nie zawsze wymagają działania.</p>
+        <div class="admin-overview-grid">
+          <article class="admin-overview-card"><h3><a href="#lexical-history">Generowanie znaczeń</a></h3><p id="admin-overview-meanings" role="status" aria-live="polite">Wczytywanie…</p></article>
+          <article class="admin-overview-card"><h3><a href="#cloze-history">Generowanie ćwiczeń</a></h3><p id="admin-overview-exercises" role="status" aria-live="polite">Wczytywanie…</p></article>
+          <article class="admin-overview-card"><h3><a href="#photo-history">Rozpoznawanie zdjęć</a></h3><p id="admin-overview-photos" role="status" aria-live="polite">Wczytywanie…</p></article>
+          <article class="admin-overview-card"><h3><a href="#verification-heading">Weryfikacja ćwiczeń</a></h3><p id="admin-overview-verification" role="status" aria-live="polite">Wczytywanie…</p></article>
         </div>
-      </section>
-      <section class="lexical-panel" aria-labelledby="fsrs-config-heading">
-        <div class="section-heading"><span>Planowanie powtórek</span><h2 id="fsrs-config-heading">Konfiguracja FSRS</h2></div>
-        <p>Sprawdź i zmień ustawienia planowania powtórek.</p>
-        <a class="govuk-button" href="/fsrs-config.html">Ustawienia FSRS</a>
-      </section>
-      <section class="lexical-panel" aria-labelledby="verification-heading">
-        <div class="section-heading"><span>Ćwiczenia cloze</span><h2 id="verification-heading">Weryfikacje</h2></div>
-        <p>Sprawdź dostępność i poprawność zapisanych ćwiczeń.</p>
-        <p>Kontrola poprawności i poprawianie korzystają z AI, mogą potrwać i generują koszty. Po zamknięciu strony kolejne partie nie zostaną uruchomione. Zapisane wyniki pozostaną zachowane.</p>
-        <div class="actions">
-          <button id="verify-exercise-coverage" type="button">Sprawdź brakujące ćwiczenia</button>
-          <button id="verify-exercise-quality" type="button">Sprawdź i popraw ćwiczenia</button>
-          <button id="stop-exercise-quality" type="button" hidden>Zatrzymaj po bieżącym kroku</button>
-        </div>
-        <div id="exercise-verification-result" class="govuk-body" role="status" aria-live="polite"></div>
-        <div id="exercise-verification-error" class="error" role="alert" hidden></div>
-      </section>
-      <section id="photo-history" class="lexical-panel" aria-labelledby="photo-history-heading">
-        <div class="section-heading"><span>Ostatnie zadania</span><h2 id="photo-history-heading">Rozpoznawanie zdjęć</h2></div>
-        <div id="photo-job-error" class="error" role="alert" hidden></div>
-        <div id="photo-jobs" class="cloze-jobs" aria-live="polite"></div>
-        <div class="actions"><button id="photo-job-refresh" type="button">Odśwież stan</button></div>
-        <dialog id="photo-job-dialog" class="lexical-job-dialog" aria-labelledby="photo-job-dialog-heading">
-          <h3 id="photo-job-dialog-heading" class="govuk-heading-m">Słowa i wyrażenia w zadaniu</h3>
-          <ul id="photo-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>
-          <p id="photo-job-dialog-empty" class="govuk-body" hidden>Brak rozpoznanych słów i wyrażeń.</p>
-          <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
-        </dialog>
+        <p class="admin-overview-scope">Przegląd obejmuje ostatnie 20 zadań znaczeń i ćwiczeń, do 100 zadań zdjęć oraz ostatnią automatyczną weryfikację.</p>
       </section>
       <section id="lexical-history" class="lexical-panel" aria-labelledby="lexical-history-heading">
         <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>
@@ -86,6 +59,46 @@
         <div id="cloze-job-tabs" class="job-tabs" role="tablist"></div>
         <div id="cloze-jobs" class="cloze-jobs" aria-live="polite"></div>
         <div class="actions"><button id="cloze-history-refresh" type="button">Odśwież stan</button></div>
+      </section>
+      <section id="photo-history" class="lexical-panel" aria-labelledby="photo-history-heading">
+        <div class="section-heading"><span>Ostatnie zadania</span><h2 id="photo-history-heading">Rozpoznawanie zdjęć</h2></div>
+        <div id="photo-job-error" class="error" role="alert" hidden></div>
+        <div id="photo-jobs" class="cloze-jobs" aria-live="polite"></div>
+        <div class="actions"><button id="photo-job-refresh" type="button">Odśwież stan</button></div>
+        <dialog id="photo-job-dialog" class="lexical-job-dialog" aria-labelledby="photo-job-dialog-heading">
+          <h3 id="photo-job-dialog-heading" class="govuk-heading-m">Słowa i wyrażenia w zadaniu</h3>
+          <ul id="photo-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>
+          <p id="photo-job-dialog-empty" class="govuk-body" hidden>Brak rozpoznanych słów i wyrażeń.</p>
+          <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
+        </dialog>
+      </section>
+      <section class="lexical-panel" aria-labelledby="admin-reset-heading">
+        <div class="section-heading"><span>Postęp i ćwiczenia</span><h2 id="admin-reset-heading">Zarządzanie nauką</h2></div>
+        <p>Wyczyść postęp nauki lub przywróć dostępność wykorzystanych ćwiczeń.</p>
+        <div id="admin-status" class="status" role="status" aria-live="polite"></div>
+        <div id="admin-error" class="error" role="alert" hidden></div>
+        <div class="actions">
+          <button id="admin-reset-study" class="secondary study-reset" type="button">Wyczyść postęp nauki</button>
+          <button id="admin-reset-cloze-usage" class="secondary study-reset" type="button">Wyczyść użycie ćwiczeń cloze</button>
+          <button id="admin-retry-study" class="secondary" type="button" hidden>Ponów zapis poprzedniej oceny</button>
+        </div>
+      </section>
+      <section class="lexical-panel" aria-labelledby="fsrs-config-heading">
+        <div class="section-heading"><span>Planowanie powtórek</span><h2 id="fsrs-config-heading">Konfiguracja FSRS</h2></div>
+        <p>Sprawdź i zmień ustawienia planowania powtórek.</p>
+        <a class="govuk-button" href="/fsrs-config.html">Ustawienia FSRS</a>
+      </section>
+      <section class="lexical-panel" aria-labelledby="verification-heading">
+        <div class="section-heading"><span>Ćwiczenia cloze</span><h2 id="verification-heading">Weryfikacje</h2></div>
+        <p>Sprawdź dostępność i poprawność zapisanych ćwiczeń.</p>
+        <p>Kontrola poprawności i poprawianie korzystają z AI, mogą potrwać i generują koszty. Automatyczna weryfikacja trwa również po zamknięciu strony; po powrocie zobaczysz jej stan i wyniki.</p>
+        <div class="actions">
+          <button id="verify-exercise-coverage" type="button">Sprawdź brakujące ćwiczenia</button>
+          <button id="verify-exercise-quality" type="button">Sprawdź i popraw ćwiczenia</button>
+          <button id="stop-exercise-quality" type="button" hidden>Zatrzymaj po bieżącym kroku</button>
+        </div>
+        <div id="exercise-verification-result" class="govuk-body" role="status" aria-live="polite"></div>
+        <div id="exercise-verification-error" class="error" role="alert" hidden></div>
       </section>
     </main>
   </body>

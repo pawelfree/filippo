@@ -7,6 +7,7 @@
   const dialogEmpty = document.getElementById('photo-job-dialog-empty')!;
   const labels: Record<string, string> = { starting: 'Rozpoczynanie', queued: 'W kolejce', running: 'Rozpoznawanie', ready: 'Gotowe', failed: 'Błąd' };
   let busy = false, previous = '', openedJobId = '';
+  const reportOverview = (entries: any[] | null) => document.dispatchEvent(new CustomEvent('filippo:admin-job-status', { detail: { source: 'photos', jobs: entries?.map(item => ({ status: item.status })) ?? null } }));
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = ''): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); node.textContent = value; return node; };
   function render(entries: any[]) {
     const focusedJobId = jobs.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.photoJobDetails : undefined;
@@ -52,8 +53,8 @@
       if (!Array.isArray(entries)) throw new Error('Niepoprawna odpowiedź serwera.');
       const data = JSON.stringify(entries);
       if (data !== previous || !jobs.hasChildNodes()) { previous = data; render(entries); }
-      error.hidden = true;
-    } catch (cause) { error.textContent = (cause as Error).message; error.hidden = false; }
+      error.hidden = true; reportOverview(entries);
+    } catch (cause) { reportOverview(null); error.textContent = (cause as Error).message; error.hidden = false; }
     finally { busy = false; refresh.disabled = false; }
   }
   dialog.addEventListener('close', () => {

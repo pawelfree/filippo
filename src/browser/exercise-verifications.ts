@@ -13,6 +13,7 @@
   const activeItems = new Map<string, string>();
   let latestRefresh = 0;
   let qualityView = true;
+  const reportOverview = (job: any | null, failed = false) => document.dispatchEvent(new CustomEvent('filippo:admin-job-status', { detail: { source: 'verification', jobs: failed ? null : job ? [{ status: job.status }] : [] } }));
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); node.textContent = text; return node; };
   const clearError = () => { error.hidden = true; error.textContent = ''; };
   const showError = (cause: unknown) => { error.textContent = (cause as Error).message; error.hidden = false; };
@@ -123,12 +124,13 @@
     readingJob = true;
     try {
       const job = await request(`${base}/job`);
+      reportOverview(job);
       const active = job && ['queued', 'running', 'stopping'].includes(job.status);
       lock(!!active); stop.hidden = !active; stop.disabled = job?.status === 'stopping';
       stop.textContent = job?.status === 'stopping' ? 'Zatrzymywanie po bieżącym kroku…' : 'Zatrzymaj po bieżącym kroku';
       if (qualityView) await refresh(active ? 'Weryfikacja w toku' : job?.status === 'stopped' ? 'Zatrzymano weryfikację' : job?.status === 'ready' ? 'Weryfikacja zakończona' : 'Wyniki weryfikacji');
       if (job?.status === 'failed') showError(new Error(job.error || 'Nie udało się zakończyć weryfikacji.'));
-    } catch (cause) { showError(cause); }
+    } catch (cause) { reportOverview(null, true); showError(cause); }
     finally {
       readingJob = false;
       if (jobPoll) clearTimeout(jobPoll);

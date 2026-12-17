@@ -1,0 +1,32 @@
+@use "../design-system" as govuk;
+@use "../theme" as theme;
+@use "sass:map";
+
+.admin-overview-copy, .admin-overview-scope {
+  color: theme.colour("muted");
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+}
+.admin-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: govuk.govuk-spacing(3);
+}
+.admin-overview-card {
+  min-width: 0;
+  padding: govuk.govuk-spacing(3);
+  background: theme.colour("subtle");
+  border: govuk.$govuk-border-width-form-element solid theme.colour("border");
+}
+.admin-overview-card h3 {
+  margin: 0 0 govuk.govuk-spacing(2);
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+}
+.admin-overview-card a { color: theme.colour("link"); }
+.admin-overview-card p { margin: 0; color: theme.colour("text"); }
+.admin-overview-scope { margin-bottom: 0; }
+@include govuk.govuk-media-query($until: desktop) {
+  .admin-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@include govuk.govuk-media-query($until: tablet) {
+  .admin-overview-grid { grid-template-columns: 1fr; }
+}

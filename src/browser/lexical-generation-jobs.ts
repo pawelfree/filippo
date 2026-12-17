@@ -9,6 +9,7 @@
   const statuses = ['all', 'running', 'queued', 'ready', 'failed'];
   const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', ready: 'Gotowe', failed: 'Przerwane' };
   let allJobs: any[] = [], selectedStatus = 'all', busy = false, openedJobId = '';
+  const reportOverview = (entries: any[] | null) => document.dispatchEvent(new CustomEvent('filippo:admin-job-status', { detail: { source: 'meanings', jobs: entries?.map(item => ({ status: item.status })) ?? null } }));
   function recentJobs() {
     const created = (job: any) => { const time = Date.parse(job.createdAt); return Number.isFinite(time) ? time : -Infinity; };
     return [...allJobs].sort((a, b) => created(b) - created(a)).slice(0, 20);
@@ -71,7 +72,7 @@
           try {
             await request(`/api/lexical-senses/generation-jobs/${encodeURIComponent(job.id)}/retry`, { method: 'POST' });
             allJobs = await request('/api/lexical-senses/generation-jobs');
-            selectedStatus = 'queued'; render();
+            selectedStatus = 'queued'; render(); reportOverview(recentJobs());
           } catch (cause: any) { setError(cause?.message || 'Nie udało się ponowić zadania.'); }
           finally { busy = false; retry.disabled = false; refresh.disabled = false; }
         });
@@ -91,8 +92,9 @@
     try {
       const updated = await request('/api/lexical-senses/generation-jobs');
       if (JSON.stringify(updated) !== JSON.stringify(allJobs) || !jobs.hasChildNodes()) { allJobs = updated; render(); }
+      reportOverview(recentJobs());
     }
-    catch (cause: any) { setError(cause?.message || 'Nie udało się odczytać zadań.'); }
+    catch (cause: any) { reportOverview(null); setError(cause?.message || 'Nie udało się odczytać zadań.'); }
     finally { busy = false; refresh.disabled = false; }
   }
   dialog.addEventListener('close', () => {

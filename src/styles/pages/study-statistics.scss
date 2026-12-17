@@ -278,22 +278,10 @@ tbody th {
 }
 @media (prefers-color-scheme: dark) {
   .distribution {
-    color-scheme: dark;
-    background: govuk.govuk-colour("black", $variant: "tint-25");
-    border-color: govuk.govuk-colour("black", $variant: "tint-80");
-  }
-  .distribution h3,
-  .distribution-row,
-  .distribution-row strong,
-  .distribution .statistics-empty {
-    color: govuk.govuk-colour("white");
-  }
-  .distribution-track {
-    height: govuk.govuk-spacing(2);
-    background: govuk.govuk-colour("black", $variant: "tint-80");
-  }
-  .distribution-fill {
-    background: govuk.govuk-colour("blue", $variant: "tint-50");
+    // The page has a light theme even when the OS prefers dark. Keep the
+    // original chart palette legible if the browser darkens the page itself.
+    color-scheme: only light;
+    background: govuk.govuk-colour("white");
   }
 }
 .statistics-shell .error {

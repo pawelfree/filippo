@@ -239,3 +239,64 @@ test('meaning jobs use the outbox even when the old mode variable is local', asy
     if (previous === undefined) delete process.env.FILIPPO_TASK_MODE; else process.env.FILIPPO_TASK_MODE = previous;
   }
 });
+
+test('new meaning delivered immediately is not marked interrupted before its first OpenAI response', async () => {
+  await createTestDatabase();
+  const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { PrismaMeaningJobStore } = await import('../src/meaning-generation/prisma-meaning-job-store');
+    const { MeaningGenerationWorker } = await import('../src/meaning-generation/meaning-generation.worker');
+    const { MeaningResponsePending } = await import('../src/meaning-generation/meaning-generator.port');
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const store = new PrismaMeaningJobStore(db as any);
+    const job = await store.create(['casa']);
+    const entry = await db.taskOutbox.findFirstOrThrow({ where: { jobId: job.id, kind: 'meaning' } });
+    const meanings = new MeaningGenerationWorker(store, { generate: async (_items, resume) => { await resume!.onResponseId!('response-test'); throw new MeaningResponsePending(); } });
+    const worker = new BackgroundTaskWorker(db as any, meanings, {} as any, {} as any, {} as any, {} as any, {} as any);
+    await worker.execute(entry.id);
+    const result = await db.lexicalSenseGenerationJob.findUniqueOrThrow({ where: { id: job.id } });
+    assert.notEqual(result.status, 'failed', result.errorMessage || '');
+    assert.equal(result.responseId, 'response-test');
+    assert.equal(await db.taskOutbox.count({ where: { jobId: job.id, kind: 'meaning' } }), 2);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});
+
+test('meaning delivery reports interrupted when it finds a previously running job without a response ID', async () => {
+  await createTestDatabase();
+  const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { PrismaMeaningJobStore } = await import('../src/meaning-generation/prisma-meaning-job-store');
+    const { MeaningGenerationWorker } = await import('../src/meaning-generation/meaning-generation.worker');
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const store = new PrismaMeaningJobStore(db as any);
+    const job = await store.create(['casa']);
+    const entry = await db.taskOutbox.findFirstOrThrow({ where: { jobId: job.id } });
+    await db.lexicalSenseGenerationJob.update({ where: { id: job.id }, data: { status: 'running', responseId: null, leaseUntil: null } });
+    let submissions = 0;
+    const meanings = new MeaningGenerationWorker(store, { generate: async () => { submissions++; throw new Error('unexpected'); } });
+    const worker = new BackgroundTaskWorker(db as any, meanings, {} as any, {} as any, {} as any, {} as any, {} as any);
+    await worker.execute(entry.id);
+    const result = await db.lexicalSenseGenerationJob.findUniqueOrThrow({ where: { id: job.id } });
+    assert.equal(result.status, 'failed');
+    assert.match(result.errorMessage || '', /Przerwano przed zapisaniem identyfikatora odpowiedzi OpenAI/);
+    assert.equal(submissions, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});

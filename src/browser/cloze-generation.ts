@@ -19,7 +19,7 @@ function renderHistory() {
   const focusedTab = [...jobTabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
   jobTabs.replaceChildren(); jobs.replaceChildren();
   const statuses = ['all', 'running', 'queued', 'waiting', 'ready', 'partial', 'failed'];
-  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje ponowienia', ready: 'Gotowe', partial: 'Zakończone z błędami', failed: 'Przerwane' };
+  const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje na ćwiczenia z OpenAI', ready: 'Gotowe', partial: 'Zakończone z błędami', failed: 'Przerwane' };
   for (const state of statuses) {
     const button = document.createElement('button'); button.type = 'button';
     const amount = state === 'all' ? allJobs.length : allJobs.filter((item) => item.status === state).length;

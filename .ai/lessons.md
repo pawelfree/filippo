@@ -228,3 +228,9 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Przełączenie produkcji na kolejkę musi być zgodne z zamówionym sposobem działania: domyślny lokalny zegar i osobna zmienna aktywacyjna mogą po redeployu pozostawić stary mechanizm. Przy obowiązkowym Cloud Tasks weryfikuj konfigurację przy starcie i sprawdzaj tworzenie outbox bez przełącznika; zobacz [zmianę](runs/2026-12-17-cloud-tasks-bez-przelacznika.md).
 
 - Po usunięciu lokalnych zegarów usuń również zarejestrowany dawny cykl, aliasy i metody używane wyłącznie przez niego. Zachowuj transakcyjny zapis wyników używany przez workera chmurowego; testy starego cyklu przenieś na aktualny mechanizm. Zobacz [usunięcie starych procesów](runs/2026-12-17-usuniecie-starych-procesow.md).
+
+- Po migracji lokalnych workerów do Cloud Tasks inna, wcześniej uruchomiona kopia aplikacji może nadal czytać tę samą bazę i przejmować zadania. Przy pozornie sprzecznych stanach sprawdzaj działające kontenery, ich endpoint bazy, wersję kodu i logi; zobacz [diagnozę konfliktu](runs/2026-12-17-diagnoza-przerwanego-zadania.md).
+
+- Etykieta „Oczekuje ponowienia” nie wskazuje, co ma zostać ponowione. Dla zaplanowanego odczytu wyniku generowania stosuj „Oczekuje na ćwiczenia z OpenAI”; zobacz [zmianę statusu ćwiczeń](runs/2026-12-17-jasny-status-cwiczen.md).
+
+- Preferencja systemu `prefers-color-scheme: dark` nie dowodzi, że strona ma ciemne tło: selektywne style wykresów zmieniły jasny widok na komputerze użytkownika. Przy poprawkach motywów sprawdzaj rzeczywiste tło aplikacji oraz zachowanie automatycznego przyciemniania przeglądarki; zobacz [poprawkę jasnego widoku](runs/2026-12-17-jasny-motyw-rozkladow.md).

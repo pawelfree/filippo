@@ -6,7 +6,7 @@ import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { abortOnError: true });
-  app.use('/api/lexical-senses/recognize-photo', json({ limit: '8mb' }));
+  app.use(['/api/lexical-senses/recognize-photo', '/api/lexical-senses/photo-jobs'], json({ limit: '8mb' }));
   await app.listen(Number(process.env.PORT) || 3000, '0.0.0.0');
 }
 

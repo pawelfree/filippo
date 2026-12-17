@@ -4,55 +4,78 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { PhotoRecognitionService } from '../src/lexical-senses/photo-recognition.service';
 
-test('photo recognition uses image input and the skill; translation is a separate step', async () => {
+test('photo recognition uses the skill for Italian output from Polish entries', async () => {
   const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldModel = process.env.OPENAI_MODEL;
   const calls: any[] = [];
   process.env.OPENAI_API_KEY = 'test-key'; process.env.OPENAI_MODEL = 'test-model';
   globalThis.fetch = async (_url, init) => {
     calls.push(JSON.parse(String(init?.body)));
-    return new Response(JSON.stringify({ status: 'completed', output_text: JSON.stringify({ items: [{ text: 'dom', uncertain: true, reason: 'nieczytelne' }] }) }), { status: 200 });
+    return new Response(JSON.stringify({ status: 'completed', output_text: JSON.stringify({ items: [{ text: 'casa', language: 'it', uncertain: true, reason: 'nieczytelne' }] }) }), { status: 200 });
   };
   try {
     const service = new PhotoRecognitionService();
     const result = await service.recognize({ image: 'data:image/jpeg;base64,YQ==' });
     assert.equal(result[0].uncertain, true);
-    assert.match(calls[0].instructions, /do not translate/i);
+    assert.match(calls[0].instructions, /standalone Polish entry, return its Italian equivalent/i);
+    assert.match(calls[0].instructions, /remove a leading definite or indefinite article/i);
     assert.equal(calls[0].input[0].content[0].type, 'input_image');
-    await service.translate({ items: ['dom'] });
-    assert.equal(calls[1].input[0].content[0].type, 'input_text');
+    assert.equal(calls.length, 1);
     assert.throws(() => service.recognize({ image: 'https://example.com/image' }));
   } finally { globalThis.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; if (oldModel === undefined) delete process.env.OPENAI_MODEL; else process.env.OPENAI_MODEL = oldModel; }
 });
 
-test('photo flow reviews uncertain words, skips existing entries and queues missing entries', async () => {
+test('each photo is submitted as a background job without waiting for recognition', async () => {
   const html = await readFile('public/lexical-senses.html', 'utf8');
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
   const win = dom.window as any;
-  const file = new win.File(['a'], 'lista.jpg', { type: 'image/jpeg' });
-  Object.defineProperty(win.document.querySelector('#photos'), 'files', { value: [file, file] });
+  const files = [new win.File(['a'], 'lista.jpg', { type: 'image/jpeg' }), new win.File(['b'], 'ksiazka.jpg', { type: 'image/jpeg' })];
+  Object.defineProperty(win.document.querySelector('#photos'), 'files', { value: files });
   win.URL.createObjectURL = () => 'blob:test'; win.URL.revokeObjectURL = () => {};
   win.Image = class { src = ''; naturalWidth = 100; naturalHeight = 100; decode() { return Promise.resolve(); } };
   win.HTMLCanvasElement.prototype.getContext = () => ({ fillRect() {}, drawImage() {} });
   win.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,YQ==';
   const calls: Array<{ path: string; body: any }> = [];
-  win.fetch = async (path: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body)); calls.push({ path, body });
-    let value: unknown;
-    if (path.endsWith('recognize-photo')) value = calls.filter((c) => c.path === path).length === 1 ? [{ text: 'dom', uncertain: true, reason: 'Sprawdź' }] : [{ text: 'casa', uncertain: false, reason: '' }];
-    else if (path.endsWith('prepare-photo-items')) value = [{ text: 'cane', uncertain: false, reason: '' }, { text: 'casa', uncertain: false, reason: '' }];
-    else if (path.endsWith('/check')) value = { checkId: 'check', items: body.items.map((item: string) => ({ input: item, existing: item === 'casa' ? [{}] : [] })) };
-    else value = { id: 'job' };
-    return { ok: true, json: async () => value };
-  };
+  win.fetch = async (path: string, init: RequestInit) => { calls.push({ path, body: JSON.parse(String(init.body)) }); return { ok: true, json: async () => ({ id: 'job', status: 'queued' }) }; };
   win.eval(await readFile('dist/browser/lexical-senses.js', 'utf8'));
   win.document.querySelector('#recognize-photos').click();
-  const wait = async (fn: () => boolean) => { for (let i = 0; i < 200 && !fn(); i++) await new Promise((resolve) => setTimeout(resolve, 5)); assert.ok(fn()); };
-  await wait(() => !win.document.querySelector('#photo-review').hidden);
-  win.document.querySelector('#photo-review input').value = 'pies';
-  win.document.querySelector('#photo-review button').click();
-  await wait(() => calls.some((c) => c.path.endsWith('generation-jobs')));
-  assert.deepEqual(calls.find((c) => c.path.endsWith('prepare-photo-items'))!.body.items, ['pies', 'casa']);
-  assert.deepEqual(calls.find((c) => c.path.endsWith('generation-jobs'))!.body.items, ['cane']);
-  assert.equal(calls.filter((c) => c.path.endsWith('recognize-photo')).length, 2);
+  for (let i = 0; i < 200 && calls.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls.map((call) => call.path), ['/api/lexical-senses/photo-jobs', '/api/lexical-senses/photo-jobs']);
+  assert.deepEqual(calls.map((call) => call.body.fileName), ['lista.jpg', 'ksiazka.jpg']);
+  assert.match(win.document.querySelector('#photo-progress').textContent, /odbiór wyniku może zostać wstrzymany/);
   dom.window.close();
+});
+
+test('administration shows status, error and recognized words for photo jobs', async () => {
+  const html = await readFile('public/cloze-generation.html', 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  const win = dom.window as any;
+  win.fetch = async () => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => [
+    { id: 'one', fileName: 'strona.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'ready', result: { recognized: ['casa'], added: 1, existing: 0, unrecognized: 0 } },
+    { id: 'two', fileName: 'inna.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'failed', errorMessage: 'Błąd rozpoznania', result: null },
+  ] });
+  win.eval(await readFile('dist/browser/photo-jobs.js', 'utf8'));
+  for (let i = 0; i < 200 && !win.document.querySelector('#photo-jobs').textContent.includes('strona.jpg'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  const text = win.document.querySelector('#photo-jobs').textContent;
+  assert.match(text, /strona.jpg/); assert.match(text, /Gotowe/); assert.match(text, /casa/); assert.match(text, /Błąd rozpoznania/);
+  dom.window.close();
+});
+
+test('background recognition sends image only to OpenAI and later retrieves it by response ID', async () => {
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY, oldModel = process.env.OPENAI_MODEL;
+  process.env.OPENAI_API_KEY = 'test-key'; process.env.OPENAI_MODEL = 'test-model';
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (init?.method === 'POST') return new Response(JSON.stringify({ id: 'resp_test', status: 'queued' }), { status: 200 });
+    return new Response(JSON.stringify({ status: 'completed', output_text: JSON.stringify({ items: [{ text: 'casa', language: 'it', uncertain: false, reason: '' }] }) }), { status: 200 });
+  };
+  try {
+    const service = new PhotoRecognitionService();
+    const id = await service.start({ image: 'data:image/jpeg;base64,YQ==' });
+    assert.equal(id, 'resp_test');
+    const body = JSON.parse(String(calls[0].init?.body));
+    assert.equal(body.background, true); assert.equal(body.store, false); assert.equal(body.input[0].content[0].type, 'input_image');
+    assert.deepEqual(await service.poll(id), [{ text: 'casa', language: 'it', uncertain: false, reason: '' }]);
+    assert.match(calls[1].url, /\/resp_test$/); assert.equal(calls[1].init?.body, undefined);
+  } finally { globalThis.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; if (oldModel === undefined) delete process.env.OPENAI_MODEL; else process.env.OPENAI_MODEL = oldModel; }
 });

@@ -199,4 +199,12 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Polskie zdanie cloze nie powinno pozostawiać włoskiej formy szukanego słowa: ujawnia odpowiedź i nie stanowi polskiego tłumaczenia. Dla tytułów historycznych dobieraj zrozumiały polski odpowiednik do kontekstu; zobacz [poprawkę podestà](runs/2026-12-15-podesta-polskie-zdania.md).
 - Łącząc sąsiednie luki cloze, nie wstawiaj spacji po fragmencie zakończonym apostrofem: poprawny zapis fragmentów `l'` i `unto` dawał na ekranie błędne `l' unto`. Sprawdzaj też zapis oryginalnych fragmentów i przepisywanie odpowiedzi; zobacz [poprawkę](runs/2026-12-15-apostrof-sasiednie-luki.md).
 
-- Przy odczycie dwujęzycznych list słownictwa rozpoznawaj pary tłumaczeń przed przekazaniem pozycji dalej: osobne odczytanie obu stron powoduje zbędne tłumaczenie i duplikaty. Samodzielne polskie wpisy należy zachować; zobacz [doprecyzowanie skilla](runs/2026-12-17-pary-tlumaczen-na-zdjeciach.md).
+- Przy odczycie dwujęzycznych list słownictwa rozpoznawaj pary tłumaczeń przed przekazaniem pozycji dalej: osobne odczytanie obu stron powoduje zbędne tłumaczenie i duplikaty. Samodzielne polskie wpisy należy uwzględnić, zwracając ich włoskie odpowiedniki w tym samym rozpoznaniu; zobacz [doprecyzowanie skilla](runs/2026-12-17-pary-tlumaczen-na-zdjeciach.md).
+
+- Rozpoznanych włoskich haseł nie kieruj ponownie do przygotowania tłumaczeń: niepotrzebny etap może zatrzymać poprawny wynik przed sprawdzeniem bazy. Przetwarzaj pozostałe poprawne pozycje niezależnie od nierozpoznanych; zobacz [naprawę importu](runs/2026-12-17-naprawa-importu-zdjec.md).
+
+- Zapisanie zadania w bazie nie zapewnia jego wykonania na Cloud Run przy skalowaniu do zera; dobierz mechanizm uruchamiania pracy bez narzucania stale działającej instancji. Zobacz [zadania zdjęć](runs/2026-12-17-zdjecia-w-tle.md).
+
+- Nie zapisuj zdjęć użytkownika w bazie danych; ograniczenie dotyczy również tymczasowych rekordów zadań. Dotyczy [rozpoznawania zdjęć](runs/2026-12-17-bez-zdjec-w-bazie.md).
+
+- Gdy analiza zdjęcia już wymaga modelu, dołącz przygotowanie włoskich odpowiedników pojedynczych polskich wpisów do tego samego wyniku zamiast wysyłać drugi request; zobacz [jedno rozpoznanie](runs/2026-12-17-jedno-rozpoznanie-zdjecia.md).

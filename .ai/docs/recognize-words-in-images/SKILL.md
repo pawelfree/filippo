@@ -1,8 +1,12 @@
 ---
 name: recognize-words-in-images
-description: Extract Polish and Italian words or expressions from a photographed list or underlined book text.
+description: Extract Italian vocabulary from photographed Polish or Italian word lists and underlined book text.
 ---
 
 # Recognize words and expressions
 
-Inspect the image and determine whether it contains a list of words or expressions, underlined text, or both. Extract list entries and underlined words or complete expressions. When a list pairs a Polish word or expression with its Italian translation, return only the Italian member or members of that pair; do not return its Polish translation as a separate entry. Preserve standalone Polish entries that are not paired with an Italian translation. If it is unclear whether entries form a translation pair or which member is Italian, mark the affected entries uncertain rather than silently discarding them. For book text, do not extract unmarked text. Preserve the wording and language, including diacritics; do not translate, generate meanings, or add surrounding text. Keep each expression together. Mark an entry as uncertain when its reading or the extent of its underlining is ambiguous, and briefly explain the uncertainty in Polish. Do not silently guess unreadable text; return a best partial reading as uncertain, or an empty text with an explanation if none can be read. Return only the structured result requested by the caller.
+Inspect the image and determine whether it contains a list of words or expressions, underlined text, or both. Extract list entries and underlined words or complete expressions. For book text, do not extract unmarked text.
+
+Return the Italian words or expressions in the image. When a list pairs a Polish word or expression with its Italian translation, return only its Italian member or members. For a standalone Polish entry, return its Italian equivalent or equivalents in the same response. Do not separately return the Polish entry, generate lexical meanings, or add surrounding text. Keep expressions together and deduplicate the output. For Italian nouns remove a leading definite or indefinite article (for example, return `casa` for `la casa`, `amico` for `un amico`, and `agricoltura` for `l’agricoltura`); preserve articles inside an expression. Preserve Italian diacritics.
+
+Use language `it` for returned Italian items. If an entry cannot be read or translated reliably, do not invent an answer: return an empty text with language `unknown`, mark it uncertain, and briefly explain in Polish. For an ambiguous reading or translation that can be provided, mark it uncertain and briefly explain in Polish. Return only the structured result requested by the caller.

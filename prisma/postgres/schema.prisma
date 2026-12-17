@@ -266,3 +266,18 @@ model RejectedLexicalSenseProposal {
 
   @@index([jobId])
 }
+
+model PhotoRecognitionJob {
+  id           String    @id @default(cuid())
+  responseId   String
+  fileName     String
+  status       String
+  resultJson   String?
+  errorMessage String?
+  leaseToken   String?
+  leaseUntil   DateTime?
+  createdAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  @@index([status, createdAt])
+}

@@ -9,6 +9,7 @@ import { ProfileService } from './profile/profile.service';
 import { LexicalSensesController } from './lexical-senses/lexical-senses.controller';
 import { LexicalSensesService } from './lexical-senses/lexical-senses.service';
 import { PhotoRecognitionService } from './lexical-senses/photo-recognition.service';
+import { PhotoJobsService } from './lexical-senses/photo-jobs.service';
 import { MEANING_RESULT_LOG, type MeaningResultLogPort } from './meaning-generation/meaning-result-log.port';
 import { PrismaMeaningResultLog } from './meaning-generation/prisma-meaning-result-log';
 import { MEANING_JOB_STORE } from './meaning-generation/meaning-job-store.port';
@@ -79,7 +80,7 @@ export class ProfileModule {}
 export class MeaningCatalogModule {}
 @Module({ imports: [MeaningCatalogModule], providers: [MeaningGenerationWorker, PrismaMeaningJobStore, PrismaMeaningResultLog, { provide: MEANING_RESULT_LOG, useExisting: PrismaMeaningResultLog }, { provide: MEANING_JOB_STORE, useExisting: PrismaMeaningJobStore }, { provide: MEANING_GENERATOR, useFactory: (catalog: MeaningCatalogPort, log: MeaningResultLogPort) => new OpenAiMeaningGenerator(catalog, log), inject: [MEANING_CATALOG, MEANING_RESULT_LOG] }], exports: [MEANING_JOB_STORE, MEANING_GENERATOR] })
 export class MeaningGenerationModule {}
-@Module({ imports: [MeaningCatalogModule, MeaningGenerationModule], controllers: [LexicalSensesController], providers: [LexicalSensesService, PhotoRecognitionService], exports: [MeaningCatalogModule] })
+@Module({ imports: [MeaningCatalogModule, MeaningGenerationModule], controllers: [LexicalSensesController], providers: [LexicalSensesService, PhotoRecognitionService, PhotoJobsService], exports: [MeaningCatalogModule] })
 export class VocabularyModule {}
 @Module({ imports: [MeaningCatalogModule], controllers: [ExerciseGenerationInputController], providers: [ExerciseGenerationInputService, { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService }], exports: [EXERCISE_INPUT] })
 export class ExerciseInputModule {}

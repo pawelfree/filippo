@@ -1,13 +1,15 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { PhotoJobsService } from './photo-jobs.service';
 import { PhotoRecognitionService } from './photo-recognition.service';
 import { LexicalSensesService } from './lexical-senses.service';
 
 @Controller('api/lexical-senses')
 export class LexicalSensesController {
-  constructor(@Inject(LexicalSensesService) private readonly senses: LexicalSensesService, @Inject(PhotoRecognitionService) private readonly photos: PhotoRecognitionService) {}
+  constructor(@Inject(LexicalSensesService) private readonly senses: LexicalSensesService, @Inject(PhotoRecognitionService) private readonly photos: PhotoRecognitionService, @Inject(PhotoJobsService) private readonly photoJobs: PhotoJobsService) {}
 
+  @Post('photo-jobs') @HttpCode(HttpStatus.ACCEPTED) createPhotoJob(@Body() body: { image?: unknown; fileName?: unknown }) { return this.photoJobs.create(body); }
+  @Get('photo-jobs') listPhotoJobs() { return this.photoJobs.list(); }
   @Post('recognize-photo') recognizePhoto(@Body() body: { image?: unknown }) { return this.photos.recognize(body); }
-  @Post('prepare-photo-items') preparePhotoItems(@Body() body: { items?: unknown }) { return this.photos.translate(body); }
   @Post('check') check(@Body() body: { items?: unknown }) { return this.senses.check(body); }
   @Post('generation-jobs') @HttpCode(HttpStatus.ACCEPTED) createGenerationJob(@Body() body: { items?: unknown; checkId?: unknown }) { return this.senses.createGenerationJob(body); }
   @Get('generation-jobs') generationJobs() { return this.senses.generationJobs(); }

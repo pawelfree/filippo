@@ -15,6 +15,7 @@
     <script src="/assets/administration.js" defer></script>
     <script src="/assets/exercise-verifications.js" defer></script>
     <script src="/assets/lexical-generation-jobs.js" defer></script>
+    <script src="/assets/photo-jobs.js" defer></script>
     <script type="module" src="/assets/govuk-init.js"></script>
     <script src="/assets/navigation.js" defer></script>
     <script src="/assets/background-notifications.js" defer></script>
@@ -53,6 +54,12 @@
         </div>
         <div id="exercise-verification-result" class="govuk-body" role="status" aria-live="polite"></div>
         <div id="exercise-verification-error" class="error" role="alert" hidden></div>
+      </section>
+      <section id="photo-history" class="lexical-panel" aria-labelledby="photo-history-heading">
+        <div class="section-heading"><span>Ostatnie zadania</span><h2 id="photo-history-heading">Rozpoznawanie zdjęć</h2></div>
+        <div id="photo-job-error" class="error" role="alert" hidden></div>
+        <div id="photo-jobs" class="cloze-jobs" aria-live="polite"></div>
+        <div class="actions"><button id="photo-job-refresh" type="button">Odśwież stan</button></div>
       </section>
       <section id="lexical-history" class="lexical-panel" aria-labelledby="lexical-history-heading">
         <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>

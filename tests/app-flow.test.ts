@@ -6,10 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { NestFactory } from '@nestjs/core';
 import type { AddressInfo } from 'node:net';
 import { JSDOM } from 'jsdom';
-import { AppModule } from '../src/app.module';
+import { createApp } from '../src/create-app';
 import { PrismaService } from '../src/database/prisma.service';
 
 test('assembled app serves today, vocabulary, study and progress with an isolated database', async () => {
@@ -17,9 +16,9 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
   const oldUrl = process.env.DATABASE_URL;
   process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION = '1';
   await createTestDatabase();
-  let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
+  let app: Awaited<ReturnType<typeof createApp>> | undefined;
   try {
-    app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+    app = await createApp({ logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
     const base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
     for (const path of ['/', '/cloze.html', '/taxonomy.html', '/api/lexical-senses?page=1', '/api/study/overview', '/api/study/statistics', '/api/cloze/assignments/active']) {
@@ -75,9 +74,33 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     } finally { newScreen.window.close(); }
     const post = (path: string, data: unknown) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
     assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment.id, started.id);
-    const first = await post(`/api/cloze/assignments/${started.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'wrong' }, rating: 1, mistakeCount: 1 });
-    assert.equal(first.status, 201);
-    const afterFirst = await first.json() as any;
+    const pendingAnswer = { assignmentId: started.id, eventId: randomUUID(), responses: { word: 'wrong' }, rating: 1, mistakeCount: 1, advance: false };
+    const retryScreen = new JSDOM(await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8'), { url: `${base}/cloze.html`, runScripts: 'outside-only' });
+    try {
+      retryScreen.window.localStorage.setItem('filippo.cloze.assignment', started.id);
+      retryScreen.window.localStorage.setItem('filippo.cloze.pending', JSON.stringify(pendingAnswer));
+      let rejectedOnce = false;
+      (retryScreen.window as any).fetch = (path: string, options?: RequestInit) => {
+        if (path.endsWith('/answers') && !rejectedOnce) {
+          rejectedOnce = true;
+          return Promise.resolve(new Response(JSON.stringify({ message: 'Niepoprawna odpowiedź.' }), { status: 400, headers: { 'content-type': 'application/json' } }));
+        }
+        return fetch(`${base}${path}`, options);
+      };
+      retryScreen.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8'));
+      retryScreen.window.eval(await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+      const retryButton = retryScreen.window.document.getElementById('cloze-retry') as HTMLButtonElement;
+      for (let attempt = 0; attempt < 3000 && (retryButton.hidden || retryButton.disabled || !rejectedOnce); attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.deepEqual(JSON.parse(retryScreen.window.localStorage.getItem('filippo.cloze.pending')!), pendingAnswer);
+      assert.equal(retryButton.hidden, false);
+      assert.equal(retryButton.disabled, false);
+      retryButton.click();
+      for (let attempt = 0; attempt < 3000 && retryScreen.window.localStorage.getItem('filippo.cloze.pending'); attempt++) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(retryScreen.window.localStorage.getItem('filippo.cloze.pending'), null, retryScreen.window.document.getElementById('cloze-error')!.textContent || 'pending answer was not saved');
+      const attempt = await prisma.clozeAttempt.findUniqueOrThrow({ where: { eventId: pendingAnswer.eventId } });
+      assert.deepEqual(JSON.parse(attempt.responseJson), pendingAnswer.responses);
+    } finally { retryScreen.window.close(); }
+    const afterFirst = await (await fetch(`${base}/api/cloze/assignments/${started.id}`)).json() as any;
     assert.equal(afterFirst.finished, true);
     assert.equal(await prisma.fsrsReview.count(), 1);
     assert.equal(await prisma.grammarObservation.count(), 1);

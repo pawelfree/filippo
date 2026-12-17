@@ -208,3 +208,7 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Nie zapisuj zdjęć użytkownika w bazie danych; ograniczenie dotyczy również tymczasowych rekordów zadań. Dotyczy [rozpoznawania zdjęć](runs/2026-12-17-bez-zdjec-w-bazie.md).
 
 - Gdy analiza zdjęcia już wymaga modelu, dołącz przygotowanie włoskich odpowiedników pojedynczych polskich wpisów do tego samego wyniku zamiast wysyłać drugi request; zobacz [jedno rozpoznanie](runs/2026-12-17-jedno-rozpoznanie-zdjecia.md).
+
+- Jednolity komunikat HTTP 400 dla wielu niezależnych pól odpowiedzi nie pozwala ustalić przyczyny awarii z samego komunikatu. Diagnostyka powinna rozróżniać błędne pole bez zapisywania treści odpowiedzi; zobacz [diagnozę cloze](runs/2026-12-17-niepoprawna-odpowiedz-w-nauce.md).
+
+- W NestJS/Express dodanie parsera `express.json()` tylko dla wybranej ścieżki przed inicjalizacją może spowodować, że Nest nie zarejestruje globalnego parsera JSON: sprawdza nazwę middleware, nie jego ścieżkę. Po parserze dla zdjęć jawnie zarejestruj parser globalny i testuj rzeczywistą konfigurację startową przez HTTP; zobacz [naprawę parsera](runs/2026-12-17-parser-json.md).

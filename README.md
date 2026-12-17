@@ -62,7 +62,7 @@ Testy bazodanowe wymagają oddzielnej gałęzi Neon. W `.env.test.local` ustaw `
 
 ## Automatyczne wdrażanie do Google Cloud
 
-Push do `main` uruchamia [GitHub Actions](.github/workflows/deploy.yml), które wykonuje pełny zestaw `npm test` na gałęzi testowej Neon bez logowania do GCP. Po testach GitHub Actions buduje obraz Dockera i wysyła go do Artifact Registry. Następnie wykonuje migrację z użyciem sekretu GitHuba i wdraża obraz do Cloud Run z wymaganym IAP. Błąd testów, budowania lub migracji zatrzymuje dalsze etapy. Aplikacja ani Docker Compose nie uruchamiają migracji przy starcie.
+Push do `main` uruchamia [GitHub Actions](.github/workflows/deploy.yml), które wykonuje pełny zestaw `npm test` na gałęzi testowej Neon bez logowania do GCP. Po testach GitHub Actions buduje obraz Dockera i wysyła go do Artifact Registry. Następnie wykonuje migrację z użyciem sekretu GitHuba i aktualizuje obraz dwóch skonfigurowanych usług Cloud Run. Istniejące ustawienia usług, w tym IAP aplikacji i prywatny dostęp workera, pozostają w GCP. Błąd testów, budowania lub migracji zatrzymuje dalsze etapy. Aplikacja ani Docker Compose nie uruchamiają migracji przy starcie.
 
 Wyniki testów, budowania i wdrożenia są widoczne w GitHub Actions. Kolejne uruchomienia workflow są kolejkowane, aby nie przerywać trwającej migracji lub wdrożenia. Workflow uruchamia się po pushu do `main`; nie uruchamia się na pull requestach ani po pushach do innych gałęzi.
 
@@ -71,7 +71,7 @@ Wyniki testów, budowania i wdrożenia są widoczne w GitHub Actions. Kolejne ur
 - Przygotuj projekt GCP z aktywnym rozliczaniem oraz usługami Artifact Registry, Cloud Run, Secret Manager, IAM Credentials, Security Token Service i IAP. Utwórz repozytorium obrazów Docker w wybranym regionie.
 - Skonfiguruj Workload Identity Federation dla GitHub Actions i konto usługi, pod które GitHub będzie się uwierzytelniał. Ogranicz provider do tego repozytorium i `refs/heads/main`, najlepiej po niezmiennym `repository_id`. Przypisz uprawnienie `roles/iam.workloadIdentityUser` do konta usługi GitHub dla tego repozytorium. Nie twórz pliku klucza konta usługi. Zobacz [instrukcję Google](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
 - Utwórz konto uruchamiające aplikację. Konto GitHub potrzebuje uprawnień do zapisu obrazów w Artifact Registry, wdrażania Cloud Run i używania konta aplikacji. Konto aplikacji musi móc odczytać potrzebne sekrety. Konto Cloud Build i bucket na kod źródłowy nie są wymagane.
-- W ustawieniach usługi Cloud Run ustaw zmienną środowiskową `OPENAI_MODEL` na wybrany model. Opcjonalnie ustaw `OPENAI_EXERCISE_MODEL` dla ćwiczeń; ustawienia lokalnego `.env` nie są przesyłane do Cloud Run.
+- W ustawieniach obu usług Cloud Run skonfiguruj `OPENAI_MODEL`, a opcjonalnie `OPENAI_EXERCISE_MODEL` dla ćwiczeń. Workflow nie zmienia tych wartości; ustawienia lokalnego `.env` nie są przesyłane do Cloud Run.
 - Utwórz w Secret Managerze sekrety `filippo-database-url` i `filippo-openai-api-key`. Adres migracji i dane testowej gałęzi pozostają w sekretach GitHub Actions. Nie umieszczaj wartości sekretów w Git ani w zmiennych GitHub.
 - W GitHub Actions **Secrets** ustaw `NEON_TEST_DATABASE_URL` i `NEON_TEST_DATABASE_URL_UNPOOLED` na adresy wyłącznie testowej gałęzi Neon. Adresów produkcyjnych nie zapisuj w sekretach testów GitHub. Testy potrzebują też zmiennej `NEON_PRODUCTION_DATABASE_HOST` z samą nazwą hosta produkcyjnego Neon, bez danych logowania; służy wyłącznie do odrzucenia przypadkowego wskazania produkcji jako bazy testowej. Aktualizuj ją przy każdej zmianie endpointu bazy aplikacji.
 - W GitHub Actions **Secrets** ustaw `NEON_PRODUCTION_DATABASE_URL_UNPOOLED` na bezpośredni adres produkcyjnej bazy. Musi wskazywać tę samą bazę co `filippo-database-url` w GCP. GitHub weryfikuje host migracji, ale proces nie porównuje go z adresem aplikacji w GCP; aktualizuj obie konfiguracje razem.
@@ -100,7 +100,7 @@ Zmienne repozytorium:
 
 Po skonfigurowaniu GCP i zmiennych GitHub workflow musi zostać włączony do gałęzi `main`; dopiero push zawierający te pliki może uruchomić automatyzację. Sprawdź przebieg w zakładce **Actions** oraz dostęp do wdrożonej usługi swoim i nieuprawnionym kontem.
 
-Przed użyciem do codziennej nauki trzeba osobno dostosować generowanie w tle i stan przechowywany w pamięci do restartów i wielu instancji Cloud Run. Proces wdrożenia nie rozwiązuje jeszcze tych kwestii. Powrót do poprzedniego obrazu nie cofa zmian schematu bazy.
+Przed włączeniem zadań w tle skonfiguruj kolejkę, konta IAM, zmienne GitHub i harmonogram zgodnie z [instrukcją zadań w tle](docs/zadania-w-tle-gcp.md). Workflow aktualizuje obrazy istniejącej aplikacji oraz prywatnego workera; ich konfiguracja i uprawnienia pozostają w GCP. Po wdrożeniu sprawdź pełną ścieżkę i odzyskiwanie na swoim projekcie. Powrót do poprzedniego obrazu nie cofa zmian schematu bazy.
 
 Kod przeglądarki jest w `src/browser/*.ts`. `npm run build` kompiluje go do `dist/browser/*.js`, a Nest udostępnia wynik pod `/assets/`. `npm run start:dev` kompiluje skrypty przy starcie; po zmianie kodu przeglądarki uruchom to polecenie ponownie.
 

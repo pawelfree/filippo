@@ -74,3 +74,25 @@ test('verification persists results, limits repairs to three, detects edits and 
     await db.$disconnect(); await cleanupTestDatabase();
   }
 });
+
+test('an expired verification worker cannot save a late AI result', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const oldFetch = global.fetch; const oldKey = process.env.OPENAI_API_KEY; const oldModel = process.env.OPENAI_MODEL; const oldExercise = process.env.OPENAI_EXERCISE_MODEL;
+  process.env.OPENAI_API_KEY = 'test'; process.env.OPENAI_MODEL = 'test-model'; delete process.env.OPENAI_EXERCISE_MODEL;
+  try {
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    const exercise = await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content(sense.id)) } });
+    const job = await db.verificationJob.create({ data: { status: 'running', leaseToken: 'old', leaseUntil: new Date(Date.now() + 60_000) } });
+    global.fetch = (async () => {
+      await db.verificationJob.update({ where: { id: job.id }, data: { leaseUntil: new Date(0) } });
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ results: [{ id: exercise.id, verdict: 'ok', explanation: '' }] }) }), { status: 200 });
+    }) as typeof fetch;
+    const service = new ExerciseVerificationService(db as never, validator);
+    await assert.rejects(service.qualityBatch([exercise.id], { id: job.id, token: 'old' }), /przerwane/);
+    assert.equal(await db.exerciseVerification.findUnique({ where: { exerciseId: exercise.id } }), null);
+  } finally {
+    global.fetch = oldFetch;
+    for (const [key, value] of [['OPENAI_API_KEY', oldKey], ['OPENAI_MODEL', oldModel], ['OPENAI_EXERCISE_MODEL', oldExercise]] as const) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});

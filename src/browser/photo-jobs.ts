@@ -5,7 +5,7 @@
   const dialog = document.getElementById('photo-job-dialog') as HTMLDialogElement;
   const dialogItems = document.getElementById('photo-job-dialog-items')!;
   const dialogEmpty = document.getElementById('photo-job-dialog-empty')!;
-  const labels: Record<string, string> = { queued: 'W kolejce', running: 'Rozpoznawanie', ready: 'Gotowe', failed: 'Błąd' };
+  const labels: Record<string, string> = { starting: 'Rozpoczynanie', queued: 'W kolejce', running: 'Rozpoznawanie', ready: 'Gotowe', failed: 'Błąd' };
   let busy = false, previous = '', openedJobId = '';
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = ''): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); node.textContent = value; return node; };
   function render(entries: any[]) {

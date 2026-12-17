@@ -47,7 +47,17 @@ test('photo jobs store only response ID, resume independently and enqueue missin
     await worker.create({ image: 'data:image/jpeg;base64,YQ==', fileName: 'blad.jpg' });
     await worker.runNext();
     const failed = (await worker.list()).find((entry) => entry.fileName === 'blad.jpg');
-    assert.equal(failed?.status, 'failed'); assert.equal(failed?.errorMessage, 'Błąd rozpoznawania');
+    assert.equal(failed?.status, 'failed'); assert.equal(failed?.errorMessage, 'Nie udało się przetworzyć zdjęcia.');
     assert.equal('responseId' in failed!, false);
+    const interrupted = await db.photoRecognitionJob.create({ data: { fileName: 'przerwane.jpg', status: 'starting', createdAt: new Date(0) } });
+    await worker.runNext();
+    const recovered = await db.photoRecognitionJob.findUniqueOrThrow({ where: { id: interrupted.id } });
+    assert.equal(recovered.status, 'failed');
+    assert.equal(recovered.responseId, null);
+    assert.equal(recovered.errorMessage, 'Nie udało się przetworzyć zdjęcia.');
+    const rejected = new PhotoJobsService(db as any, { start: async () => { throw new Error('connection lost'); } } as any);
+    const failedStart = await rejected.create({ image: 'data:image/jpeg;base64,YQ==' });
+    assert.equal(failedStart.status, 'failed');
+    assert.equal((await db.photoRecognitionJob.findUniqueOrThrow({ where: { id: failedStart.id } })).errorMessage, 'Nie udało się przetworzyć zdjęcia.');
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });

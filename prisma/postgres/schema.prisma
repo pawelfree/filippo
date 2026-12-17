@@ -79,6 +79,9 @@ model ExerciseGenerationJob {
   assignmentId     String?  @unique
   lexicalSenseIdsJson String
   status           String   @default("queued")
+  responseId       String?
+  leaseToken       String?
+  leaseUntil       DateTime?
   failuresJson     String   @default("{}")
   processed        Int?     @default(0)
   total            Int      @default(1)
@@ -93,6 +96,8 @@ model BackgroundExerciseBatch {
   id                  String   @id @default(cuid())
   lexicalSenseIdsJson String
   responseId          String?
+  leaseToken          String?
+  leaseUntil          DateTime?
   status              String   @default("running")
   failuresJson        String   @default("{}")
   processed           Int      @default(0)
@@ -272,7 +277,7 @@ model RejectedLexicalSenseProposal {
 
 model PhotoRecognitionJob {
   id           String    @id @default(cuid())
-  responseId   String
+  responseId   String?
   fileName     String
   status       String
   resultJson   String?
@@ -281,6 +286,40 @@ model PhotoRecognitionJob {
   leaseUntil   DateTime?
   createdAt    DateTime  @default(now())
   completedAt  DateTime?
+
+  @@index([status, createdAt])
+}
+
+model TaskOutbox {
+  id            String   @id @default(cuid())
+  kind          String
+  jobId         String
+  stage         String
+  generation    Int      @default(0)
+  availableAt   DateTime @default(now())
+  status        String   @default("pending")
+  attempts      Int      @default(0)
+  leaseToken    String?
+  leaseUntil    DateTime?
+  publishedAt   DateTime?
+  lastError     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([kind, jobId, stage, generation])
+  @@index([status, availableAt])
+  @@index([kind, jobId, status])
+}
+
+model VerificationJob {
+  id          String   @id @default(cuid())
+  status      String   @default("queued")
+  leaseToken  String?
+  leaseUntil  DateTime?
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  completedAt DateTime?
 
   @@index([status, createdAt])
 }

@@ -1,6 +1,7 @@
 import { BadGatewayException, BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import type { Prisma } from '@prisma/client';
 import { EXERCISE_VALIDATOR, type ExerciseValidatorPort } from '../exercise-catalog/exercise-validator.port';
 import type { Exercise } from '../exercise-generation/exercise.types';
 import { parseJson } from '../shared/json';
@@ -22,6 +23,12 @@ const selectRecord = { id: true, position: true, contentJson: true, lexicalSense
 export class ExerciseVerificationService {
   constructor(@Inject(PrismaService) private readonly db: PrismaService,
     @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {}
+
+  private async fence(tx: Prisma.TransactionClient, guard?: { id: string; token: string }) {
+    if (!guard) return;
+    const owned = await tx.verificationJob.updateMany({ where: { id: guard.id, status: { in: ['running', 'stopping'] }, leaseToken: guard.token, leaseUntil: { gt: new Date() } }, data: { leaseUntil: new Date(Date.now() + 540_000) } });
+    if (!owned.count) throw new ConflictException('Zadanie weryfikacji zostało przerwane.');
+  }
 
   async coverage() {
     const senses = await this.db.lexicalSense.findMany({
@@ -70,7 +77,7 @@ export class ExerciseVerificationService {
     return { cleared: result.count };
   }
 
-  async qualityBatch(ids: unknown) {
+  async qualityBatch(ids: unknown, guard?: { id: string; token: string }) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 10 || ids.some((id) => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) throw new BadRequestException('Podaj od 1 do 10 różnych identyfikatorów ćwiczeń.');
     const records = await this.db.clozeExercise.findMany({ where: { id: { in: ids } },
       select: selectRecord });
@@ -83,6 +90,7 @@ export class ExerciseVerificationService {
     });
     const results = await this.review(exercises);
     await this.db.$transaction(async (tx) => {
+      await this.fence(tx, guard);
       for (const record of records) {
         const fresh = await tx.clozeExercise.findUnique({ where: { id: record.id }, select: selectRecord });
         if (!fresh || fingerprint(fresh) !== fingerprint(record) || fresh.verification?.updatedAt.getTime() !== record.verification?.updatedAt.getTime()) throw new ConflictException('Ćwiczenie lub wynik zmieniły się podczas weryfikacji.');
@@ -151,7 +159,7 @@ export class ExerciseVerificationService {
     return { deleted: true };
   }
 
-  async repair(id: string, hash: unknown) {
+  async repair(id: string, hash: unknown, guard?: { id: string; token: string }) {
     const record = await this.record(id, hash);
     if (await this.db.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki. Zakończ je przed poprawą.');
     const existing = record.verification?.contentHash === hash ? record.verification : null;
@@ -162,6 +170,7 @@ export class ExerciseVerificationService {
     if (!key) throw new BadGatewayException('Brak konfiguracji OPENAI_API_KEY na serwerze.');
     const model = openAiModel(true);
     const saved = await this.db.$transaction(async (tx) => {
+      await this.fence(tx, guard);
       const fresh = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
       if (!fresh || fingerprint(fresh) !== hash || fresh.verification?.updatedAt.getTime() !== record.verification?.updatedAt.getTime()) throw new ConflictException('Ćwiczenie lub wynik zmieniły się.');
       if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki.');
@@ -180,11 +189,15 @@ export class ExerciseVerificationService {
     const candidate = decoded?.results.length === 1 && decoded.results[0].lexical_sense_id === record.lexicalSenseId && decoded.results[0].slots.length === 1 && decoded.results[0].slots[0].position === record.position ? decoded.results[0].slots[0].exercise : undefined;
     const content = candidate ? splitMultiwordGaps(candidate) : null;
     if (!content || content.exercise_id !== original.exercise_id || !this.validator.valid(content, record.lexicalSenseId, record.position)) {
-      await this.db.exerciseVerification.updateMany({ where: { exerciseId: id, contentHash: hash as string, repairAttempts: saved.repairAttempts }, data: { explanation: 'Propozycja AI nie przeszła kontroli struktury lub celu gramatycznego.' } });
+      await this.db.$transaction(async (tx) => {
+        await this.fence(tx, guard);
+        await tx.exerciseVerification.updateMany({ where: { exerciseId: id, contentHash: hash as string, repairAttempts: saved.repairAttempts }, data: { explanation: 'Propozycja AI nie przeszła kontroli struktury lub celu gramatycznego.' } });
+      });
       return { status: 'problem', attempts: saved.repairAttempts };
     }
     const [review] = await this.review([{ id, ...record.lexicalSense, sentences_it: textOf(content), sentence_pl: content.sentence_pl }]);
     await this.db.$transaction(async (tx) => {
+      await this.fence(tx, guard);
       const fresh = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
       if (!fresh || fingerprint(fresh) !== hash || fresh.verification?.repairAttempts !== saved.repairAttempts) throw new ConflictException('Ćwiczenie zmieniło się podczas poprawiania.');
       if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie zostało przydzielone do nauki podczas poprawiania.');

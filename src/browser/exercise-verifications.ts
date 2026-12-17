@@ -5,8 +5,10 @@
   const result = document.getElementById('exercise-verification-result')!;
   const error = document.getElementById('exercise-verification-error')!;
   const base = '/api/administration/verifications/exercise-quality';
-  let stopped = false;
   let busy = false;
+  let jobPoll: ReturnType<typeof setTimeout> | undefined;
+  let readingJob = false;
+  let jobRefreshRequested = false;
   let clearingRepaired = false;
   const activeItems = new Map<string, string>();
   let latestRefresh = 0;
@@ -116,30 +118,37 @@
     } catch (cause) { try { await refresh(); } catch {} showError(cause); }
     finally { activeItems.delete(item.id); try { await refresh(); } catch {} }
   }
-  stop.addEventListener('click', () => { stopped = true; stop.disabled = true; stop.textContent = 'Zatrzymywanie po bieżącym kroku…'; });
+  async function syncJob() {
+    if (readingJob) { jobRefreshRequested = true; return; }
+    readingJob = true;
+    try {
+      const job = await request(`${base}/job`);
+      const active = job && ['queued', 'running', 'stopping'].includes(job.status);
+      lock(!!active); stop.hidden = !active; stop.disabled = job?.status === 'stopping';
+      stop.textContent = job?.status === 'stopping' ? 'Zatrzymywanie po bieżącym kroku…' : 'Zatrzymaj po bieżącym kroku';
+      if (qualityView) await refresh(active ? 'Weryfikacja w toku' : job?.status === 'stopped' ? 'Zatrzymano weryfikację' : job?.status === 'ready' ? 'Weryfikacja zakończona' : 'Wyniki weryfikacji');
+      if (job?.status === 'failed') showError(new Error(job.error || 'Nie udało się zakończyć weryfikacji.'));
+    } catch (cause) { showError(cause); }
+    finally {
+      readingJob = false;
+      if (jobPoll) clearTimeout(jobPoll);
+      if (jobRefreshRequested) { jobRefreshRequested = false; void syncJob(); }
+      else jobPoll = setTimeout(() => { if (!document.hidden) void syncJob(); }, 5000);
+    }
+  }
+  stop.addEventListener('click', () => { void (async () => {
+    stop.disabled = true; stop.textContent = 'Zatrzymywanie po bieżącym kroku…';
+    try { await post(`${base}/job/stop`, {}); await syncJob(); } catch (cause) { showError(cause); stop.disabled = false; }
+  })(); });
   quality.addEventListener('click', () => { void (async () => {
     if (busy) return;
     qualityView = true;
-    lock(true); clearError(); stopped = false; stop.hidden = false; stop.disabled = false; stop.textContent = 'Zatrzymaj po bieżącym kroku'; result.textContent = 'Sprawdzanie struktury ćwiczeń…';
+    lock(true); clearError(); result.textContent = 'Uruchamianie weryfikacji…';
     try {
-      let data = await refresh('Weryfikacja w toku');
-      while (!stopped) {
-        const item = [...data.invalid, ...data.findings].find((entry: any) => entry.attempts < 3 && !activeItems.has(entry.id));
-        if (item) {
-          activeItems.set(item.id, 'repair');
-          render(data, 'Automatyczna poprawa w toku');
-          try { await post(`${base}/${encodeURIComponent(item.id)}/repair`, { hash: item.hash }); }
-          finally { activeItems.delete(item.id); }
-        } else {
-          const ids = data.ids.filter((id: string) => !activeItems.has(id)).slice(0, 10);
-          if (!ids.length) break;
-          await post(base, { ids });
-        }
-        data = await refresh(stopped ? 'Zatrzymano weryfikację' : 'Weryfikacja w toku');
-      }
-      await refresh(stopped ? 'Zatrzymano weryfikację' : 'Weryfikacja zakończona');
-    } catch (cause) { try { await refresh('Weryfikacja przerwana'); } catch {} showError(cause); }
-    finally { stop.hidden = true; lock(false); try { await refresh(stopped ? 'Zatrzymano weryfikację' : 'Wyniki weryfikacji'); } catch {} }
+      await post(`${base}/job/start`, {});
+      await syncJob();
+    } catch (cause) { lock(false); showError(cause); }
   })(); });
-  void refresh().catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncJob(); });
+  void syncJob();
 })();

@@ -24,10 +24,7 @@ import { GENERATION_CONTEXT, type GenerationContextPort } from './exercise-gener
 import { ExerciseGenerator } from './exercise-generation/openai-exercise-generator';
 import { EXERCISE_JOB_STORE } from './exercise-generation/exercise-job-store.port';
 import { PrismaExerciseJobStore } from './cloze/prisma-exercise-job-store';
-import { EXERCISE_JOB_RUNNER } from './exercise-generation/exercise-job-runner.port';
 import { ExerciseGenerationWorker } from './exercise-generation/exercise-generation.worker';
-import { BackgroundExerciseWorker } from './exercise-generation/background-exercise.worker';
-import { BACKGROUND_BATCH_STORE } from './exercise-generation/background-batch-store.port';
 import { PrismaBackgroundBatchStore } from './exercise-generation/prisma-background-batch-store';
 import { EXERCISE_GENERATOR } from './exercise-generation/exercise-generator.port';
 import { PrismaService } from './database/prisma.service';
@@ -71,6 +68,7 @@ import { TodayController } from './today/today.controller';
 import { TodayService } from './today/today.service';
 import { ExerciseVerificationController } from './verification/exercise-verification.controller';
 import { ExerciseVerificationService } from './verification/exercise-verification.service';
+import { VerificationJobService } from './verification/verification-job.service';
 
 @Module({ controllers: [TaxonomyController], providers: [TaxonomyService, { provide: GRAMMAR_TAXONOMY, useExisting: TaxonomyService }], exports: [GRAMMAR_TAXONOMY] })
 export class TaxonomyModule {}
@@ -78,9 +76,9 @@ export class TaxonomyModule {}
 export class ProfileModule {}
 @Module({ providers: [PrismaMeaningCatalog, { provide: MEANING_CATALOG, useExisting: PrismaMeaningCatalog }], exports: [MEANING_CATALOG] })
 export class MeaningCatalogModule {}
-@Module({ imports: [MeaningCatalogModule], providers: [MeaningGenerationWorker, PrismaMeaningJobStore, PrismaMeaningResultLog, { provide: MEANING_RESULT_LOG, useExisting: PrismaMeaningResultLog }, { provide: MEANING_JOB_STORE, useExisting: PrismaMeaningJobStore }, { provide: MEANING_GENERATOR, useFactory: (catalog: MeaningCatalogPort, log: MeaningResultLogPort) => new OpenAiMeaningGenerator(catalog, log), inject: [MEANING_CATALOG, MEANING_RESULT_LOG] }], exports: [MEANING_JOB_STORE, MEANING_GENERATOR] })
+@Module({ imports: [MeaningCatalogModule], providers: [MeaningGenerationWorker, PrismaMeaningJobStore, PrismaMeaningResultLog, { provide: MEANING_RESULT_LOG, useExisting: PrismaMeaningResultLog }, { provide: MEANING_JOB_STORE, useExisting: PrismaMeaningJobStore }, { provide: MEANING_GENERATOR, useFactory: (catalog: MeaningCatalogPort, log: MeaningResultLogPort) => new OpenAiMeaningGenerator(catalog, log), inject: [MEANING_CATALOG, MEANING_RESULT_LOG] }], exports: [MEANING_JOB_STORE, MEANING_GENERATOR, MeaningGenerationWorker] })
 export class MeaningGenerationModule {}
-@Module({ imports: [MeaningCatalogModule, MeaningGenerationModule], controllers: [LexicalSensesController], providers: [LexicalSensesService, PhotoRecognitionService, PhotoJobsService], exports: [MeaningCatalogModule] })
+@Module({ imports: [MeaningCatalogModule, MeaningGenerationModule], controllers: [LexicalSensesController], providers: [LexicalSensesService, PhotoRecognitionService, PhotoJobsService], exports: [MeaningCatalogModule, MeaningGenerationModule, PhotoJobsService] })
 export class VocabularyModule {}
 @Module({ imports: [MeaningCatalogModule], controllers: [ExerciseGenerationInputController], providers: [ExerciseGenerationInputService, { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService }], exports: [EXERCISE_INPUT] })
 export class ExerciseInputModule {}
@@ -94,7 +92,7 @@ export class StudyModule {}
 export class ProgressModule {}
 @Module({ imports: [ExerciseInputModule, ProfileModule, ExerciseCatalogModule], providers: [{ provide: EXERCISE_GENERATOR, useFactory: (input: ExerciseInputPort, source: GenerationContextPort, validator: ExerciseValidatorPort) => new ExerciseGenerator(input, source, validator), inject: [EXERCISE_INPUT, GENERATION_CONTEXT, EXERCISE_VALIDATOR] }], exports: [EXERCISE_GENERATOR] })
 export class ExerciseGenerationModule {}
-@Module({ imports: [ExerciseGenerationModule, ExerciseCatalogModule, ExerciseInputModule], providers: [ExerciseGenerationWorker, BackgroundExerciseWorker, PrismaBackgroundBatchStore, { provide: BACKGROUND_BATCH_STORE, useExisting: PrismaBackgroundBatchStore }, { provide: EXERCISE_JOB_RUNNER, useExisting: ExerciseGenerationWorker }, PrismaExerciseJobStore, { provide: EXERCISE_JOB_STORE, useExisting: PrismaExerciseJobStore }], exports: [EXERCISE_JOB_RUNNER] })
+@Module({ imports: [ExerciseGenerationModule, ExerciseCatalogModule, ExerciseInputModule], providers: [ExerciseGenerationWorker, PrismaBackgroundBatchStore, PrismaExerciseJobStore, { provide: EXERCISE_JOB_STORE, useExisting: PrismaExerciseJobStore }], exports: [ExerciseGenerationWorker, PrismaBackgroundBatchStore, ExerciseGenerationModule] })
 export class ExerciseJobsModule {}
 @Module({ providers: [DefaultAnswerEvaluator, { provide: ANSWER_EVALUATOR, useExisting: DefaultAnswerEvaluator }], exports: [ANSWER_EVALUATOR] })
 export class AnswerEvaluationModule {}
@@ -103,5 +101,5 @@ export class ClozeModule {}
 @Module({ imports: [StudyModule, ClozeModule, MeaningCatalogModule], controllers: [TodayController], providers: [TodayService] })
 export class TodayModule {}
 
-@Module({ imports: [ExerciseCatalogModule], controllers: [ExerciseVerificationController], providers: [ExerciseVerificationService] })
+@Module({ imports: [ExerciseCatalogModule], controllers: [ExerciseVerificationController], providers: [ExerciseVerificationService, VerificationJobService], exports: [VerificationJobService] })
 export class VerificationModule {}

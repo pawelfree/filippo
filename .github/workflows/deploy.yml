@@ -56,14 +56,10 @@ jobs:
       build_id: ${{ steps.image.outputs.build_id }}
     env:
       DEPLOY_PROJECT_ID: '${{ vars.GCP_PROJECT_ID }}'
-      DEPLOY_PROJECT_NUMBER: '${{ vars.GCP_PROJECT_NUMBER }}'
       DEPLOY_REGION: "${{ vars.GCP_REGION || 'europe-west1' }}"
       DEPLOY_SERVICE: "${{ vars.GCP_CLOUD_RUN_SERVICE || 'filippo' }}"
       DEPLOY_REPOSITORY: "${{ vars.GCP_ARTIFACT_REPOSITORY || 'filippo' }}"
-      DEPLOY_SERVICE_ACCOUNT: '${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}'
       DEPLOY_BUILD_ID: '${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}'
-      DATABASE_URL_SECRET: filippo-database-url
-      OPENAI_API_KEY_SECRET: filippo-openai-api-key
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -125,14 +121,10 @@ jobs:
       id-token: write
     env:
       DEPLOY_PROJECT_ID: '${{ vars.GCP_PROJECT_ID }}'
-      DEPLOY_PROJECT_NUMBER: '${{ vars.GCP_PROJECT_NUMBER }}'
       DEPLOY_REGION: "${{ vars.GCP_REGION || 'europe-west1' }}"
       DEPLOY_SERVICE: "${{ vars.GCP_CLOUD_RUN_SERVICE || 'filippo' }}"
       DEPLOY_REPOSITORY: "${{ vars.GCP_ARTIFACT_REPOSITORY || 'filippo' }}"
-      DEPLOY_SERVICE_ACCOUNT: '${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}'
       DEPLOY_BUILD_ID: '${{ needs.build.outputs.build_id }}'
-      DATABASE_URL_SECRET: filippo-database-url
-      OPENAI_API_KEY_SECRET: filippo-openai-api-key
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

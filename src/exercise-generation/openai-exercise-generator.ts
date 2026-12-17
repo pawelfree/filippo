@@ -12,7 +12,8 @@ import type { GenerationContextPort } from './generation-context.port';
 import type { Exercise, GenerationResult } from './exercise.types';
 import { structuredExerciseSchema, decodeStructuredResult } from './structured-output';
 import { splitMultiwordGaps } from './split-multiword-gaps';
-import { BackgroundResponseUnavailable, type ExerciseGenerationResume } from './exercise-generator.port';
+import { BackgroundResponsePending, BackgroundResponseRetryable, BackgroundResponseUnavailable, type ExerciseGenerationResume } from './exercise-generator.port';
+import { retryAfterMs } from '../background-tasks/retry-after';
 export type { Exercise, GenerationResult } from './exercise.types';
 
 const root = join(process.cwd(), '.ai/docs/generate-lexical-exercises');
@@ -76,12 +77,13 @@ export class ExerciseGenerator {
       if (!response.ok) {
         if (isResume && response.status === 404) throw new BackgroundResponseUnavailable('Nie można odzyskać wcześniejszego zlecenia OpenAI.');
         const code = typeof body?.error?.code === 'string' ? body.error.code : undefined;
+        if (isResume && (response.status >= 500 || (response.status === 429 && (code === 'rate_limit_exceeded' || code === undefined)))) throw new BackgroundResponseRetryable('OpenAI chwilowo nie udostępnia wyniku.', retryAfterMs(response.headers.get('retry-after')));
         console.error('[Cloze generation API failure]', { lexicalSenseIds: ids, status: response.status, code });
         throw openAiGenerationFailure(response.status, body);
       }
       return body;
     };
-    let raw: { id?: string; status?: string; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> } = resume?.responseId
+    const raw: { id?: string; status?: string; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> } = resume?.responseId
       ? await request(`${url}/${encodeURIComponent(resume.responseId)}`, { headers, signal: AbortSignal.timeout(30_000) }, true)
       : await request(url, {
         method: 'POST', headers,
@@ -89,18 +91,9 @@ export class ExerciseGenerator {
         signal: AbortSignal.timeout(60_000),
       });
     if (!resume?.responseId && raw.id && resume?.onResponseId) await resume.onResponseId(raw.id);
-    const deadline = Date.now() + 15 * 60_000;
-    let pollFailures = 0;
-    while (raw.status === 'queued' || raw.status === 'in_progress') {
-      if (!raw.id) throw new BadGatewayException('OpenAI nie podało identyfikatora generowania.');
-      if (Date.now() >= deadline) throw new BadGatewayException('OpenAI nie zakończyło generowania w ciągu 15 minut.');
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      try {
-        raw = await request(`${url}/${encodeURIComponent(raw.id)}`, { headers, signal: AbortSignal.timeout(30_000) }, true);
-        pollFailures = 0;
-      } catch (error) {
-        if (!(error instanceof BadGatewayException) || ++pollFailures >= 3) throw error;
-      }
+    if (raw.status === 'queued' || raw.status === 'in_progress') {
+      if (!raw.id && !resume?.responseId) throw new BadGatewayException('OpenAI nie podało identyfikatora generowania.');
+      throw new BackgroundResponsePending();
     }
     if (raw.status === 'incomplete') throw new BackgroundResponseUnavailable(raw.incomplete_details?.reason === 'max_output_tokens' ? 'OpenAI przerwało generowanie po osiągnięciu limitu długości odpowiedzi.' : 'OpenAI zwróciło niepełną odpowiedź.');
     if (raw.status !== 'completed') throw new BackgroundResponseUnavailable(`OpenAI zakończyło generowanie stanem: ${raw.status || 'nieznany'}.`);

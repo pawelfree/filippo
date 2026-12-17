@@ -16,33 +16,39 @@ async function run(options: { validationOnly?: boolean; overrides?: Record<strin
   try {
     const log = join(dir, 'calls');
     const fake = join(dir, 'gcloud');
-    await writeFile(fake, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GCLOUD_CALL_LOG"\n', { mode: 0o755 });
+    await writeFile(fake, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GCLOUD_CALL_LOG"\nif [[ "${FAIL_WORKER:-}" == 1 && "$1" == run && "$2" == services && "$3" == describe && "$4" == *-worker ]]; then exit 1; fi\n', { mode: 0o755 });
     const result = spawnSync('bash', ['scripts/deploy-gcp.sh', ...(options.validationOnly ? ['--validate-only'] : [])], { encoding: 'utf8', env: { ...process.env, ...env, ...options.overrides, PATH: `${dir}:${process.env.PATH}`, GCLOUD_CALL_LOG: log } });
     const calls = await readFile(log, 'utf8').catch(() => '');
     return { result, calls: calls.trim().split('\n').filter(Boolean) };
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-test('GCP deploys a protected image without running migrations', async () => {
+test('GCP updates only the image of existing worker and application', async () => {
   const { result, calls } = await run();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls.length, 3);
-  assert.match(calls[0], /^run deploy filippo /);
-  assert.match(calls[0], /--no-allow-unauthenticated --invoker-iam-check --iap/);
-  assert.match(calls[0], /filippo:build-123/);
-  assert.match(calls[0], /--remove-secrets=DATABASE_URL_UNPOOLED/);
-  assert.doesNotMatch(calls[0], /DATABASE_URL_UNPOOLED=[^ ]+:latest/);
-  assert.match(calls[1], /^run services add-iam-policy-binding filippo /);
-  assert.match(calls[2], /^run services describe filippo /);
+  assert.equal(calls.length, 4);
+  assert.match(calls[0], /^run services describe filippo-worker /);
+  assert.match(calls[1], /^run services update filippo-worker /);
+  assert.match(calls[2], /^run services update filippo /);
+  assert.match(calls[3], /^run services describe filippo /);
+  for (const call of [calls[1], calls[2]]) {
+    assert.match(call, /--image=europe-west1-docker.pkg.dev\/test-project\/filippo\/filippo:build-123/);
+    assert.doesNotMatch(call, /--(?:update-env-vars|set-env-vars|update-secrets|service-account|command|args|iap|allow-unauthenticated)/);
+  }
+  assert.equal(calls.some(call => /iam-policy-binding|tasks queues/.test(call)), false);
 });
 
-test('GCP deployment stops when configuration is invalid', async () => {
-  const invalid = await run({ overrides: { DEPLOY_SERVICE_ACCOUNT: '' } });
+test('GCP deployment stops when worker or configuration is missing', async () => {
+  const invalid = await run({ overrides: { DEPLOY_SERVICE: '' } });
   assert.notEqual(invalid.result.status, 0);
   assert.equal(invalid.calls.length, 0);
   const preflight = await run({ validationOnly: true });
   assert.equal(preflight.result.status, 0);
   assert.equal(preflight.calls.length, 0);
+  const missingWorker = await run({ overrides: { FAIL_WORKER: '1' } });
+  assert.notEqual(missingWorker.result.status, 0);
+  assert.equal(missingWorker.calls.length, 1);
+  assert.match(missingWorker.calls[0], /^run services describe filippo-worker /);
 });
 
 test('database preflight rejects a host not checked during tests', () => {

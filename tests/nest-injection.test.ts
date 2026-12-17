@@ -18,7 +18,6 @@ import { CLOZE_RESET } from '../src/cloze/cloze-reset.port';
 import { STUDY_SELECTION } from '../src/study/study-selection.port';
 import { STUDY_AVAILABILITY } from '../src/study/study-availability.port';
 import { REVIEW_SCHEDULER } from '../src/review-scheduler/review-scheduler.port';
-import { EXERCISE_JOB_RUNNER } from '../src/exercise-generation/exercise-job-runner.port';
 import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-generation.worker';
 import { EXERCISE_VALIDATOR } from '../src/exercise-catalog/exercise-validator.port';
 import { EXERCISE_CATALOG } from '../src/exercise-catalog/exercise-catalog.port';

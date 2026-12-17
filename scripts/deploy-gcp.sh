@@ -1,34 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-required=(DEPLOY_PROJECT_ID DEPLOY_PROJECT_NUMBER DEPLOY_REGION DEPLOY_SERVICE DEPLOY_REPOSITORY DEPLOY_SERVICE_ACCOUNT DEPLOY_BUILD_ID DATABASE_URL_SECRET OPENAI_API_KEY_SECRET)
+required=(DEPLOY_PROJECT_ID DEPLOY_REGION DEPLOY_SERVICE DEPLOY_REPOSITORY DEPLOY_BUILD_ID)
 for variable in "${required[@]}"; do
   if [[ -z "${!variable:-}" ]]; then printf 'Brak wymaganej konfiguracji: %s\n' "$variable" >&2; exit 1; fi
-done
-# These values become GCP resource names and gcloud flags, never shell commands.
-for variable in DEPLOY_PROJECT_ID DEPLOY_REGION DEPLOY_SERVICE DEPLOY_REPOSITORY DEPLOY_BUILD_ID DATABASE_URL_SECRET OPENAI_API_KEY_SECRET; do
   if [[ ! "${!variable}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then printf 'Niepoprawna konfiguracja: %s\n' "$variable" >&2; exit 1; fi
 done
-if [[ ! "$DEPLOY_PROJECT_NUMBER" =~ ^[0-9]+$ || ! "$DEPLOY_SERVICE_ACCOUNT" =~ ^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.iam\.gserviceaccount\.com$ || ${#DEPLOY_SERVICE} -gt 48 ]]; then
-  printf 'Niepoprawny numer projektu, konto usługi lub nazwa usługi.\n' >&2; exit 1
-fi
+worker="${DEPLOY_SERVICE}-worker"
+if [[ ${#worker} -gt 49 || ! "$worker" =~ ^[a-z][a-z0-9-]*[a-z0-9]$ ]]; then printf 'Niepoprawna nazwa usługi workera.\n' >&2; exit 1; fi
 if [[ "${1:-}" == '--validate-only' ]]; then exit 0; fi
 if [[ $# -ne 0 ]]; then printf 'Nieznany argument.\n' >&2; exit 1; fi
 
 image="${DEPLOY_REGION}-docker.pkg.dev/${DEPLOY_PROJECT_ID}/${DEPLOY_REPOSITORY}/${DEPLOY_SERVICE}:${DEPLOY_BUILD_ID}"
-db_secrets="DATABASE_URL=${DATABASE_URL_SECRET}:latest"
-
-gcloud run deploy "$DEPLOY_SERVICE" \
-  --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" --image="$image" \
-  --service-account="$DEPLOY_SERVICE_ACCOUNT" --no-allow-unauthenticated --invoker-iam-check --iap \
-  --update-secrets="${db_secrets},OPENAI_API_KEY=${OPENAI_API_KEY_SECRET}:latest" \
-  --remove-secrets=DATABASE_URL_UNPOOLED \
-  --update-env-vars=TZ=Europe/Warsaw
-
-gcloud run services add-iam-policy-binding "$DEPLOY_SERVICE" \
-  --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" \
-  --member="serviceAccount:service-${DEPLOY_PROJECT_NUMBER}@gcp-sa-iap.iam.gserviceaccount.com" \
-  --role=roles/run.invoker --quiet
-
-gcloud run services describe "$DEPLOY_SERVICE" --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" \
-  --format='value(status.url)'
+# Both services and their environment, command, secrets, IAM and scaling are configured in GCP.
+# Refuse to update the app if the private worker has not been created yet.
+gcloud run services describe "$worker" --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" --format='value(status.url)' >/dev/null
+gcloud run services update "$worker" --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" --image="$image"
+gcloud run services update "$DEPLOY_SERVICE" --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" --image="$image"
+gcloud run services describe "$DEPLOY_SERVICE" --project="$DEPLOY_PROJECT_ID" --region="$DEPLOY_REGION" --format='value(status.url)'

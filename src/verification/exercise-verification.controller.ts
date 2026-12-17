@@ -1,9 +1,13 @@
 import { Body, Controller, Get, Inject, Param, Post } from '@nestjs/common';
 import { ExerciseVerificationService } from './exercise-verification.service';
+import { VerificationJobService } from './verification-job.service';
 
 @Controller('api/administration/verifications')
 export class ExerciseVerificationController {
-  constructor(@Inject(ExerciseVerificationService) private readonly verification: ExerciseVerificationService) {}
+  constructor(@Inject(ExerciseVerificationService) private readonly verification: ExerciseVerificationService, @Inject(VerificationJobService) private readonly jobs: VerificationJobService) {}
+  @Get('exercise-quality/job') async currentJob() { return await this.jobs.current() ?? { status: 'idle' }; }
+  @Post('exercise-quality/job/start') startJob() { return this.jobs.start(); }
+  @Post('exercise-quality/job/stop') async stopJob() { return await this.jobs.stop() ?? { status: 'idle' }; }
   @Get('exercise-coverage') coverage() { return this.verification.coverage(); }
   @Get('exercise-quality') qualityInventory() { return this.verification.qualityInventory(); }
   @Post('exercise-quality') qualityBatch(@Body() body: { ids?: unknown }) { return this.verification.qualityBatch(body?.ids); }

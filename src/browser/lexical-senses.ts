@@ -171,11 +171,11 @@ photoButton.addEventListener('click', async () => {
   try {
     for (const [index, file] of files.entries()) {
       photoProgress.textContent = `Wysyłanie zdjęcia ${index + 1} z ${files.length}…`;
-      try { await post('/api/lexical-senses/photo-jobs', { image: await photoData(file), fileName: file.name }); submitted += 1; }
+      try { const job = await post('/api/lexical-senses/photo-jobs', { image: await photoData(file), fileName: file.name }); if (job?.status !== 'queued') throw new Error('Nie udało się przetworzyć zdjęcia.'); submitted += 1; }
       catch { failed.push(file.name); }
     }
-    photoProgress.textContent = `Przekazano ${submitted} ${submitted === 1 ? 'zdjęcie' : 'zdjęć'} do rozpoznania. Jeśli aplikacja przestanie działać, odbiór wyniku może zostać wstrzymany.`;
-    if (failed.length) photoResult.append(element('p', 'govuk-error-message', `Nie udało się wysłać: ${failed.join(', ')}.`));
+    photoProgress.textContent = `Przekazano ${submitted} ${submitted === 1 ? 'zdjęcie' : 'zdjęć'} do rozpoznania. Stan jest dostępny w administracji.`;
+    if (failed.length) photoResult.append(element('p', 'govuk-error-message', `Nie udało się przetworzyć: ${failed.join(', ')}.`));
     if (submitted) { const link = element('a', 'govuk-link', 'Zobacz stan rozpoznawania w administracji'); link.href = '/cloze-generation.html#photo-history'; photoResult.append(link); }
   } finally { photoRunning = false; photoButton.disabled = false; photoInput.disabled = false; }
 });

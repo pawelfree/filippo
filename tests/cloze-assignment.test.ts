@@ -304,16 +304,14 @@ test('reset during generation cancels the job and never writes its result', asyn
   assert.equal(job.assignmentId, null);
 }));
 
-test('restarting a worker marks interrupted generation as failed but retains queued work', async () => database(async (prisma) => {
+test('an expired interrupted generation fails without disturbing queued work', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
-  const { service, store } = services(prisma, {});
-  const first = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'preparing', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]) } } } });
-  const job = await prisma.exerciseGenerationJob.findUniqueOrThrow({ where: { assignmentId: first.id } });
-  await prisma.exerciseGenerationJob.update({ where: { id: job.id }, data: { status: 'running' } });
+  const { store } = services(prisma, {});
+  const first = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'preparing', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]), status: 'running', leaseUntil: new Date(0) } } } });
+  const firstJob = await prisma.exerciseGenerationJob.findUniqueOrThrow({ where: { assignmentId: first.id } });
   const second = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'preparing', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]) } } } });
-  await store.restart();
-  assert.equal((await service.get(first.id)).finished, true);
-  assert.equal((await service.get(second.id)).finished, true);
+  assert.equal(await store.claimNext(firstJob.id), null);
+  assert.equal((await prisma.exerciseGenerationJob.findUniqueOrThrow({ where: { id: firstJob.id } })).status, 'failed');
   assert.equal((await store.claimNext())?.assignmentId, second.id);
 }));
 

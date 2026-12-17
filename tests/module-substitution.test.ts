@@ -17,7 +17,6 @@ import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-ge
 import { MeaningGenerationWorker } from '../src/meaning-generation/meaning-generation.worker';
 import { prismaTransaction, prismaUnitOfWork } from '../src/transactions/prisma-unit-of-work';
 import { EXERCISE_JOB_STORE } from '../src/exercise-generation/exercise-job-store.port';
-import { EXERCISE_JOB_RUNNER } from '../src/exercise-generation/exercise-job-runner.port';
 import { EXERCISE_CATALOG } from '../src/exercise-catalog/exercise-catalog.port';
 import { EXERCISE_GENERATOR } from '../src/exercise-generation/exercise-generator.port';
 import { EXERCISE_VALIDATOR } from '../src/exercise-catalog/exercise-validator.port';
@@ -136,9 +135,7 @@ const validatorCalls: string[] = [];
 const meaningFailures: string[] = [];
 @Module({ providers: [
   ExerciseGenerationWorker, MeaningGenerationWorker,
-  { provide: EXERCISE_JOB_RUNNER, useExisting: ExerciseGenerationWorker },
   { provide: EXERCISE_JOB_STORE, useValue: {
-    restart: async () => {},
     claimNext: async () => { if (!runExercise) return null; runExercise = false; return { id: 'alternate-exercise', assignmentId: 'a1', lexicalSenseId: 's1', kind: 'new', createdAt: new Date() }; },
     complete: async (id: string, apply: (unit: object) => Promise<unknown>) => { await apply({}); exerciseCompletions.push(id); return true; },
   } },
@@ -146,7 +143,6 @@ const meaningFailures: string[] = [];
   { provide: EXERCISE_GENERATOR, useValue: { generate: async () => ({ results: [{ lexical_sense_id: 's1', slots: [{ position: 1, exercise: { exercise_id: 'new' } }] }] }) } },
   { provide: EXERCISE_VALIDATOR, useValue: { valid: (exercise: { exercise_id?: string }, id: string) => { validatorCalls.push(id); return !!exercise.exercise_id; } } },
   { provide: MEANING_JOB_STORE, useValue: {
-    restart: async () => {},
     claimNext: async () => { if (!runMeaning) return null; runMeaning = false; return { id: 'alternate-meaning', items: ['tregua'] }; },
     fail: async (_id: string, reason: string) => { meaningFailures.push(reason); },
   } },
@@ -158,7 +154,7 @@ test('Nest workers use substituted stores and propagate generator failure', asyn
   const app = await NestFactory.createApplicationContext(AlternateWorkers, { logger: false });
   try {
     runExercise = true;
-    await app.get<{ runNext(): Promise<void> }>(EXERCISE_JOB_RUNNER).runNext();
+    await app.get(ExerciseGenerationWorker).runNext();
     runMeaning = true;
     await (app.get(MeaningGenerationWorker) as unknown as { runNextJob(): Promise<void> }).runNextJob();
     assert.deepEqual(exerciseCompletions, ['alternate-exercise']);

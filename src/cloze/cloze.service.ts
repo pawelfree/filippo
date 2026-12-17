@@ -13,6 +13,9 @@ import type { Exercise } from '../exercise-generation/exercise.types';
 import { ANSWER_EVALUATOR, type AnswerEvaluatorPort } from '../answer-evaluation/answer-evaluator.port';
 import { ReviewGrade as Rating } from '../shared/review-rating';
 import type { ClozeAssignmentPort, ClozeAnswerInput } from './cloze-assignment.port';
+import { randomUUID } from 'node:crypto';
+import { enqueueTask } from '../background-tasks/task-outbox';
+import { publishPending } from '../background-tasks/publish-pending';
 
 function pickExercise(valid: ExerciseRecord[], used: string[], last: { exerciseId: string; reviewedAt: Date; successfulDays: number } | null, kind: string, at: Date) {
   const current = last && valid.find((row) => row.id === last.exerciseId);
@@ -130,8 +133,10 @@ export class ClozeService implements ClozeAssignmentPort {
       if (!assignment || !assignment.generationJob) throw new NotFoundException('Nie znaleziono zlecenia.');
       if (assignment.status !== 'failed') throw new ConflictException('Nie można ponowić tego zlecenia.');
       await tx.clozeAssignment.update({ where: { id }, data: { status: 'preparing' } });
-      await tx.exerciseGenerationJob.update({ where: { id: assignment.generationJob.id }, data: { status: 'queued', failuresJson: '{}', processed: 0 } });
+      await tx.exerciseGenerationJob.update({ where: { id: assignment.generationJob.id }, data: { status: 'queued', failuresJson: '{}', processed: 0, responseId: null, leaseToken: null, leaseUntil: null } });
+      await enqueueTask(tx, 'exercise', assignment.generationJob.id, `retry-${randomUUID()}`);
     });
+    await publishPending(this.prisma);
     return this.get(id);
   }
   async generationJobs() {

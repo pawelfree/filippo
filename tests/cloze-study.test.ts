@@ -192,7 +192,7 @@ test('multiword splitting preserves existing IDs and refuses ambiguous gap mappi
   assert.equal(splitMultiwordGaps(item), item);
 });
 
-test('cloze generation retrieves a completed background response before validating exercises', async () => {
+test('cloze generation resumes a pending response without keeping the request open', async () => {
   const oldFetch = globalThis.fetch;
   const oldKey = process.env.OPENAI_API_KEY;
   const oldInfo = console.info;
@@ -215,7 +215,11 @@ test('cloze generation retrieves a completed background response before validati
   try {
     const input = { prepare: async () => ({ lexical_senses: [{ id, lexical_item_it: 'tregua' }] }) };
     const service = new ExerciseGenerator(input as never, new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never), new ExerciseContentValidator());
-    const result = await service.generate([id]);
+    let responseId = '';
+    await assert.rejects(() => service.generate([id], { onResponseId: async value => { responseId = value; } }), { name: 'Error' });
+    assert.equal(responseId, 'resp-test');
+    await assert.rejects(() => service.generate([id], { responseId }));
+    const result = await service.generate([id], { responseId });
     assert.equal(result.results[0].slots.length, 4);
     assert.deepEqual(calls.map((call) => call.method), ['POST', 'GET', 'GET']);
     assert.match(calls[1].url, /\/responses\/resp-test$/);

@@ -7,6 +7,8 @@ export interface ExerciseGenerationResume {
   onResponseId?: (responseId: string) => Promise<void>;
 }
 export class BackgroundResponseUnavailable extends Error { readonly status = 502; }
+export class BackgroundResponsePending extends Error {}
+export class BackgroundResponseRetryable extends Error { constructor(message: string, readonly retryAfterMs?: number) { super(message); } }
 export interface ExerciseGeneratorPort {
   generate(ids: string[], resume?: ExerciseGenerationResume): Promise<GenerationResult>;
 }

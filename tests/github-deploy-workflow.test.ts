@@ -38,6 +38,13 @@ test('workflow isolates test, build, migration and deployment in the required or
   assert.ok(deploy.steps.some((step: any) => /scripts\/deploy-gcp\.sh\s*$/.test(step.run || '')));
 });
 
+test('workflow does not supply worker configuration from GitHub variables', () => {
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+  for (const job of [workflow.jobs.build, workflow.jobs.deploy]) {
+    for (const key of ['DEPLOY_TASK_MODE', 'DEPLOY_WORKER_SERVICE', 'DEPLOY_TASKS_QUEUE', 'DEPLOY_TASKS_INVOKER', 'DEPLOY_SCHEDULER_INVOKER', 'DEPLOY_OPENAI_MODEL', 'DEPLOY_OPENAI_EXERCISE_MODEL', 'DEPLOY_DISABLE_BACKGROUND_GENERATION']) assert.equal(job.env[key], undefined, key);
+  }
+});
+
 test('deploy uses the image built in the original build attempt, including on a later retry', () => {
   const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
   const { build, deploy } = workflow.jobs;

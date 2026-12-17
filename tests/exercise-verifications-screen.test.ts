@@ -12,71 +12,53 @@ async function screen() {
   return { dom, script };
 }
 
-test('verification automatically repairs existing and newly found problems and requests decisions after three attempts', async () => {
+test('verification starts a server job and restores its state after reopening', async () => {
   const { dom, script } = await screen();
   try {
-    let pending = ['new']; let a = 0; let b = 0; let accepted = 0;
-    const calls: string[] = [];
+    let status: string | null = null; const calls: string[] = [];
     (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
-      if (options?.method === 'POST') {
-        calls.push(path);
-        if (path.endsWith('/a/repair')) { a++; if (a === 2) accepted++; }
-        else if (path.endsWith('/new/repair')) b++;
-        else pending = [];
-        return { ok: true, json: async () => ({ status: 'problem' }) };
-      }
-      return { ok: true, json: async () => ({ total: 2, accepted, ids: pending, repaired: [], invalid: [], findings: [...(a < 2 ? [finding('a', a)] : []), ...(pending.length ? [] : [finding('new', b)])] }) };
+      calls.push(`${options?.method || 'GET'} ${path}`);
+      if (path.endsWith('/job/start')) { status = 'queued'; return { ok: true, json: async () => ({ id: 'job', status }) }; }
+      if (path.endsWith('/job')) return { ok: true, json: async () => status ? { id: 'job', status } : null };
+      return { ok: true, json: async () => ({ total: 1, accepted: 0, ids: ['a'], repaired: [], invalid: [], findings: [] }) };
     };
-    dom.window.eval(script); await tick();
-    const result = dom.window.document.getElementById('exercise-verification-result')!;
-    assert.match(result.textContent!, /2 oczekujących na sprawdzenie lub poprawę, 0 do decyzji/);
-    assert.equal(result.querySelector('table'), null);
-    assert.doesNotMatch(result.textContent!, /Jest dobrze|Usuń ćwiczenie/);
-    (dom.window.document.getElementById('verify-exercise-quality') as HTMLButtonElement).click();
-    for (let i = 0; i < 12; i++) await tick();
-    assert.equal(a, 2); assert.equal(b, 3);
-    assert.equal(calls.filter((path) => path.endsWith('/new/repair')).length, 3);
-    assert.match(result.textContent!, /0 oczekujących na sprawdzenie lub poprawę, 1 do decyzji/);
-    assert.match(result.textContent!, /uwaga.*Jest dobrze.*Usuń ćwiczenie/s);
-    assert.doesNotMatch(result.textContent!, /Próby poprawy/);
-  } finally { dom.window.close(); }
-});
-
-test('stop waits for the current repair and resume continues from persisted attempts', async () => {
-  const { dom, script } = await screen();
-  try {
-    let finish!: () => void; const waiting = new Promise<void>((resolve) => { finish = resolve; });
-    let attempts = 0;
-    (dom.window as any).fetch = async (_path: string, options?: RequestInit) => {
-      if (options?.method === 'POST') { attempts++; if (attempts === 1) await waiting; return { ok: true, json: async () => ({ status: 'problem' }) }; }
-      return { ok: true, json: async () => ({ total: 1, accepted: 0, ids: [], repaired: [], invalid: [finding('a', attempts, false)], findings: [] }) };
-    };
-    dom.window.eval(script); await tick();
-    const start = dom.window.document.getElementById('verify-exercise-quality') as HTMLButtonElement;
-    start.click(); await tick();
-    (dom.window.document.getElementById('stop-exercise-quality') as HTMLButtonElement).click();
-    finish(); for (let i = 0; i < 4; i++) await tick();
-    assert.equal(attempts, 1);
-    start.click(); for (let i = 0; i < 8; i++) await tick();
-    assert.equal(attempts, 3);
-    const buttons = Array.from(dom.window.document.querySelectorAll('tbody button'));
-    assert.equal(buttons.find((button) => button.textContent === 'Jest dobrze')?.disabled, true);
-    assert.equal(buttons.find((button) => button.textContent === 'Usuń ćwiczenie')?.disabled, false);
-  } finally { dom.window.close(); }
-});
-
-test('technical repair error stops automatic processing and is visible', async () => {
-  const { dom, script } = await screen();
-  try {
-    let attempts = 0;
-    (dom.window as any).fetch = async (_path: string, options?: RequestInit) => {
-      if (options?.method === 'POST') { attempts++; return { ok: false, status: 502, json: async () => ({ message: 'Błąd połączenia' }) }; }
-      return { ok: true, json: async () => ({ total: 1, accepted: 0, ids: [], repaired: [], invalid: [], findings: [finding('a', attempts)] }) };
-    };
-    dom.window.eval(script); await tick();
+    dom.window.eval(script); for (let i = 0; i < 4; i++) await tick();
     (dom.window.document.getElementById('verify-exercise-quality') as HTMLButtonElement).click();
     for (let i = 0; i < 5; i++) await tick();
-    assert.equal(attempts, 1);
+    assert.ok(calls.some(path => path.endsWith('/job/start')));
+    assert.equal(calls.some(path => path.endsWith('/a/repair')), false);
+    assert.equal((dom.window.document.getElementById('verify-exercise-quality') as HTMLButtonElement).disabled, true);
+    assert.equal(dom.window.document.getElementById('stop-exercise-quality')!.hidden, false);
+    assert.match(dom.window.document.getElementById('exercise-verification-result')!.textContent!, /Weryfikacja w toku/);
+  } finally { dom.window.close(); }
+});
+
+test('stop requests the server to finish the current verification step', async () => {
+  const { dom, script } = await screen();
+  try {
+    let status = 'running'; const calls: string[] = [];
+    (dom.window as any).fetch = async (path: string, options?: RequestInit) => {
+      calls.push(`${options?.method || 'GET'} ${path}`);
+      if (path.endsWith('/job/stop')) { status = 'stopping'; return { ok: true, json: async () => ({ id: 'job', status }) }; }
+      if (path.endsWith('/job')) return { ok: true, json: async () => ({ id: 'job', status }) };
+      return { ok: true, json: async () => ({ total: 1, accepted: 0, ids: [], repaired: [], invalid: [finding('a', 1, false)], findings: [] }) };
+    };
+    dom.window.eval(script); for (let i = 0; i < 4; i++) await tick();
+    const stop = dom.window.document.getElementById('stop-exercise-quality') as HTMLButtonElement;
+    stop.click(); for (let i = 0; i < 4; i++) await tick();
+    assert.ok(calls.some(path => path.endsWith('/job/stop')));
+    assert.equal(stop.disabled, true);
+    assert.match(stop.textContent!, /Zatrzymywanie/);
+  } finally { dom.window.close(); }
+});
+
+test('server verification failure is visible', async () => {
+  const { dom, script } = await screen();
+  try {
+    (dom.window as any).fetch = async (path: string) => path.endsWith('/job')
+      ? { ok: true, json: async () => ({ id: 'job', status: 'failed', error: 'Błąd połączenia' }) }
+      : { ok: true, json: async () => ({ total: 1, accepted: 0, ids: [], repaired: [], invalid: [], findings: [finding('a', 1)] }) };
+    dom.window.eval(script); for (let i = 0; i < 4; i++) await tick();
     assert.match(dom.window.document.getElementById('exercise-verification-error')!.textContent!, /Błąd połączenia/);
   } finally { dom.window.close(); }
 });

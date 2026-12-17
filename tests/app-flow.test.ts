@@ -1,3 +1,4 @@
+import { configureTestTaskSettings } from './helpers/task-settings';
 import { createTestDatabase, cleanupTestDatabase } from './helpers/neon-test-database';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +18,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
   process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION = '1';
   await createTestDatabase();
   let app: Awaited<ReturnType<typeof createApp>> | undefined;
+  const restoreTaskSettings = configureTestTaskSettings();
   try {
     app = await createApp({ logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
@@ -123,6 +125,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).activeAssignment.id, secondResult.next.id);
   } finally {
     await app?.close();
+    restoreTaskSettings();
     await cleanupTestDatabase();
     if (oldUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldUrl;
     await rm(directory, { recursive: true, force: true });

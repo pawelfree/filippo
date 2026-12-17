@@ -19,7 +19,7 @@ Po wysłaniu każde zdjęcie staje się zapisanym zadaniem. Serwer jednym wywoł
 - [ ] Testy i kontrola interfejsu potwierdzają zachowanie.
 
 ## Pytania otwarte
-Jak bez zapisywania zdjęć w bazie wykonać i wznowić pracę na Cloud Run przy skalowaniu do zera?
+Rozwiązanie przewidziano w [specyfikacji niezawodnych zadań w tle](2026-12-17-niezawodne-zadania-w-tle.md). Jeśli przetworzenie zdjęcia nie powiedzie się, aplikacja pokazuje błąd bez prośby o ponowne wgranie. Kryteria pozostają otwarte do wdrożenia i weryfikacji.
 
 [Dziennik](../runs/2026-12-17-zdjecia-w-tle.md).
 

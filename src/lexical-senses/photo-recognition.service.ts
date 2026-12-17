@@ -2,11 +2,13 @@ import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/co
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openAiModel } from '../shared/openai-model';
+import { retryAfterMs } from '../background-tasks/retry-after';
 
 const skill = readFileSync(join(process.cwd(), '.ai/docs/recognize-words-in-images/SKILL.md'), 'utf8');
 const resultSchema = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'language', 'uncertain', 'reason'], properties: { text: { type: 'string' }, language: { type: 'string', enum: ['it', 'pl', 'unknown'] }, uncertain: { type: 'boolean' }, reason: { type: 'string' } } } } } };
 
 type Item = { text: string; language: 'it' | 'pl' | 'unknown'; uncertain: boolean; reason: string };
+export class PhotoResponseRetryable extends Error { constructor(message: string, readonly retryAfterMs?: number) { super(message); } }
 @Injectable()
 export class PhotoRecognitionService {
   private async request(instructions: string, content: unknown[]): Promise<Item[]> {
@@ -60,7 +62,14 @@ export class PhotoRecognitionService {
     if (!apiKey) throw new BadGatewayException('Brak konfiguracji OpenAI na serwerze.');
     let response: Response;
     try { response = await fetch(`${process.env.OPENAI_RESPONSES_URL || 'https://api.openai.com/v1/responses'}/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(30_000) }); }
-    catch { throw new BadGatewayException('Nie udało się odczytać zadania OpenAI.'); }
+    catch { throw new PhotoResponseRetryable('Nie udało się odczytać zadania OpenAI.'); }
+    if (response.status === 429) {
+      const body = await response.json().catch(() => null) as { error?: { code?: string } } | null;
+      const code = body?.error?.code;
+      if (!code || code === 'rate_limit_exceeded') throw new PhotoResponseRetryable('OpenAI chwilowo nie udostępnia wyniku.', retryAfterMs(response.headers.get('retry-after')));
+      throw new BadGatewayException('Nie udało się odczytać zadania OpenAI.');
+    }
+    if (response.status >= 500) throw new PhotoResponseRetryable('OpenAI chwilowo nie udostępnia wyniku.', retryAfterMs(response.headers.get('retry-after')));
     if (!response.ok) throw new BadGatewayException('Nie udało się odczytać zadania OpenAI.');
     const raw = await response.json().catch(() => null) as any;
     if (raw?.status === 'queued' || raw?.status === 'in_progress') return null;

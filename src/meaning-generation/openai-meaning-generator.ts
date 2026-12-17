@@ -5,13 +5,14 @@ import { normalize, identity } from '../meaning-catalog/meaning-identity';
 import { evidenceFailures, openAiFailure, instructions, responseFormat, validateBatch } from './openai-meaning-rules';
 import type { BatchResult } from '../meaning-catalog/meaning.types';
 import type { MeaningCatalogPort } from '../meaning-catalog/meaning-catalog.port';
+import { retryAfterMs } from '../background-tasks/retry-after';
 import { MeaningResponsePending, MeaningResponseRetryable, type MeaningGeneratorPort, type MeaningResume } from './meaning-generator.port';
 
 export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
   constructor(private readonly catalog: MeaningCatalogPort, private readonly log: MeaningResultLogPort) {}
   private async rejectGeneratedResponse(message: string, response: unknown, failures: unknown, resultId?: string): Promise<never> {
     await this.log.mark(resultId, 'rejected_validation', failures);
-    console.error('[OpenAI generation rejected response]', { failures, response });
+    console.error('[OpenAI generation rejected response]', { resultId, category: 'validation' });
     throw new BadGatewayException(message);
   }
 
@@ -41,7 +42,7 @@ export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
         signal: AbortSignal.timeout(60_000),
       });
     } catch (error) {
-      const detail = error instanceof Error ? { name: error.name, message: error.message, cause: error.cause } : error;
+      const detail = error instanceof Error ? { name: error.name } : { name: 'UnknownError' };
       console.error('[OpenAI generation connection failure]', detail);
       if (resume?.responseId) throw new MeaningResponseRetryable('Nie udało się odczytać odpowiedzi OpenAI.');
       throw new BadGatewayException('Nie udało się połączyć z OpenAI. Spróbuj ponownie.');
@@ -49,9 +50,9 @@ export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
     if (!response.ok) {
       let body: unknown;
       try { body = await response.json(); } catch { body = undefined; }
-      console.error('[OpenAI generation API failure]', { status: response.status, response: body });
+      console.error('[OpenAI generation API failure]', { status: response.status });
       const code = typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'object' && body.error !== null && 'code' in body.error ? body.error.code : undefined;
-      if (resume?.responseId && (response.status >= 500 || (response.status === 429 && code === 'rate_limit_exceeded'))) throw new MeaningResponseRetryable('OpenAI chwilowo nie udostępnia odpowiedzi.');
+      if (resume?.responseId && (response.status >= 500 || (response.status === 429 && (code === 'rate_limit_exceeded' || code === undefined)))) throw new MeaningResponseRetryable('OpenAI chwilowo nie udostępnia odpowiedzi.', retryAfterMs(response.headers.get('retry-after')));
       throw openAiFailure(response.status, body);
     }
     let raw: unknown;
@@ -60,7 +61,7 @@ export class OpenAiMeaningGenerator implements MeaningGeneratorPort {
       if (resume?.responseId) throw new MeaningResponseRetryable('OpenAI zwróciło nieczytelną odpowiedź; odczyt zostanie ponowiony.');
       throw new BadGatewayException('OpenAI zwróciło nieczytelną odpowiedź.');
     }
-    console.info('[OpenAI generation response]', { status: response.status, response: raw });
+    console.info('[OpenAI generation response]', { status: response.status });
     const output = raw as { id?: string; status?: string; output_text?: string; output?: Array<{ type?: string; status?: string; content?: Array<{ type?: string; text?: string }> }> };
     if (!output || typeof output !== 'object' || (!resume?.responseId && (typeof output.id !== 'string' || !output.id))) throw new BadGatewayException('OpenAI nie podało identyfikatora generowania.');
     if (!resume?.responseId && output.id && resume?.onResponseId) await resume.onResponseId(output.id);

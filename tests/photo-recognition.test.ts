@@ -41,7 +41,25 @@ test('each photo is submitted as a background job without waiting for recognitio
   for (let i = 0; i < 200 && calls.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(calls.map((call) => call.path), ['/api/lexical-senses/photo-jobs', '/api/lexical-senses/photo-jobs']);
   assert.deepEqual(calls.map((call) => call.body.fileName), ['lista.jpg', 'ksiazka.jpg']);
-  assert.match(win.document.querySelector('#photo-progress').textContent, /odbiór wyniku może zostać wstrzymany/);
+  assert.match(win.document.querySelector('#photo-progress').textContent, /Stan jest dostępny w administracji/);
+  dom.window.close();
+});
+
+test('a failed photo job is reported as a processing error', async () => {
+  const html = await readFile('public/lexical-senses.html', 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  const win = dom.window as any;
+  Object.defineProperty(win.document.querySelector('#photos'), 'files', { value: [new win.File(['a'], 'lista.jpg', { type: 'image/jpeg' })] });
+  win.URL.createObjectURL = () => 'blob:test'; win.URL.revokeObjectURL = () => {};
+  win.Image = class { src = ''; naturalWidth = 100; naturalHeight = 100; decode() { return Promise.resolve(); } };
+  win.HTMLCanvasElement.prototype.getContext = () => ({ fillRect() {}, drawImage() {} });
+  win.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,YQ==';
+  win.fetch = async () => ({ ok: true, json: async () => ({ id: 'job', status: 'failed' }) });
+  win.eval(await readFile('dist/browser/lexical-senses.js', 'utf8'));
+  win.document.querySelector('#recognize-photos').click();
+  for (let i = 0; i < 200 && !win.document.querySelector('#photo-result').textContent.includes('lista.jpg'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.match(win.document.querySelector('#photo-result').textContent, /Nie udało się przetworzyć: lista.jpg/);
+  assert.match(win.document.querySelector('#photo-progress').textContent, /Przekazano 0 zdjęć/);
   dom.window.close();
 });
 
@@ -90,4 +108,17 @@ test('background recognition sends image only to OpenAI and later retrieves it b
     assert.deepEqual(await service.poll(id), [{ text: 'casa', language: 'it', uncertain: false, reason: '' }]);
     assert.match(calls[1].url, /\/resp_test$/); assert.equal(calls[1].init?.body, undefined);
   } finally { globalThis.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; if (oldModel === undefined) delete process.env.OPENAI_MODEL; else process.env.OPENAI_MODEL = oldModel; }
+});
+
+test('photo polling respects Retry-After for rate limits and treats quota exhaustion as an error', async () => {
+  const { PhotoResponseRetryable } = await import('../src/lexical-senses/photo-recognition.service');
+  const oldFetch = globalThis.fetch, oldKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'test-key';
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'rate_limit_exceeded' } }), { status: 429, headers: { 'Retry-After': '60' } });
+    const service = new PhotoRecognitionService();
+    await assert.rejects(service.poll('response'), (error: unknown) => error instanceof PhotoResponseRetryable && error.retryAfterMs === 60_000);
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'insufficient_quota' } }), { status: 429 });
+    await assert.rejects(service.poll('response'), (error: unknown) => error instanceof Error && !(error instanceof PhotoResponseRetryable));
+  } finally { globalThis.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; }
 });

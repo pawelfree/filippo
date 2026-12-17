@@ -69,6 +69,7 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
 
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../src/app.module');
+  const { MeaningGenerationWorker } = await import('../src/meaning-generation/meaning-generation.worker');
   let app = await NestFactory.create(AppModule, { logger: false });
   await app.listen(0, '127.0.0.1');
   const address = app.getHttpServer().address();
@@ -108,6 +109,7 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
     assert.ok(doc.querySelector<HTMLInputElement>('[data-item-input]'));
     assert.equal(doc.querySelector<HTMLButtonElement>('#check-items')?.disabled, false);
     assert.ok(doc.querySelector('a[href="/generation-proposals.html"]'));
+    await app.get(MeaningGenerationWorker).runNextJob();
     await waitFor(async () => {
       const response = await fetch(`${base}/api/lexical-senses/generation-proposals`);
       return (await response.json() as unknown[]).length === 2;
@@ -146,6 +148,7 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
     });
     assert.equal(secondJob.status, 202);
     const secondJobBody = await secondJob.json() as { id: string };
+    await app.get(MeaningGenerationWorker).runNextJob(secondJobBody.id);
     await waitFor(async () => (await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: secondJobBody.id } }))?.status === 'ready');
     assert.equal(await prisma.lexicalSenseGenerationJob.count(), 2);
 
@@ -157,6 +160,8 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
     const restartedAddress = app.getHttpServer().address();
     assert.ok(restartedAddress && typeof restartedAddress !== 'string');
     const restartedBase = `http://127.0.0.1:${restartedAddress.port}`;
+    await app.get(MeaningGenerationWorker).runNextJob(interrupted.id);
+    await app.get(MeaningGenerationWorker).runNextJob(waiting.id);
     await waitFor(async () => (await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: interrupted.id } }))?.status === 'failed');
     await waitFor(async () => (await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: waiting.id } }))?.status === 'ready');
     assert.match((await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: interrupted.id } }))?.errorMessage || '', /identyfikatora/);
@@ -164,6 +169,7 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
     assert.equal(retry.status, 201);
     const retriedJob = await retry.json() as { id: string; status: string };
     assert.notEqual(retriedJob.id, interrupted.id);
+    await app.get(MeaningGenerationWorker).runNextJob(retriedJob.id);
     await waitFor(async () => (await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: retriedJob.id } }))?.status === 'ready');
   } finally {
     dom?.window.close();

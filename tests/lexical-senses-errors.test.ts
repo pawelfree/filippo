@@ -41,7 +41,7 @@ test('returns a LexicalSense with evidence warnings for user review', async () =
   process.env.OPENAI_API_KEY = 'test-key';
   process.env.OPENAI_RESPONSES_URL = 'https://openai.example.test/v1/responses';
   const generated = {
-    output: [{ type: 'web_search_call', status: 'completed' }],
+    id: 'resp-test', status: 'completed', output: [{ type: 'web_search_call', status: 'completed' }],
     output_text: JSON.stringify({
       lexical_senses: [{
         schema_version: '3.0.0', lexical_item_it: 'ponte', language: 'it', part_of_speech: 'noun',

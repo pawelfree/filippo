@@ -235,6 +235,9 @@ model LexicalSenseGenerationJob {
   validationJson String?
   errorCode      String?
   errorMessage   String?
+  responseId     String?
+  leaseToken     String?
+  leaseUntil     DateTime?
   createdAt      DateTime @default(now())
   startedAt      DateTime?
   completedAt    DateTime?

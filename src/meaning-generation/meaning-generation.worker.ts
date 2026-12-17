@@ -1,6 +1,6 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { MEANING_JOB_STORE, type MeaningJobStore } from './meaning-job-store.port';
-import { MEANING_GENERATOR, type MeaningGeneratorPort } from './meaning-generator.port';
+import { MEANING_GENERATOR, MeaningResponsePending, MeaningResponseRetryable, type MeaningGeneratorPort } from './meaning-generator.port';
 
 @Injectable()
 export class MeaningGenerationWorker implements OnModuleInit, OnModuleDestroy {
@@ -8,7 +8,6 @@ export class MeaningGenerationWorker implements OnModuleInit, OnModuleDestroy {
   private working = false;
   constructor(@Inject(MEANING_JOB_STORE) private readonly jobs: MeaningJobStore, @Inject(MEANING_GENERATOR) private readonly generator: MeaningGeneratorPort) {}
   async onModuleInit(): Promise<void> {
-    try { await this.jobs.restart(); } catch { /* database may be unavailable at bootstrap */ }
     this.workerTimer = setInterval(() => { void this.runNextJob(); }, 500);
     void this.runNextJob();
   }
@@ -23,11 +22,15 @@ export class MeaningGenerationWorker implements OnModuleInit, OnModuleDestroy {
       if (!queued) return;
       const items = queued.items;
       try {
-        const batch = await this.generator.generate(items);
-        await this.jobs.finish(queued.id, batch);
+        const batch = await this.generator.generate(items, { responseId: queued.responseId ?? undefined, onResponseId: (id) => this.jobs.rememberResponse(queued.id, queued.token, id) });
+        await this.jobs.finish(queued.id, batch, queued.token);
       } catch (error) {
+        if (error instanceof MeaningResponsePending || error instanceof MeaningResponseRetryable) {
+          await this.jobs.defer(queued.id, queued.token);
+          return;
+        }
         const message = error instanceof Error ? error.message : 'Nie udało się wygenerować propozycji.';
-        await this.jobs.fail(queued.id, message);
+        await this.jobs.fail(queued.id, message, queued.token);
       }
     } catch (error) { console.error('[LexicalSense generation worker failure]', error); }
     finally { this.working = false; }

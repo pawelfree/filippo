@@ -51,7 +51,7 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
       response.end(JSON.stringify({ error: { code: openaiFailure.code } }));
       return;
     }
-    response.end(JSON.stringify({ output: [{ type: 'web_search_call', status: 'completed' }], output_text: JSON.stringify({
+    response.end(JSON.stringify({ id: 'resp-test', status: 'completed', output: [{ type: 'web_search_call', status: 'completed' }], output_text: JSON.stringify({
       lexical_senses: [sense('casa', 'insieme di persone della stessa famiglia', 'rodzina'), sense('ponte', 'struttura per attraversare', 'most')],
       deferred: [{ input_form_it: 'xzy', reason_code: 'not_found_in_sources', needed_evidence_or_decision: 'Sprawdzić pisownię.' }],
       coverage: [
@@ -157,11 +157,9 @@ test('user reviews existing senses, corrects a generated sense, and saves only t
     const restartedAddress = app.getHttpServer().address();
     assert.ok(restartedAddress && typeof restartedAddress !== 'string');
     const restartedBase = `http://127.0.0.1:${restartedAddress.port}`;
-    for (const id of [interrupted.id, waiting.id]) {
-      const job = await prisma.lexicalSenseGenerationJob.findUnique({ where: { id } });
-      assert.equal(job?.status, 'failed');
-      assert.equal(job?.errorCode, 'server_restarted');
-    }
+    await waitFor(async () => (await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: interrupted.id } }))?.status === 'failed');
+    await waitFor(async () => (await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: waiting.id } }))?.status === 'ready');
+    assert.match((await prisma.lexicalSenseGenerationJob.findUnique({ where: { id: interrupted.id } }))?.errorMessage || '', /identyfikatora/);
     const retry = await fetch(`${restartedBase}/api/lexical-senses/generation-jobs/${interrupted.id}/retry`, { method: 'POST' });
     assert.equal(retry.status, 201);
     const retriedJob = await retry.json() as { id: string; status: string };

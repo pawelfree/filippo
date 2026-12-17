@@ -4,6 +4,8 @@ Status: implemented
 Created: 2026-10-26
 Implemented: 2026-10-26 — spełniono wszystkie kryteria po doprecyzowaniu zakresu przez użytkownika; dlatego przeniesiono specyfikację do `implemented`.
 
+Aktualizacja 2026-12-17: politykę oznaczania wszystkich zadań jako nieudane po restarcie zastępuje [generowanie w tle OpenAI](2026-12-17-generowanie-znaczen-openai-background.md).
+
 Zakres doprecyzowany 2026-10-26: użytkownik wyłączył migrację wcześniejszych wyników AI oraz prezentację pełnych danych znaczenia w karcie propozycji.
 
 ## 📝 TLDR

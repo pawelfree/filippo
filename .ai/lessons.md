@@ -52,6 +52,7 @@
 - Gdy generator ma wybierać cele z całej taksonomii, nie filtruj z góry kategorii ani poziomów CEFR. Przesyłaj pełny zbiór identyfikatorów i znaczenia reguł, a odrzucaj tylko redakcyjne metadane; przy porównaniu rozmiaru podawaj osobno pełny plik i wcześniejszy ograniczony wycinek, bo poszerzenie zakresu może zwiększyć rzeczywiste żądanie. Zobacz [pomiar](runs/2026-11-03-complete-compact-cloze-taxonomy.md).
 
 - Długie żądania Responses API uruchamiaj w tle i pobieraj po identyfikatorze; timeout połączenia HTTP może nastąpić mimo późniejszego wyniku widocznego w logu OpenAI. Odczyt ponawiaj bez nowego żądania generowania i ogranicz całkowity czas oczekiwania; zobacz [naprawę cloze](runs/2026-11-03-cloze-background-response.md).
+- Generowanie LexicalSense również przekroczyło 180 sekund; zachowuj identyfikator odpowiedzi OpenAI i wznawiaj odczyt po restarcie, a przy równoległych instancjach zapisuj wynik tylko z aktualną dzierżawą. Przerwania przed zapisaniem identyfikatora nie da się bezpiecznie wznowić bez ryzyka duplikatu. Zobacz [zmianę](runs/2026-12-17-znaczenia-openai-background.md).
 
 - W historii generowania cloze nazywaj jednostkę postępu: licznik dotyczy różnych znaczeń wymagających ćwiczeń, a każdy zestaw zawiera cztery ćwiczenia. Gdy AI odrzuca żądanie, mapuj bezpieczny kod API na konkretną przyczynę i nie zapisuj pełnej treści błędu, która może zawierać fragment klucza; zobacz [diagnozę](runs/2026-11-03-cloze-openai-error-and-progress.md).
 

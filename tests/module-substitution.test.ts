@@ -221,7 +221,7 @@ test('meaning generator uses a substituted result log through Nest', async () =>
   process.env.OPENAI_API_KEY = 'test-key';
   console.info = () => {};
   globalThis.fetch = async () => new Response(JSON.stringify({
-    output: [{ type: 'web_search_call', status: 'completed' }],
+    id: 'resp-test', status: 'completed', output: [{ type: 'web_search_call', status: 'completed' }],
     output_text: JSON.stringify({ lexical_senses: [{
       schema_version: '3.0.0', lexical_item_it: 'ponte', language: 'it', part_of_speech: 'noun',
       definition_it: 'struttura per attraversare', definition_pl: 'most', glosses_pl: ['most'],

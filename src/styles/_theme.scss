@@ -1,0 +1,60 @@
+@use "design-system" as govuk;
+@use "sass:string";
+
+// All application colours are defined here using GOV.UK design tokens.
+@function colour($role) {
+  @return string.unquote("var(--filippo-#{$role})");
+}
+
+@mixin palette {
+  :root {
+    --filippo-surface: #{govuk.govuk-functional-colour("body-background")};
+    --filippo-fixed-surface: #{govuk.govuk-colour("white")};
+    --filippo-subtle: #{govuk.govuk-colour("black", $variant: "tint-95")};
+    --filippo-warning-surface: #{govuk.govuk-colour("yellow", $variant: "tint-95")};
+    --filippo-track: #{govuk.govuk-colour("black", $variant: "tint-80")};
+    --filippo-border: #{govuk.govuk-functional-colour("border")};
+    --filippo-text: #{govuk.govuk-functional-colour("text")};
+    --filippo-notice-background: #{govuk.govuk-functional-colour("text")};
+    --filippo-muted: #{govuk.govuk-functional-colour("secondary-text")};
+    --filippo-expected: #{govuk.govuk-colour("black", $variant: "tint-50")};
+    --filippo-accent: #{govuk.govuk-colour("green", $variant: "shade-25")};
+    --filippo-link: #{govuk.govuk-colour("blue", $variant: "shade-50")};
+    --filippo-error: #{govuk.govuk-functional-colour("error")};
+    --filippo-focus: #{govuk.govuk-functional-colour("focus")};
+    --filippo-white: #{govuk.govuk-colour("white")};
+    --filippo-black: #{govuk.govuk-colour("black")};
+    --filippo-primary: #{govuk.govuk-colour("green", $variant: "shade-25")};
+    --filippo-primary-blue: #{govuk.govuk-colour("blue", $variant: "shade-50")};
+    --filippo-danger-strong: #{govuk.govuk-colour("red", $variant: "shade-25")};
+    --filippo-chart-red: #{govuk.govuk-colour("red")};
+    --filippo-chart-orange: #{govuk.govuk-colour("orange")};
+    --filippo-chart-blue: #{govuk.govuk-colour("blue")};
+    --filippo-chart-green-light: #{govuk.govuk-colour("green", $variant: "tint-50")};
+    --filippo-chart-blue-light: #{govuk.govuk-colour("blue", $variant: "tint-50")};
+    --filippo-chart-yellow-light: #{govuk.govuk-colour("yellow", $variant: "tint-50")};
+    --filippo-link-light: #{govuk.govuk-colour("blue", $variant: "tint-80")};
+    --filippo-visited-light: #{govuk.govuk-colour("purple", $variant: "tint-80")};
+    --filippo-muted-light: #{govuk.govuk-colour("black", $variant: "tint-80")};
+    --filippo-surface-dark: #{govuk.govuk-colour("black", $variant: "tint-25")};
+    --filippo-error-light: #{govuk.govuk-colour("red", $variant: "tint-80")};
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --filippo-surface: #{govuk.govuk-colour("black", $variant: "tint-25")};
+      --filippo-fixed-surface: #{govuk.govuk-colour("black", $variant: "tint-25")};
+      --filippo-subtle: #{govuk.govuk-colour("black")};
+      --filippo-warning-surface: #{govuk.govuk-colour("black")};
+      --filippo-track: #{govuk.govuk-colour("black", $variant: "tint-50")};
+      --filippo-border: #{govuk.govuk-colour("black", $variant: "tint-80")};
+      --filippo-text: #{govuk.govuk-colour("white")};
+      --filippo-notice-background: #{govuk.govuk-colour("black")};
+      --filippo-muted: #{govuk.govuk-colour("black", $variant: "tint-80")};
+      --filippo-expected: #{govuk.govuk-colour("black", $variant: "tint-80")};
+      --filippo-accent: #{govuk.govuk-colour("green", $variant: "tint-80")};
+      --filippo-link: #{govuk.govuk-colour("blue", $variant: "tint-80")};
+      --filippo-error: #{govuk.govuk-colour("red", $variant: "tint-80")};
+    }
+  }
+}

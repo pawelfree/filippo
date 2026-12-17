@@ -1,4 +1,5 @@
 @use "../design-system" as govuk;
+@use "../theme" as theme;
 @use "sass:map";
 @use "sass:math";
 .study-counters {
@@ -14,40 +15,40 @@
   position:sticky;
   top:0;
   z-index:2;
-  background:govuk.govuk-functional-colour("body-background");
+  background:theme.colour("surface");
   padding:govuk.govuk-spacing(2) 0
 }
 .study-counter {
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:theme.colour("subtle");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
   padding:govuk.govuk-spacing(3)
 }
 .study-counter strong {
   display:block;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
 }
 .study-counter span {
   display:block;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   margin-top:govuk.govuk-spacing(1)
 }
 .study-sense {
-  background:govuk.govuk-functional-colour("body-background");
+  background:theme.colour("surface");
   margin:govuk.govuk-spacing(4) 0
 }
 .study-sense h3 {
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
   letter-spacing:normal;
   margin:0 0 govuk.govuk-spacing(1)
 }
 .study-sense summary {
   cursor:pointer;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
@@ -57,15 +58,15 @@
 }
 .study-sense .sense-additional>summary {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .study-sense .study-meta {
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   margin:0 0 govuk.govuk-spacing(3)
 }
 .study-sense h4 {
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   text-transform:uppercase;
   letter-spacing:normal;
@@ -74,7 +75,7 @@
 .study-sense p,.study-sense li {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-weight:govuk.$govuk-font-weight-regular
 }
 .study-sense p {
@@ -91,10 +92,10 @@
 }
 .lexical-panel .study-ratings button {
   min-height:govuk.govuk-spacing(9);
-  background:govuk.govuk-colour("blue", $variant: "shade-50")
+  background:theme.colour("primary-blue")
 }
 .study-ratings button:first-child {
-  background:govuk.govuk-colour("red", $variant: "shade-25")
+  background:theme.colour("danger-strong")
 }
 .study-ratings button small {
   display:block;

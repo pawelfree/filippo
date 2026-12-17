@@ -1,4 +1,5 @@
 @use "../design-system" as govuk;
+@use "../theme" as theme;
 @use "sass:map";
 @use "sass:math";
 #cloze-start > .study-counters {
@@ -16,25 +17,25 @@
   width:100%;
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .cloze-start-form input {
   width:govuk.govuk-spacing(9);
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
-  background:govuk.govuk-functional-colour("body-background")
+  background:theme.colour("surface")
 }
 .cloze-card {
   margin-top:govuk.govuk-spacing(4);
   padding:govuk.govuk-spacing(5);
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
-  background:govuk.govuk-functional-colour("body-background")
+  background:theme.colour("surface")
 }
 .cloze-label {
   margin:0 0 govuk.govuk-spacing(2);
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
   letter-spacing:normal;
@@ -44,13 +45,13 @@
   margin:0 0 govuk.govuk-spacing(5);
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .cloze-prompt {
   margin:0 0 govuk.govuk-spacing(5);
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 36, tablet, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   white-space:pre-wrap
 }
 .cloze-accents-panel {
@@ -60,14 +61,14 @@
   width:max-content;
   max-width:100%;
   cursor:pointer;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
   padding:govuk.govuk-spacing(1);
 }
 .cloze-accents-panel > summary:hover { text-decoration:underline }
 .cloze-accents-panel > summary:focus-visible {
-  outline:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("focus");
+  outline:govuk.$govuk-border-width-form-element solid theme.colour("focus");
   outline-offset:govuk.govuk-spacing(1);
 }
 .cloze-accents {
@@ -86,33 +87,33 @@
   min-width:govuk.govuk-spacing(9);
   max-width:100%;
   padding:govuk.govuk-spacing(1) govuk.govuk-spacing(1);
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
-  background:govuk.govuk-functional-colour("body-background");
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  background:theme.colour("surface");
+  color:theme.colour("accent");
   text-align:center;
   font:inherit
 }
 .cloze-gap:focus {
-  outline:govuk.$govuk-focus-width solid govuk.govuk-functional-colour("focus");
+  outline:govuk.$govuk-focus-width solid theme.colour("focus");
   outline-offset:govuk.govuk-spacing(1)
 }
 .cloze-feedback {
   padding-top:govuk.govuk-spacing(4);
-  border-top:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border")
+  border-top:govuk.$govuk-border-width-form-element solid theme.colour("border")
 }
 .cloze-solution {
   position:relative;
   margin:0 0 govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .cloze-meaning [data-meaning] {
   cursor:help
 }
 .cloze-meaning [data-meaning]:focus-visible {
-  outline:govuk.$govuk-focus-width solid govuk.govuk-functional-colour("focus");
+  outline:govuk.$govuk-focus-width solid theme.colour("focus");
   outline-offset:govuk.govuk-spacing(1)
 }
 .cloze-meaning-tooltip {
@@ -123,9 +124,9 @@
   max-width:100%;
   overflow-wrap:anywhere;
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3);
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
-  background:govuk.govuk-functional-colour("body-background");
-  color:govuk.govuk-functional-colour("text");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
+  background:theme.colour("surface");
+  color:theme.colour("text");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
 }
 .cloze-meaning:not(.cloze-meaning-dismissed):hover .cloze-meaning-tooltip,
@@ -141,7 +142,7 @@
   gap:govuk.govuk-spacing(2)
 }
 .cloze-ratings button[aria-pressed="true"], .cloze-mobile-ratings button[aria-pressed="true"] {
-  outline:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("focus");
+  outline:govuk.$govuk-border-width-form-element solid theme.colour("focus");
   outline-offset:govuk.govuk-spacing(1)
 }
 .cloze-gap-wrap {
@@ -152,7 +153,7 @@
 }
 .cloze-gap {
   color:transparent;
-  caret-color:govuk.govuk-colour("green", $variant: "shade-25")
+  caret-color:theme.colour("accent")
 }
 .cloze-typed {
   position:absolute;
@@ -179,20 +180,20 @@
   padding-inline:calc(#{govuk.$govuk-border-width-form-element} + #{govuk.govuk-spacing(1)});
 }
 .cloze-correct {
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
-.cloze-expected { color:govuk.govuk-colour("black", $variant: "tint-50") }
+.cloze-expected { color:theme.colour("expected") }
 .cloze-wrong {
-  color:govuk.govuk-functional-colour("error");
+  color:theme.colour("error");
   text-decoration:underline
 }
 .cloze-failures {
   padding:govuk.govuk-spacing(3) govuk.govuk-spacing(4);
   margin:govuk.govuk-spacing(3) 0;
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-functional-colour("error");
+  background:theme.colour("subtle");
+  color:theme.colour("error");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
 }
 .cloze-failures ul {
@@ -218,11 +219,11 @@
 .cloze-job-note {
   max-width:map.get(govuk.$govuk-breakpoints, mobile);
   overflow-wrap:anywhere;
-  color:govuk.govuk-functional-colour("text");
+  color:theme.colour("text");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
 }
 #cloze-history-refresh:hover,#cloze-history-refresh:focus-visible {
-  background:govuk.govuk-colour("blue", $variant: "shade-50")
+  background:theme.colour("primary-blue")
 }
 @include govuk.govuk-media-query($until: desktop) {
   #cloze-start > .study-counters {
@@ -256,7 +257,7 @@
     flex-wrap:wrap;
     gap:govuk.govuk-spacing(1);
     padding:govuk.govuk-spacing(2) 0;
-    background:govuk.govuk-functional-colour("body-background");
+    background:theme.colour("surface");
   }
   .cloze-mobile-ratings button {
     flex:1 1 auto;

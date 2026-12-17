@@ -234,3 +234,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Etykieta „Oczekuje ponowienia” nie wskazuje, co ma zostać ponowione. Dla zaplanowanego odczytu wyniku generowania stosuj „Oczekuje na ćwiczenia z OpenAI”; zobacz [zmianę statusu ćwiczeń](runs/2026-12-17-jasny-status-cwiczen.md).
 
 - Preferencja systemu `prefers-color-scheme: dark` nie dowodzi, że strona ma ciemne tło: selektywne style wykresów zmieniły jasny widok na komputerze użytkownika. Przy poprawkach motywów sprawdzaj rzeczywiste tło aplikacji oraz zachowanie automatycznego przyciemniania przeglądarki; zobacz [poprawkę jasnego widoku](runs/2026-12-17-jasny-motyw-rozkladow.md).
+
+- Wspólny motyw utrzymuj jako semantyczne zmienne zdefiniowane w jednym miejscu na podstawie tokenów design systemu; arkusze ekranów odwołują się do tych zmiennych, bez powtarzania wartości kolorów. Przy refaktoryzacji porównuj również dotychczasowe wartości jasnego wariantu; zobacz [pełny ciemny motyw](runs/2026-12-17-pelny-ciemny-motyw.md).

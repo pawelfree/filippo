@@ -1,10 +1,13 @@
 @use "../design-system" as govuk;
+@use "../theme" as theme;
 @use "sass:map";
 @use "sass:math";
+
+@include theme.palette;
 :root {
   font-family:govuk.$govuk-font-family;
-  color:govuk.govuk-functional-colour("text");
-  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:theme.colour("text");
+  background:theme.colour("subtle");
   font-synthesis:none
 }
 * {
@@ -21,13 +24,13 @@ button {
 }
 .topbar {
   height:govuk.govuk-spacing(9);
-  border-bottom:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
-  background:govuk.govuk-functional-colour("body-background");
+  border-bottom:govuk.$govuk-border-width-form-element solid theme.colour("border");
+  background:theme.colour("surface");
   display:flex;
   align-items:center;
   justify-content:space-between;
   padding:0 max(govuk.govuk-spacing(5),calc((100vw - govuk.$govuk-page-width)/2));
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .brand {
   display:flex;
@@ -43,21 +46,21 @@ button {
   width:govuk.govuk-spacing(6);
   height:govuk.govuk-spacing(6);
   border-radius:0;
-  background:govuk.govuk-colour("green", $variant: "shade-25");
-  color:govuk.govuk-colour("white");
+  background:theme.colour("primary");
+  color:theme.colour("white");
   font-family:govuk.$govuk-font-family;
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);
   font-style:italic
 }
 .brand small {
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-regular;
   letter-spacing:normal
 }
 .topbar-note {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
-  color:govuk.govuk-functional-colour("secondary-text")
+  color:theme.colour("muted")
 }
 .shell {
   max-width:govuk.$govuk-page-width;
@@ -76,7 +79,7 @@ button {
   letter-spacing:normal;
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   margin:0 0 govuk.govuk-spacing(2)
 }
 h1 {
@@ -87,12 +90,12 @@ h1 {
 }
 h1 em {
   font-family:govuk.$govuk-font-family;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-weight:govuk.$govuk-font-weight-regular
 }
 .intro p:last-child {
   max-width:map.get(govuk.$govuk-breakpoints, desktop);
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   margin:0
@@ -103,27 +106,27 @@ h1 em {
   flex-shrink:0
 }
 .stat {
-  background:govuk.govuk-functional-colour("body-background");
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:theme.colour("surface");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
   min-width:govuk.govuk-spacing(9);
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3)
 }
 .stat strong {
   display:block;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size)
 }
 .stat span {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
-  color:govuk.govuk-functional-colour("secondary-text")
+  color:theme.colour("muted")
 }
 .browser {
   display:grid;
   grid-template-columns:map.get(govuk.$govuk-grid-widths, one-quarter) map.get(govuk.$govuk-grid-widths, one-third) minmax(0,1fr);
   min-height:map.get(govuk.$govuk-breakpoints, tablet);
-  background:govuk.govuk-functional-colour("body-background");
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:theme.colour("surface");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
   overflow:hidden;
   box-shadow:none
@@ -135,10 +138,10 @@ h1 em {
   min-width:0
 }
 .categories,.middle {
-  border-right:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border")
+  border-right:govuk.$govuk-border-width-form-element solid theme.colour("border")
 }
 .categories {
-  background:govuk.govuk-colour("black", $variant: "tint-95")
+  background:theme.colour("subtle")
 }
 .panel-heading {
   height:govuk.govuk-spacing(8);
@@ -146,8 +149,8 @@ h1 em {
   display:flex;
   align-items:center;
   justify-content:space-between;
-  border-bottom:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  border-bottom:govuk.$govuk-border-width-form-element solid theme.colour("border");
+  color:theme.colour("accent");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
   text-transform:uppercase;
@@ -170,26 +173,26 @@ h1 em {
   border-radius:0;
   background:transparent;
   text-align:left;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
 }
 .category-button:hover,.category-button:focus-visible {
-  background:govuk.govuk-colour("black", $variant: "tint-95")
+  background:theme.colour("subtle")
 }
 .category-button.active {
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  background:theme.colour("subtle");
+  color:theme.colour("accent");
   font-weight:govuk.$govuk-font-weight-bold
 }
 .count {
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   white-space:nowrap
 }
 .active .count {
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .middle {
   display:flex;
@@ -206,16 +209,16 @@ h1 em {
   margin:govuk.govuk-spacing(3) govuk.govuk-spacing(4) govuk.govuk-spacing(2);
   width:calc(100% - govuk.govuk-spacing(7));
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
   outline:none;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
-  background:govuk.govuk-functional-colour("body-background");
+  color:theme.colour("accent");
+  background:theme.colour("surface");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size)
 }
 #search:focus {
-  border-color:govuk.govuk-functional-colour("border");
-  box-shadow:0 0 0 govuk.$govuk-focus-width govuk.govuk-functional-colour("focus")
+  border-color:theme.colour("border");
+  box-shadow:0 0 0 govuk.$govuk-focus-width theme.colour("focus")
 }
 .list {
   overflow:auto;
@@ -229,7 +232,7 @@ h1 em {
 .construction h2 {
   margin:0;
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(1);
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   letter-spacing:normal;
   text-transform:uppercase
@@ -239,18 +242,18 @@ h1 em {
   width:100%;
   text-align:left;
   border:govuk.$govuk-border-width-form-element solid transparent;
-  background:govuk.govuk-colour("white");
+  background:theme.colour("fixed-surface");
   border-radius:0;
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
   margin:govuk.govuk-spacing(1) 0;
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .variant-button:hover,.variant-button:focus-visible {
-  background:govuk.govuk-colour("black", $variant: "tint-95")
+  background:theme.colour("subtle")
 }
 .variant-button.active {
-  border-color:govuk.govuk-functional-colour("border");
-  background:govuk.govuk-colour("black", $variant: "tint-95")
+  border-color:theme.colour("border");
+  background:theme.colour("subtle")
 }
 .variant-name {
   display:block;
@@ -263,12 +266,12 @@ h1 em {
   justify-content:space-between;
   gap:govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   margin-top:govuk.govuk-spacing(1)
 }
 .cefr-badge {
   font-weight:govuk.$govuk-font-weight-bold;
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .detail {
   padding:govuk.govuk-spacing(6) govuk.govuk-spacing(6);
@@ -278,7 +281,7 @@ h1 em {
 }
 .detail-overline {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-weight:govuk.$govuk-font-weight-bold;
   text-transform:uppercase;
   letter-spacing:normal
@@ -289,19 +292,19 @@ h1 em {
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   margin:govuk.govuk-spacing(2) 0 govuk.govuk-spacing(3);
   font-weight:govuk.$govuk-font-weight-bold;
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .detail h3 {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   text-transform:uppercase;
   letter-spacing:normal;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   margin:govuk.govuk-spacing(6) 0 govuk.govuk-spacing(2)
 }
 .detail p {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 36, tablet, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   margin:0 0 govuk.govuk-spacing(2)
 }
 .chips {
@@ -311,37 +314,37 @@ h1 em {
   margin:govuk.govuk-spacing(3) 0 govuk.govuk-spacing(5)
 }
 .chip {
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  background:theme.colour("subtle");
+  color:theme.colour("accent");
   border-radius:0;
   padding:govuk.govuk-spacing(1) govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold
 }
 .id-chip {
-  color:govuk.govuk-colour("green", $variant: "shade-25");
-  background:govuk.govuk-colour("black", $variant: "tint-95");
+  color:theme.colour("accent");
+  background:theme.colour("subtle");
   font-family:govuk.$govuk-font-family
 }
 .info-card {
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
   padding:govuk.govuk-spacing(3) govuk.govuk-spacing(4);
   margin:govuk.govuk-spacing(4) 0;
-  background:govuk.govuk-functional-colour("body-background")
+  background:theme.colour("surface")
 }
 .info-card .label {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   text-transform:uppercase;
   letter-spacing:normal;
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  color:theme.colour("accent");
   font-weight:govuk.$govuk-font-weight-bold
 }
 .info-card strong {
   display:block;
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   margin:govuk.govuk-spacing(1) 0;
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  color:theme.colour("accent")
 }
 .info-card p {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
@@ -349,7 +352,7 @@ h1 em {
   margin:0
 }
 .example {
-  border-left:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border-left:govuk.$govuk-border-width-form-element solid theme.colour("border");
   padding:govuk.govuk-spacing(1) 0 govuk.govuk-spacing(1) govuk.govuk-spacing(3);
   margin:govuk.govuk-spacing(2) 0!important;
   font-style:italic
@@ -360,33 +363,33 @@ h1 em {
   gap:govuk.govuk-spacing(1)
 }
 .relation-button {
-  background:govuk.govuk-colour("white");
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
-  color:govuk.govuk-colour("green", $variant: "shade-25");
+  background:theme.colour("fixed-surface");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
+  color:theme.colour("accent");
   border-radius:0;
   padding:govuk.govuk-spacing(1) govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   text-align:left
 }
 .relation-button:hover {
-  background:govuk.govuk-colour("black", $variant: "tint-95")
+  background:theme.colour("subtle")
 }
 .relation-type {
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   margin-right:govuk.govuk-spacing(1)
 }
 .empty {
   padding:govuk.govuk-spacing(6) govuk.govuk-spacing(2);
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size))
 }
 .error {
   padding:govuk.govuk-spacing(4);
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-functional-colour("error");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
+  background:theme.colour("subtle");
+  color:theme.colour("error");
   border-radius:0;
   white-space:pre-wrap
 }
@@ -396,7 +399,7 @@ h1 em {
   }
   .detail {
     grid-column:1/-1;
-    border-top:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+    border-top:govuk.$govuk-border-width-form-element solid theme.colour("border");
     max-height:none;
     min-height:map.get(govuk.$govuk-breakpoints, mobile)
   }
@@ -430,7 +433,7 @@ h1 em {
   }
   .categories,.middle {
     border-right:0;
-    border-bottom:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border")
+    border-bottom:govuk.$govuk-border-width-form-element solid theme.colour("border")
   }
   .categories nav {
     display:flex;
@@ -457,18 +460,18 @@ h1 em {
 .page-nav a {
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
   border-radius:0;
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   text-decoration:none;
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold
 }
 .page-nav a:hover,.page-nav a:focus-visible {
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  background:theme.colour("subtle");
+  color:theme.colour("accent")
 }
 .page-nav a.current {
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  background:theme.colour("subtle");
+  color:theme.colour("accent")
 }
 .lexical-menu {
   position:relative
@@ -477,7 +480,7 @@ h1 em {
   list-style:none;
   padding:govuk.govuk-spacing(2) govuk.govuk-spacing(2);
   border-radius:0;
-  color:govuk.govuk-functional-colour("secondary-text");
+  color:theme.colour("muted");
   font-size:map.get(govuk.$govuk-typography-scale, 16, null, font-size);
   font-weight:govuk.$govuk-font-weight-bold;
   cursor:pointer
@@ -486,8 +489,8 @@ h1 em {
   display:none
 }
 .lexical-menu summary:hover,.lexical-menu summary:focus-visible,.lexical-menu summary.current {
-  background:govuk.govuk-colour("black", $variant: "tint-95");
-  color:govuk.govuk-colour("green", $variant: "shade-25")
+  background:theme.colour("subtle");
+  color:theme.colour("accent")
 }
 .lexical-menu-items {
   position:absolute;
@@ -496,8 +499,8 @@ h1 em {
   z-index:10;
   min-width:map.get(govuk.$govuk-breakpoints, mobile);
   padding:govuk.govuk-spacing(1);
-  background:govuk.govuk-functional-colour("body-background");
-  border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  background:theme.colour("surface");
+  border:govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius:0;
   box-shadow:none
 }
@@ -540,7 +543,7 @@ h1 em {
   }
 }
 :where(a, button, input, select, textarea, summary):focus-visible {
-  outline: govuk.$govuk-focus-width solid govuk.govuk-functional-colour("focus");
+  outline: govuk.$govuk-focus-width solid theme.colour("focus");
   outline-offset: govuk.govuk-spacing(0);
 }
 @include govuk.govuk-media-query($until: tablet) {
@@ -565,8 +568,8 @@ h1 em {
   z-index: 20;
   max-width: map.get(govuk.$govuk-breakpoints, tablet);
   padding: govuk.govuk-spacing(3) govuk.govuk-spacing(4);
-  background: govuk.govuk-functional-colour("text");
-  color: govuk.govuk-colour("white");
+  background: theme.colour("notice-background");
+  color: theme.colour("white");
   font-family: govuk.$govuk-font-family;
 }
 .background-generation-notice[hidden] { display: none; }
@@ -577,9 +580,9 @@ h1 em {
 @include govuk.govuk-media-query($until: tablet) {
   .mobile-nav-toggle {
     display:block;
-    border:govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
-    background:govuk.govuk-functional-colour("body-background");
-    color:govuk.govuk-colour("green", $variant: "shade-25");
+    border:govuk.$govuk-border-width-form-element solid theme.colour("border");
+    background:theme.colour("surface");
+    color:theme.colour("accent");
     padding:govuk.govuk-spacing(2) govuk.govuk-spacing(3);
     font-size:map.get(govuk.$govuk-typography-scale, 24, tablet, font-size);
     line-height:1;
@@ -598,4 +601,40 @@ h1 em {
     border:0;
     padding-left:govuk.govuk-spacing(4);
   }
+}
+
+// A complete native dark scheme prevents browser auto-dark from recolouring it.
+@media (prefers-color-scheme: dark) {
+  :where(a:not(.govuk-button)) { color: theme.colour("link"); }
+  .govuk-body, .govuk-body-s, .govuk-body-l, .govuk-label,
+  .govuk-fieldset__legend, .govuk-heading-l, .govuk-heading-m,
+  .govuk-heading-s, .govuk-list, .govuk-details__text, .govuk-table,
+  .govuk-table__caption, .govuk-table__header, .govuk-table__cell,
+  .govuk-checkboxes__label, .govuk-radios__label {
+    color: theme.colour("white");
+  }
+  .govuk-hint { color: theme.colour("muted-light"); }
+  .govuk-link, .govuk-details__summary { color: theme.colour("link-light"); }
+  .govuk-link:visited { color: theme.colour("visited-light"); }
+  .govuk-link:focus, .govuk-details__summary:focus { color: theme.colour("black"); }
+  .govuk-input, .govuk-textarea, .govuk-select, .govuk-file-upload {
+    background: theme.colour("black");
+    color: theme.colour("white");
+    border-color: theme.colour("muted-light");
+  }
+  .govuk-checkboxes__label::before, .govuk-radios__label::before {
+    background: theme.colour("white");
+  }
+  .govuk-checkboxes__label::after, .govuk-radios__label::after { color: theme.colour("black"); }
+  .govuk-button--secondary:not(:focus) {
+    background: theme.colour("muted-light");
+    color: theme.colour("black");
+  }
+  .govuk-error-summary {
+    background: theme.colour("surface-dark");
+    color: theme.colour("white");
+  }
+  .govuk-error-summary__title, .govuk-error-message,
+  .govuk-error-summary__list a { color: theme.colour("error-light"); }
+  .govuk-error-summary__list a:focus { color: theme.colour("black"); }
 }

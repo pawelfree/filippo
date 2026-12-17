@@ -1,4 +1,5 @@
 @use "../design-system" as govuk;
+@use "../theme" as theme;
 @use "sass:map";
 @use "sass:math";
 .today-shell {
@@ -12,20 +13,20 @@
 }
 .today-count {
   padding: govuk.govuk-spacing(4);
-  border: govuk.$govuk-border-width-form-element solid govuk.govuk-functional-colour("border");
+  border: govuk.$govuk-border-width-form-element solid theme.colour("border");
   border-radius: 0;
-  background: govuk.govuk-colour("black", $variant: "tint-95");
+  background: theme.colour("subtle");
 }
 .today-count strong {
   display: block;
-  color: govuk.govuk-colour("green", $variant: "shade-25");
+  color: theme.colour("accent");
   font-size: map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
   line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
 }
 .today-count span {
   display: block;
   margin-top: govuk.govuk-spacing(1);
-  color: govuk.govuk-colour("green", $variant: "shade-25");
+  color: theme.colour("accent");
   font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
 }
 .today-actions {
@@ -38,7 +39,7 @@
   margin: 0;
 }
 .today-actions a:not(.govuk-button) {
-  color: govuk.govuk-colour("green", $variant: "shade-25");
+  color: theme.colour("accent");
   font-weight: govuk.$govuk-font-weight-bold;
 }
 @include govuk.govuk-media-query($until: tablet) {

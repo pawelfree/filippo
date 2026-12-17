@@ -212,3 +212,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Jednolity komunikat HTTP 400 dla wielu niezależnych pól odpowiedzi nie pozwala ustalić przyczyny awarii z samego komunikatu. Diagnostyka powinna rozróżniać błędne pole bez zapisywania treści odpowiedzi; zobacz [diagnozę cloze](runs/2026-12-17-niepoprawna-odpowiedz-w-nauce.md).
 
 - W NestJS/Express dodanie parsera `express.json()` tylko dla wybranej ścieżki przed inicjalizacją może spowodować, że Nest nie zarejestruje globalnego parsera JSON: sprawdza nazwę middleware, nie jego ścieżkę. Po parserze dla zdjęć jawnie zarejestruj parser globalny i testuj rzeczywistą konfigurację startową przez HTTP; zobacz [naprawę parsera](runs/2026-12-17-parser-json.md).
+
+- Jeśli tag obrazu zawiera `github.run_attempt`, przekaż identyfikator obrazu jako wynik zadania budowy. Zadanie wdrożenia ponowione bez budowy ma użyć poprzedniego wyniku, a nie odtworzyć tag z nowym numerem próby; zobacz [podział workflow](runs/2026-12-17-podzial-github-workflow.md).

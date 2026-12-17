@@ -17,6 +17,7 @@ Konfiguracja GitHub Actions i wdrożenia do Cloud Run, uruchomienie migracji nie
 - [x] Konfiguracja GCP nie wymaga danych dostępowych testowej bazy; testy i migracja sprawdzają host w GitHub Actions.
 - [x] Bezpośredni adres migracyjny pochodzi z GitHub Secrets i nie jest wymagany w GCP.
 - [x] Migracje wykonuje GitHub Actions po testach i zbudowaniu obrazu; obraz aplikacji nie uruchamia ich przy starcie.
+- [x] Test, budowa obrazu, migracja i wdrożenie są osobnymi zadaniami w tej kolejności; ponowienie późniejszych zadań używa dokładnie identyfikatora obrazu z budowy.
 - [x] Konfiguracja GitHub Actions buduje i publikuje obraz oraz wdraża go bez Cloud Build i bucketa źródeł; rzeczywiste uruchomienie pozostaje do sprawdzenia.
 - [x] Obraz jest wersjonowany, a sekrety nie są umieszczane w kodzie.
 - [ ] Uzgodniono sposób zabezpieczenia usługi; istniejący skrypt wymusza IAP, którego użytkownik nie wskazał jako wymaganego.

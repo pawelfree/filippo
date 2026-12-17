@@ -44,14 +44,16 @@ jobs:
           export DATABASE_URL="postgresql://test-guard@${PRODUCTION_DATABASE_HOST}/test_guard"
           npm test
 
-  deploy:
-    name: Deploy to Cloud Run
+  build:
+    name: Build and publish image
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     permissions:
       contents: read
       id-token: write
+    outputs:
+      build_id: ${{ steps.image.outputs.build_id }}
     env:
       DEPLOY_PROJECT_ID: '${{ vars.GCP_PROJECT_ID }}'
       DEPLOY_PROJECT_NUMBER: '${{ vars.GCP_PROJECT_NUMBER }}'
@@ -65,7 +67,6 @@ jobs:
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
       - id: auth
         name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
@@ -75,19 +76,10 @@ jobs:
           token_format: access_token
           access_token_lifetime: 3300s
           create_credentials_file: true
-
-      - name: Install Google Cloud CLI
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
-        env:
-          CLOUDSDK_AUTH_ACCESS_TOKEN: '${{ steps.auth.outputs.access_token }}'
-        with:
-          project_id: '${{ vars.GCP_PROJECT_ID }}'
-          version: latest
-
       - name: Validate deployment configuration
         run: bash scripts/deploy-gcp.sh --validate-only
-
-      - name: Build and publish Docker image
+      - id: image
+        name: Build and publish Docker image
         shell: bash
         env:
           ACCESS_TOKEN: '${{ steps.auth.outputs.access_token }}'
@@ -98,15 +90,24 @@ jobs:
           printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${registry}"
           docker build --platform linux/amd64 --tag "$image" .
           docker push "$image"
+          printf 'build_id=%s\n' "$DEPLOY_BUILD_ID" >> "$GITHUB_OUTPUT"
 
+  migrate:
+    name: Migrate production database
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Install Node.js for migration
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-
       - name: Install dependencies for migration
         run: npm ci
-
       - name: Migrate production database
         shell: bash
         env:
@@ -114,6 +115,43 @@ jobs:
           PRODUCTION_DATABASE_HOST: '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}'
         run: bash scripts/migrate-github.sh
 
+  deploy:
+    name: Deploy to Cloud Run
+    needs: [build, migrate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEPLOY_PROJECT_ID: '${{ vars.GCP_PROJECT_ID }}'
+      DEPLOY_PROJECT_NUMBER: '${{ vars.GCP_PROJECT_NUMBER }}'
+      DEPLOY_REGION: "${{ vars.GCP_REGION || 'europe-west1' }}"
+      DEPLOY_SERVICE: "${{ vars.GCP_CLOUD_RUN_SERVICE || 'filippo' }}"
+      DEPLOY_REPOSITORY: "${{ vars.GCP_ARTIFACT_REPOSITORY || 'filippo' }}"
+      DEPLOY_SERVICE_ACCOUNT: '${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}'
+      DEPLOY_BUILD_ID: '${{ needs.build.outputs.build_id }}'
+      DATABASE_URL_SECRET: filippo-database-url
+      OPENAI_API_KEY_SECRET: filippo-openai-api-key
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - id: auth
+        name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}'
+          service_account: '${{ vars.GCP_GITHUB_SERVICE_ACCOUNT }}'
+          token_format: access_token
+          access_token_lifetime: 3300s
+          create_credentials_file: true
+      - name: Install Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        env:
+          CLOUDSDK_AUTH_ACCESS_TOKEN: '${{ steps.auth.outputs.access_token }}'
+        with:
+          project_id: '${{ vars.GCP_PROJECT_ID }}'
+          version: latest
       - name: Deploy image to Cloud Run
         shell: bash
         env:

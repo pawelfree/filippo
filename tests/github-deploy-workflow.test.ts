@@ -6,43 +6,79 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 
-test('Neon tests do not depend on Google authentication and must pass before deployment', () => {
+test('workflow isolates test, build, migration and deployment in the required order', () => {
   const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
   assert.deepEqual(workflow.on, { push: { branches: ['main'] } });
   assert.equal(workflow.concurrency.group, 'filippo-cloud-run');
   assert.equal(workflow.concurrency.queue, 'max');
-  const testJob = workflow.jobs.test;
-  const deployJob = workflow.jobs.deploy;
-  assert.ok(testJob, 'a separate test job is required');
-  assert.ok(deployJob, 'a separate deployment job is required');
-  assert.equal(deployJob.needs, 'test');
+  const { test: testJob, build, migrate, deploy } = workflow.jobs;
+  assert.deepEqual(Object.keys(workflow.jobs), ['test', 'build', 'migrate', 'deploy']);
+  assert.equal(build.needs, 'test');
+  assert.equal(migrate.needs, 'build');
+  assert.deepEqual(deploy.needs, ['build', 'migrate']);
   assert.equal(testJob.permissions['id-token'], undefined);
-  assert.equal(deployJob.permissions['id-token'], 'write');
-  assert.equal(testJob.steps.some((step: any) => /google-github-actions\/(auth|get-secretmanager-secrets)@/.test(step.uses || '')), false);
+  assert.equal(migrate.permissions['id-token'], undefined);
+  assert.equal(build.permissions['id-token'], 'write');
+  assert.equal(deploy.permissions['id-token'], 'write');
+  for (const job of [testJob, migrate]) assert.equal(job.steps.some((step: any) => /google-github-actions\/(auth|get-secretmanager-secrets)@/.test(step.uses || '')), false);
   const testStep = testJob.steps.find((step: any) => /npm test/.test(step.run || ''));
   assert.ok(testStep);
   assert.equal(testStep.env.TEST_DATABASE_URL, '${{ secrets.NEON_TEST_DATABASE_URL }}');
   assert.equal(testStep.env.TEST_DATABASE_URL_UNPOOLED, '${{ secrets.NEON_TEST_DATABASE_URL_UNPOOLED }}');
   assert.equal(testStep.env.PRODUCTION_DATABASE_HOST, '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}');
-  const authIndex = deployJob.steps.findIndex((step: any) => /google-github-actions\/auth@/.test(step.uses || ''));
-  const imageIndex = deployJob.steps.findIndex((step: any) => /docker build/.test(step.run || '') && /docker push/.test(step.run || ''));
-  const migrationIndex = deployJob.steps.findIndex((step: any) => /scripts\/migrate-github\.sh/.test(step.run || ''));
-  const deployIndex = deployJob.steps.findIndex((step: any) => /scripts\/deploy-gcp\.sh\s*$/.test(step.run || ''));
-  assert.ok(authIndex >= 0 && imageIndex > authIndex);
-  assert.ok(migrationIndex > imageIndex && deployIndex > migrationIndex);
-  assert.equal(deployJob.steps[migrationIndex].env.DATABASE_URL_UNPOOLED, '${{ secrets.NEON_PRODUCTION_DATABASE_URL_UNPOOLED }}');
-  assert.equal(deployJob.steps[authIndex].with.token_format, 'access_token');
+  const migration = migrate.steps.find((step: any) => /scripts\/migrate-github\.sh/.test(step.run || ''));
+  assert.ok(migration);
+  assert.equal(migration.env.DATABASE_URL_UNPOOLED, '${{ secrets.NEON_PRODUCTION_DATABASE_URL_UNPOOLED }}');
+  assert.equal(migration.env.PRODUCTION_DATABASE_HOST, '${{ vars.NEON_PRODUCTION_DATABASE_HOST }}');
+  for (const job of [build, deploy]) {
+    const auth = job.steps.find((step: any) => /google-github-actions\/auth@/.test(step.uses || ''));
+    assert.equal(auth.with.token_format, 'access_token');
+  }
+  assert.ok(build.steps.some((step: any) => /deploy-gcp\.sh --validate-only/.test(step.run || '')));
+  assert.ok(deploy.steps.some((step: any) => /scripts\/deploy-gcp\.sh\s*$/.test(step.run || '')));
 });
 
-test('GitHub builds and deploys the same versioned image without Cloud Build', () => {
+test('deploy uses the image built in the original build attempt, including on a later retry', () => {
   const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
-  const job = workflow.jobs.deploy;
-  const build = job.steps.find((step: any) => /docker build/.test(step.run || ''));
+  const { build, deploy } = workflow.jobs;
+  const step = build.steps.find((item: any) => item.id === 'image');
   const script = readFileSync('scripts/deploy-gcp.sh', 'utf8');
-  assert.match(build.run, /\$\{DEPLOY_SERVICE\}:\$\{DEPLOY_BUILD_ID\}/);
+  assert.equal(build.env.DEPLOY_BUILD_ID, '${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
+  assert.equal(build.outputs.build_id, '${{ steps.image.outputs.build_id }}');
+  assert.equal(deploy.env.DEPLOY_BUILD_ID, '${{ needs.build.outputs.build_id }}');
+  assert.match(step.run, /docker build[\s\S]*docker push[\s\S]*build_id=%s/);
+  assert.match(step.run, /\$\{DEPLOY_SERVICE\}:\$\{DEPLOY_BUILD_ID\}/);
+  assert.match(step.run, /"\$DEPLOY_BUILD_ID" >> "\$GITHUB_OUTPUT"/);
   assert.match(script, /\$\{DEPLOY_SERVICE\}:\$\{DEPLOY_BUILD_ID\}/);
-  assert.ok(job.steps.every((step: any) => !/gcloud builds submit/.test(step.run || '')));
-  assert.equal(job.env.DEPLOY_PROJECT_NUMBER, '${{ vars.GCP_PROJECT_NUMBER }}');
+  for (const key of ['DEPLOY_PROJECT_ID', 'DEPLOY_PROJECT_NUMBER', 'DEPLOY_REGION', 'DEPLOY_SERVICE', 'DEPLOY_REPOSITORY', 'DEPLOY_SERVICE_ACCOUNT']) assert.equal(build.env[key], deploy.env[key], key);
+  assert.ok(Object.values(workflow.jobs).every((job: any) => job.steps.every((item: any) => !/gcloud builds submit/.test(item.run || ''))));
+});
+
+test('build output selects the same pushed image when deployment is retried', () => {
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+  const buildStep = workflow.jobs.build.steps.find((step: any) => step.id === 'image');
+  const dir = mkdtempSync(join(tmpdir(), 'filippo-image-retry-'));
+  try {
+    const output = join(dir, 'output');
+    const dockerLog = join(dir, 'docker-calls');
+    const gcloudLog = join(dir, 'gcloud-calls');
+    writeFileSync(join(dir, 'docker'), '#!/bin/sh\nif [ "$1" = login ]; then cat >/dev/null; fi\nprintf "%s\\n" "$*" >> "$DOCKER_CALLS"\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'gcloud'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$GCLOUD_CALLS"\n', { mode: 0o755 });
+    const vars = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: output, DOCKER_CALLS: dockerLog, GCLOUD_CALLS: gcloudLog,
+      ACCESS_TOKEN: 'test-token', DEPLOY_PROJECT_ID: 'test-project', DEPLOY_PROJECT_NUMBER: '123456789', DEPLOY_REGION: 'europe-west1',
+      DEPLOY_SERVICE: 'filippo', DEPLOY_REPOSITORY: 'filippo', DEPLOY_SERVICE_ACCOUNT: 'runtime@test-project.iam.gserviceaccount.com',
+      DEPLOY_BUILD_ID: 'commit-123-1', DATABASE_URL_SECRET: 'database-url', OPENAI_API_KEY_SECRET: 'openai-key' };
+    const built = spawnSync('bash', ['-c', buildStep.run], { encoding: 'utf8', env: vars });
+    assert.equal(built.status, 0, built.stderr);
+    const buildId = readFileSync(output, 'utf8').trim().match(/^build_id=(.+)$/)?.[1];
+    assert.equal(buildId, 'commit-123-1');
+    const deployed = spawnSync('bash', ['scripts/deploy-gcp.sh'], { encoding: 'utf8', env: { ...vars, GITHUB_RUN_ATTEMPT: '2', DEPLOY_BUILD_ID: buildId! } });
+    assert.equal(deployed.status, 0, deployed.stderr);
+    const image = `europe-west1-docker.pkg.dev/test-project/filippo/filippo:${buildId}`;
+    assert.ok(readFileSync(dockerLog, 'utf8').includes(`push ${image}`));
+    assert.ok(readFileSync(gcloudLog, 'utf8').includes(`--image=${image}`));
+    assert.doesNotMatch(readFileSync(gcloudLog, 'utf8'), /commit-123-2/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('test runner rejects production endpoint before running a database test', () => {

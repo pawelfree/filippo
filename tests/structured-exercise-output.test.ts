@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodeStructuredResult, structuredExerciseSchema } from '../src/exercise-generation/structured-output';
+import { ExerciseContentValidator } from '../src/exercise-catalog/exercise-content';
 
 test('structured transport supports multiple gaps, observations, optional target fields and failure slots', () => {
   const value = { results: [{ lexical_sense_id: 's', slots: [
@@ -15,6 +16,18 @@ test('structured transport supports multiple gaps, observations, optional target
   assert.equal(result.results[0].slots[1].failure?.attempts, 3);
   value.results[0].slots[0].exercise!.answer.fragments.push({ gap_id: 'g1', word: 'si' });
   assert.equal(decodeStructuredResult(value), null);
+});
+
+test('vocabulary-only output has no target or grammar observations', () => {
+  const exercise = { exercise_id: 'lexical', task_type: 'fill_blank', lexical_sense_id: 's', prompt: [{ text: 'Con ' }, { gap_id: 'g' }, { text: '.' }], sentence_pl: 'Z determinacją.', hints: [], intent: 'practice', difficulty: 'easy', gaps: ['g'], answer: { fragments: [{ gap_id: 'g', word: 'fermezza' }], observations: [] as Array<{ taxonomy_node_id: string; evidence_class: string }> }, primary_grammar_target: null };
+  const decoded = decodeStructuredResult({ results: [{ lexical_sense_id: 's', slots: [{ position: 1, exercise }] }] });
+  assert.ok(decoded);
+  const result = decoded.results[0].slots[0].exercise!;
+  assert.equal(result.primary_grammar_target, null);
+  assert.equal(new ExerciseContentValidator().valid(result, 's', 1), true);
+  exercise.answer.observations.push({ taxonomy_node_id: 'CAT-01-CON-02-VAR-002', evidence_class: 'direct' });
+  const contradictory = decodeStructuredResult({ results: [{ lexical_sense_id: 's', slots: [{ position: 1, exercise }] }] })!;
+  assert.equal(new ExerciseContentValidator().valid(contradictory.results[0].slots[0].exercise!, 's', 1), false);
 });
 
 test('structured schema uses required, closed objects and supported unions', () => {

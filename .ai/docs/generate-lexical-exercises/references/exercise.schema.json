@@ -106,8 +106,8 @@
       "description": "Map each answer_keys[].id to all grammar observations warranted by that complete accepted response. Its keys must match the answer key IDs exactly. Do not infer an observation only because a form appears in the sentence."
     },
     "primary_grammar_target": {
-      "$ref": "#/$defs/grammar_target",
-      "description": "The exercise's single primary grammar assessment target. Additional grammar observations may be recorded per answer key when independently supported."
+      "anyOf": [{ "$ref": "#/$defs/grammar_target" }, { "type": "null" }],
+      "description": "The primary grammar target, or null for a vocabulary-only exercise with no grammar observations."
     }
   },
   "$defs": {

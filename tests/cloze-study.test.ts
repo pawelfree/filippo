@@ -61,7 +61,7 @@ function wireBatch(batch: any) {
     const { answer_keys, success_checks_by_answer_key, primary_grammar_target, ...rest } = slot.exercise;
     const keys = Object.keys(answer_keys);
     const fragments = keys.flatMap((key) => Object.entries(answer_keys[key].fragments).map(([gap_id, word]) => ({ gap_id, word })));
-    return { position: slot.position, exercise: { ...rest, answer: { fragments, observations: success_checks_by_answer_key[keys[0]] }, primary_grammar_target: { taxonomy_node_id: primary_grammar_target.taxonomy_node_id, aspect_id: primary_grammar_target.aspect_id ?? null, case_id: primary_grammar_target.case_id ?? null } } };
+    return { position: slot.position, exercise: { ...rest, answer: { fragments, observations: success_checks_by_answer_key[keys[0]] }, primary_grammar_target: primary_grammar_target === null ? null : { taxonomy_node_id: primary_grammar_target.taxonomy_node_id, aspect_id: primary_grammar_target.aspect_id ?? null, case_id: primary_grammar_target.case_id ?? null } } };
   }) })) };
 }
 
@@ -88,6 +88,8 @@ test('generation call validates a four-slot batch with Polish sentences', async 
   const oldKey = process.env.OPENAI_API_KEY;
   const id = 'sense-test';
   const batch = { results: [{ lexical_sense_id: id, slots: [1, 2, 3, 4].map((position) => ({ position, exercise: exercise(id, position) })) }] };
+  (batch.results[0].slots[3].exercise as any).primary_grammar_target = null;
+  batch.results[0].slots[3].exercise.success_checks_by_answer_key.main = [];
   let request: any;
   process.env.OPENAI_API_KEY = 'test-key';
   const logged: unknown[][] = [];
@@ -106,6 +108,9 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     assert.equal(request.text.format.strict, true);
     assert.equal(request.text.format.schema.additionalProperties, false);
     assert.equal(result.results[0].slots[0].exercise?.answer_keys.main.fragments.word, 'tregua');
+    assert.equal(result.results[0].slots[3].exercise?.primary_grammar_target, null);
+    assert.deepEqual(result.results[0].slots[3].exercise?.success_checks_by_answer_key.main, []);
+    assert.match(request.instructions, /vocabulary-only exercises set primary_grammar_target to null/);
     assert.equal(JSON.parse(request.input).lexical_senses[0].id, id);
     assert.equal(JSON.parse(request.input).taxonomy.variants.length, 348);
     assert.equal(JSON.parse(request.input).competence_profile.competencies.length, 348);

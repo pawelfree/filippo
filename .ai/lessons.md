@@ -55,6 +55,7 @@
 - Generowanie LexicalSense również przekroczyło 180 sekund; zachowuj identyfikator odpowiedzi OpenAI i wznawiaj odczyt po restarcie, a przy równoległych instancjach zapisuj wynik tylko z aktualną dzierżawą. Przerwania przed zapisaniem identyfikatora nie da się bezpiecznie wznowić bez ryzyka duplikatu. Zobacz [zmianę](runs/2026-12-17-znaczenia-openai-background.md).
 
 - W historii generowania cloze nazywaj jednostkę postępu: licznik dotyczy różnych znaczeń wymagających ćwiczeń, a każdy zestaw zawiera cztery ćwiczenia. Gdy AI odrzuca żądanie, mapuj bezpieczny kod API na konkretną przyczynę i nie zapisuj pełnej treści błędu, która może zawierać fragment klucza; zobacz [diagnozę](runs/2026-11-03-cloze-openai-error-and-progress.md).
+- Sama zmiana instrukcji nie wprowadza ćwiczeń wyłącznie słownikowych: poprzedni format wymagał celu gramatycznego, a zapis odpowiedzi automatycznie tworzył dla niego obserwację. Kontrakt i zapis ocen zmieniono razem, dopuszczając brak celu i wyłączając wtedy obserwację; zobacz [zmianę](runs/2026-12-17-cwiczenia-wylacznie-slownikowe.md).
 
 Read this index before working on related areas. Add concise, evidence-based lessons here after a bug fix or other reusable finding. Put longer explanations in `lessons/YYYY-MM-DD-slug.md` and link them from the entry.
 

@@ -15,7 +15,7 @@ const exercise = object({
   intent: { type: 'string', enum: ['practice', 'light_diagnosis', 'review'] },
   difficulty: { type: 'string', enum: ['easy', 'standard', 'challenge'] }, gaps: array(string),
   answer: object({ fragments: array(object({ gap_id: string, word: string })), observations: array(observation) }),
-  primary_grammar_target: target,
+  primary_grammar_target: { anyOf: [target, { type: 'null' }] },
 });
 const slot = { anyOf: [object({ position: { type: 'integer' }, exercise }), object({ position: { type: 'integer' }, failure: object({ attempts: { type: 'integer' }, reason: string }) })] };
 export const structuredExerciseSchema = object({ results: array(object({ lexical_sense_id: string, slots: array(slot) })) });
@@ -34,8 +34,8 @@ export function decodeStructuredResult(value: unknown): GenerationResult | null 
         if (Object.hasOwn(fragments, fragment.gap_id)) throw new Error('duplicate gap');
         fragments[fragment.gap_id] = fragment.word;
       }
-      const { aspect_id, case_id, ...base } = target;
-      return { position: slot.position, exercise: { ...rest, primary_grammar_target: { ...base, ...(aspect_id === null ? {} : { aspect_id }), ...(case_id === null ? {} : { case_id }) }, answer_keys: { main: { fragments } }, success_checks_by_answer_key: { main: answer.observations } } };
+      const { aspect_id, case_id, ...base } = target ?? {};
+      return { position: slot.position, exercise: { ...rest, primary_grammar_target: target === null ? null : { ...base, ...(aspect_id === null ? {} : { aspect_id }), ...(case_id === null ? {} : { case_id }) }, answer_keys: { main: { fragments } }, success_checks_by_answer_key: { main: answer.observations } } };
     }) })) };
   } catch { return null; }
 }

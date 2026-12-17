@@ -138,6 +138,21 @@ test('answer initializes missing FSRS configuration inside the atomic write', as
   assert.equal(await prisma.fsrsReview.count(), 1);
 }));
 
+test('vocabulary-only answers update FSRS without a grammar observation and can be retried', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'fermezza', definition: 'decisione' } });
+  const content = { ...exercise(sense.id, 1), primary_grammar_target: null, success_checks_by_answer_key: { main: [] } };
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const { service } = services(prisma, {});
+  const answer = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 };
+  assert.equal((await service.answer(assignment.id, answer)).accepted.correct, true);
+  assert.equal((await service.answer(assignment.id, answer)).accepted.correct, true);
+  assert.equal(await prisma.fsrsReview.count(), 1);
+  assert.equal(await prisma.fsrsState.count(), 1);
+  assert.equal(await prisma.clozeAttempt.count(), 1);
+  assert.equal(await prisma.grammarObservation.count(), 0);
+}));
+
 test('a failed grammar write rolls back the FSRS review and assignment', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });

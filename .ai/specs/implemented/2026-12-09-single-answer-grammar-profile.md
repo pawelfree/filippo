@@ -4,6 +4,8 @@ Status: implemented
 Created: 2026-12-09
 Implemented: 2026-12-09 — jeden klucz i trwałe obserwacje gramatyczne wdrożone i sprawdzone testami; zobacz [run](../../runs/2026-12-09-single-answer-grammar-profile.md).
 
+Aktualizacja 2026-12-17: [ćwiczenia wyłącznie słownikowe](2026-12-17-cwiczenia-wylacznie-slownikowe.md) nie mają celu gramatycznego ani obserwacji gramatycznej; pozostałe zasady dla ćwiczeń gramatycznych pozostają aktualne.
+
 ## Problem i zachowanie
 
 Ćwiczenie ma dokładnie jedną poprawną pełną odpowiedź; różne znaczenia słowa pozostają osobnymi `LexicalSense` i generują osobne ćwiczenia. Alternatywy odpowiedzi i diagnoza błędów przez AI są poza zakresem. Generator, schemat, walidacja i interfejs mają zapewnić jeden klucz. Istniejących danych nie usuwać bez rozstrzygnięcia wielokluczowych rekordów.

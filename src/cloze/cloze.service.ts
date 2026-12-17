@@ -219,7 +219,7 @@ export class ClozeService implements ClozeAssignmentPort {
         otherState: context.otherState,
       };
       const prepared = await this.scheduler.prepareReview({ reviewEventId: reviewId, lexicalSenseId: assignment.lexicalSenseId, rating, reviewedAt }, fsrsSnapshot);
-      const observation = !context.earlierTimes.some((time) => dayKey(new Date(time)) === dayKey(reviewedAt)) && mistakeCount !== undefined
+      const observation = exercise.primary_grammar_target !== null && !context.earlierTimes.some((time) => dayKey(new Date(time)) === dayKey(reviewedAt)) && mistakeCount !== undefined
         ? this.grammar.prepare({ eventId, taxonomyNodeId: exercise.primary_grammar_target.taxonomy_node_id, correct, mistakeCount: mistakeCount as number, observedAt: reviewedAt }) : null;
       const stateWrite = prepared.alreadyApplied ? Prisma.sql`SELECT 1 AS id FROM changed` : prepared.expectedVersion === null
         ? Prisma.sql`INSERT INTO ${table('FsrsState')} (id, "learnerId", "lexicalSenseId", "dueAt", stability, difficulty, state, reps, lapses, "lastReviewAt", "schedulerData", "configRevision", version, "updatedAt")

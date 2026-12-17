@@ -137,4 +137,108 @@ ui.generate.addEventListener('click', async () => {
   } finally { busy = false; updateButtons(); }
 });
 addItem();
+type PhotoItem = { text: string; uncertain: boolean; reason: string };
+const photoInput = document.getElementById('photos') as HTMLInputElement;
+const photoButton = document.getElementById('recognize-photos') as HTMLButtonElement;
+const photoProgress = document.getElementById('photo-progress')!;
+const photoReview = document.getElementById('photo-review')!;
+const photoResult = document.getElementById('photo-result')!;
+let photoRunning = false;
+async function photoData(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Nie można przygotować zdjęcia.');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.88);
+  } finally { URL.revokeObjectURL(url); }
+}
+function reviewUncertain(entries: PhotoItem[], title: string): Promise<string[]> {
+  const uncertain = entries.filter((entry) => entry.uncertain || !entry.text.trim());
+  if (!uncertain.length) return Promise.resolve(entries.map((entry) => entry.text));
+  photoReview.hidden = false;
+  photoReview.replaceChildren(element('h3', 'govuk-heading-s', title));
+  const controls = new Map<PhotoItem, HTMLInputElement>();
+  for (const entry of uncertain) {
+    const group = element('div', 'govuk-form-group');
+    const label = element('label', 'govuk-label', entry.reason || 'Sprawdź odczyt.');
+    const input = element('input', 'govuk-input');
+    input.type = 'text'; input.value = entry.text; input.maxLength = 150;
+    label.append(input); group.append(label);
+    group.append(element('div', 'govuk-hint', 'Popraw albo pozostaw puste, aby pominąć.'));
+    photoReview.append(group); controls.set(entry, input);
+  }
+  const confirm = element('button', 'govuk-button', 'Zatwierdź i kontynuuj');
+  confirm.type = 'button'; photoReview.append(confirm);
+  return new Promise((resolve) => confirm.addEventListener('click', () => {
+    const result = entries.map((entry) => controls.get(entry)?.value.trim() ?? entry.text.trim()).filter(Boolean);
+    photoReview.hidden = true; photoReview.replaceChildren(); resolve(result);
+  }, { once: true }));
+}
+photoButton.addEventListener('click', async () => {
+  if (photoRunning) return;
+  const files = [...(photoInput.files || [])];
+  if (!files.length) { photoProgress.textContent = 'Wybierz co najmniej jedno zdjęcie.'; return; }
+  photoRunning = true; photoButton.disabled = true; photoInput.disabled = true;
+  photoResult.replaceChildren();
+  try {
+    const recognized: PhotoItem[] = [];
+    const failures: string[] = [];
+    for (const [index, file] of files.entries()) {
+      photoProgress.textContent = `Rozpoznawanie zdjęcia ${index + 1} z ${files.length}…`;
+      try { recognized.push(...await post('/api/lexical-senses/recognize-photo', { image: await photoData(file) })); }
+      catch { failures.push(file.name); }
+    }
+    if (failures.length) photoResult.append(element('p', 'govuk-error-message', `Nie udało się odczytać: ${failures.join(', ')}. Możesz ponowić te zdjęcia osobno.`));
+    if (!recognized.length) { photoProgress.textContent = 'Nie rozpoznano żadnych pozycji.'; return; }
+    photoProgress.textContent = 'Sprawdź niepewne odczyty.';
+    const words = await reviewUncertain(recognized, 'Sprawdź niepewne odczyty');
+    if (!words.length) { photoProgress.textContent = 'Nie wybrano żadnych pozycji.'; return; }
+    photoProgress.textContent = 'Przygotowywanie włoskich odpowiedników…';
+    const prepared: PhotoItem[] = [];
+    try {
+      for (let i = 0; i < words.length; i += 100) prepared.push(...await post('/api/lexical-senses/prepare-photo-items', { items: words.slice(i, i + 100) }));
+    } catch (error) {
+      const heading = element('p', 'govuk-body', 'Rozpoznane pozycje:');
+      const list = element('ul', 'govuk-list govuk-list--bullet');
+      for (const word of words) list.append(element('li', '', word));
+      photoResult.append(heading, list);
+      throw new Error(`Nie udało się przygotować odpowiedników. Rozpoznane pozycje pozostają poniżej. ${(error as Error).message}`);
+    }
+    const translated = await reviewUncertain(prepared, 'Sprawdź włoskie odpowiedniki');
+    const unique = [...new Map(translated.map((value) => [value.trim().toLocaleLowerCase('it'), value.trim()])).values()].filter(Boolean);
+    let queued = 0, existing = 0;
+    for (let i = 0; i < unique.length; i += 30) {
+      const part = unique.slice(i, i + 30);
+      photoProgress.textContent = `Sprawdzanie bazy i zlecanie pozycji ${i + 1}–${i + part.length} z ${unique.length}…`;
+      try {
+        const check = await post('/api/lexical-senses/check', { items: part });
+        const missing = check.items.filter((item: any) => !item.existing.length).map((item: any) => item.input as string);
+        existing += part.length - missing.length;
+        if (missing.length) {
+          const checked = missing.length === part.length ? check : await post('/api/lexical-senses/check', { items: missing });
+          await post('/api/lexical-senses/generation-jobs', { items: missing, checkId: checked.checkId });
+          queued += missing.length;
+        }
+      } catch (error) {
+        const remaining = unique.slice(i);
+        for (const value of remaining) addItem(value);
+        throw new Error(`Zlecono ${queued} pozycji. Pozostałe dodano do listy poniżej; sprawdź bazę i zleć je ręcznie. ${(error as Error).message}`);
+      }
+    }
+    photoProgress.textContent = `Zlecono generowanie dla ${queued} pozycji. Pominięto ${existing} pozycji obecnych w bazie.`;
+    const link = element('a', 'govuk-link', 'Przejdź do propozycji do przetworzenia'); link.href = '/generation-proposals.html'; photoResult.append(link);
+  } catch (error) { photoProgress.textContent = (error as Error).message; }
+  finally { photoRunning = false; photoButton.disabled = false; photoInput.disabled = false; }
+});
+
 })();

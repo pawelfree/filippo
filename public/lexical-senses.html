@@ -31,6 +31,15 @@
       <div id="error" class="error" role="alert" hidden></div>
       <section class="lexical-panel" aria-labelledby="input-heading">
         <div class="section-heading"><span>01 / Lista wejściowa</span><h2 id="input-heading">Słowa i wyrażenia</h2></div>
+        <div class="govuk-form-group">
+          <label class="govuk-label govuk-label--s" for="photos">Dodaj słowa ze zdjęć</label>
+          <div class="govuk-hint" id="photos-hint">Wybierz zdjęcia list słów lub podkreśleń w książce.</div>
+          <input class="govuk-file-upload" id="photos" type="file" accept="image/*" multiple aria-describedby="photos-hint" />
+          <button id="recognize-photos" type="button" class="govuk-button govuk-button--secondary">Rozpoznaj zdjęcia</button>
+          <div id="photo-progress" role="status" aria-live="polite"></div>
+          <div id="photo-review" hidden></div>
+          <div id="photo-result" aria-live="polite"></div>
+        </div>
         <div id="items"></div>
         <div class="actions">
           <button id="add-item" type="button" class="secondary">Dodaj pozycję</button>

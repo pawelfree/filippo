@@ -4,13 +4,14 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { Client } from 'pg';
 import { PrismaClient as BasePrismaClient } from '@prisma/client';
+import { pgTestUrl } from './pg-test-url';
 
 config({ path: '.env' });
 config({ path: '.env.test.local' });
 const productionUrl = process.env.DATABASE_URL;
 const productionHost = process.env.TEST_PRODUCTION_HOST;
 const testUrl = process.env.TEST_DATABASE_URL;
-const directUrl = process.env.TEST_DATABASE_URL_UNPOOLED;
+const directUrl = process.env.TEST_DATABASE_URL_UNPOOLED ? pgTestUrl(process.env.TEST_DATABASE_URL_UNPOOLED) : undefined;
 const host = (value: string) => new URL(value).hostname.replace('-pooler.', '.');
 let active: { name: string; previous?: string } | undefined;
 

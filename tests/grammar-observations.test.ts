@@ -24,10 +24,16 @@ test('grammar observations apply agreed weights and rebuild the profile without 
   assert.equal(updated.performance.first_attempt_correct, target.performance.first_attempt_correct + 1);
   assert.equal(updated.assessment.evidence_count, target.assessment.evidence_count + 4);
   assert.equal(updated.mastery, updated.alpha / (updated.alpha + updated.beta));
-  const ajv = new Ajv2020({ allErrors: true }); addFormats(ajv);
+  const ajv = new Ajv2020({ allErrors: true, strictTypes: true }); addFormats(ajv);
   const schema = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/competence_profile/profile.schema.json'), 'utf8'));
   const validate = ajv.compile(schema);
   assert.equal(validate(result), true, JSON.stringify(validate.errors));
+  const copiedSchema = JSON.parse(readFileSync(join(process.cwd(), '.ai/docs/generate-lexical-exercises/references/profile.schema.json'), 'utf8'));
+  assert.deepEqual(copiedSchema, schema);
+  for (const invalid of [
+    { ...result, estimated_user_level: { ...result.estimated_user_level, assessment: null } },
+    { ...result, competencies: [{ ...result.competencies[0], trend_state: null }] },
+  ]) assert.equal(validate(invalid), false);
   assert.notEqual(updated, target);
   assert.equal((await readGrammarProfile({ grammarObservation: { findMany: async () => rows } } as never, baseline)).competencies[0].beta, updated.beta);
 });

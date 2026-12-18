@@ -1,5 +1,6 @@
 import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { Prisma } from '@prisma/client';
 import { MeaningGenerationWorker } from '../meaning-generation/meaning-generation.worker';
 import { PhotoJobsService } from '../lexical-senses/photo-jobs.service';
 import { CloudTasksPublisher } from './cloud-tasks-publisher';
@@ -27,6 +28,21 @@ export class BackgroundTaskWorker {
     this.delivery = new TaskOutboxPublisher(db, new CloudTasksPublisher(taskSettings()));
     this.execution = new TaskExecution(db);
   }
+  private async scheduleVerificationWhenIdle(tx: Prisma.TransactionClient, currentId: string): Promise<void> {
+    const [exercises, batches, scans, active] = await Promise.all([
+      tx.exerciseGenerationJob.count({ where: { status: { in: ['queued', 'running', 'waiting'] } } }),
+      tx.backgroundExerciseBatch.count({ where: { status: { in: ['queued', 'running', 'waiting'] } } }),
+      tx.taskOutbox.count({ where: { id: { not: currentId }, kind: 'exercise-scan', status: { in: ['pending', 'publishing', 'published', 'processing', 'completing'] } } }),
+      tx.verificationJob.count({ where: { status: { in: ['queued', 'running', 'stopping'] } } }),
+    ]);
+    if (exercises || batches || scans || active) return;
+    const last = await tx.verificationJob.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true, status: true } });
+    const unverified = await tx.clozeExercise.findFirst({ where: { verification: { is: null }, ...(last && ['failed', 'stopped'].includes(last.status) ? { createdAt: { gt: last.createdAt } } : {}) }, select: { id: true } });
+    if (!unverified) return;
+    const job = await tx.verificationJob.create({ data: { status: 'queued' } });
+    await enqueueTask(tx, 'verification', job.id, `step-${job.id}`);
+  }
+
   async execute(id: string): Promise<void> {
     const entry = await this.db.taskOutbox.findUnique({ where: { id } });
     if (!entry || entry.status === 'completed' || entry.status === 'abandoned') return;
@@ -56,7 +72,9 @@ export class BackgroundTaskWorker {
         catch { scanCandidates.push({ id: sense.id, error: 'Nieprawidłowe dane znaczenia.' }); }
       }
     }
-    await this.execution.complete(id, token, async tx => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.execution.complete(id, token, async tx => {
       if (entry.kind === 'verification') return;
       if (entry.kind === 'exercise-scan') {
         const [batches, jobs] = await Promise.all([
@@ -75,6 +93,7 @@ export class BackgroundTaskWorker {
           await enqueueTask(tx, 'exercise-batch', batch.id, 'run');
         }
         if (scanCandidates.length === 100) await enqueueTask(tx, 'exercise-scan', `continuation:${entry.id}`, entry.stage);
+        await this.scheduleVerificationWhenIdle(tx, id);
         return;
       }
       const job = entry.kind === 'meaning'
@@ -84,7 +103,10 @@ export class BackgroundTaskWorker {
           : entry.kind === 'exercise'
             ? await tx.exerciseGenerationJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, createdAt: true } })
             : await tx.backgroundExerciseBatch.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, createdAt: true } });
-      if (!job || !['queued', 'running', 'waiting'].includes(job.status)) return;
+      if (!job || !['queued', 'running', 'waiting'].includes(job.status)) {
+        if (entry.kind === 'exercise' || entry.kind === 'exercise-batch') await this.scheduleVerificationWhenIdle(tx, id);
+        return;
+      }
       const activeLease = job.status === 'running' && !!job.leaseUntil && job.leaseUntil.getTime() > Date.now();
       const firstAttempt = await tx.taskOutbox.findFirst({ where: { kind: entry.kind, jobId: entry.jobId, stage: entry.stage }, orderBy: { generation: 'asc' }, select: { createdAt: true } });
       if (!activeLease && (entry.generation >= 90 || Date.now() - (firstAttempt?.createdAt.getTime() ?? entry.createdAt.getTime()) >= 30 * 60_000)) {
@@ -95,12 +117,19 @@ export class BackgroundTaskWorker {
           await tx.exerciseGenerationJob.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running'] } }, data: { status: 'failed', failuresJson: JSON.stringify({ generation: 'Nie udało się zakończyć generowania.' }), leaseToken: null, leaseUntil: null } });
           if (current?.assignmentId) await tx.clozeAssignment.updateMany({ where: { id: current.assignmentId, status: 'preparing' }, data: { status: 'failed' } });
         } else await tx.backgroundExerciseBatch.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running', 'waiting'] } }, data: { status: 'failed', failuresJson: JSON.stringify({ generation: 'Nie udało się zakończyć generowania.' }), leaseToken: null, leaseUntil: null } });
+        if (entry.kind === 'exercise' || entry.kind === 'exercise-batch') await this.scheduleVerificationWhenIdle(tx, id);
         return;
       }
       const interval = Math.min(120_000, 15_000 * 2 ** Math.min(entry.generation, 3));
       const next = new Date(Math.max(Date.now() + interval, job.leaseUntil?.getTime() ?? 0));
       await enqueueTask(tx, entry.kind as 'meaning' | 'photo' | 'exercise' | 'exercise-batch', entry.jobId, entry.stage, entry.generation + 1, next);
-    });
+        });
+        break;
+      } catch (error) {
+        if (attempt < 3 && error instanceof Prisma.PrismaClientKnownRequestError && ['P2034', 'P2002'].includes(error.code)) continue;
+        throw error;
+      }
+    }
     await this.delivery.publishDue();
   }
   async reconcile(): Promise<void> {

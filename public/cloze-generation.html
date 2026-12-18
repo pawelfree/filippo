@@ -91,7 +91,7 @@
       <section class="lexical-panel" aria-labelledby="verification-heading">
         <div class="section-heading"><span>Ćwiczenia cloze</span><h2 id="verification-heading">Weryfikacje</h2></div>
         <p>Sprawdź dostępność i poprawność zapisanych ćwiczeń.</p>
-        <p>Kontrola poprawności i poprawianie korzystają z AI, mogą potrwać i generują koszty. Automatyczna weryfikacja trwa również po zamknięciu strony; po powrocie zobaczysz jej stan i wyniki.</p>
+        <p>Po opróżnieniu kolejki generowania ćwiczeń automatycznie sprawdzamy i poprawiamy ich jakość. Kontrola korzysta z AI, może potrwać i generuje koszty. Praca trwa również po zamknięciu strony.</p>
         <div class="actions">
           <button id="verify-exercise-coverage" type="button">Sprawdź brakujące ćwiczenia</button>
           <button id="verify-exercise-quality" type="button">Sprawdź i popraw ćwiczenia</button>
@@ -99,6 +99,11 @@
         </div>
         <div id="exercise-verification-result" class="govuk-body" role="status" aria-live="polite"></div>
         <div id="exercise-verification-error" class="error" role="alert" hidden></div>
+      </section>
+      <section class="lexical-panel" aria-labelledby="exercise-unresolved-heading">
+        <div class="section-heading"><span>Ćwiczenia cloze</span><h2 id="exercise-unresolved-heading">Ćwiczenia wymagające uwagi</h2></div>
+        <p>Ćwiczenia, których nie udało się poprawić automatycznie.</p>
+        <div id="exercise-unresolved" class="govuk-body" aria-live="polite"></div>
       </section>
     </main>
   </body>

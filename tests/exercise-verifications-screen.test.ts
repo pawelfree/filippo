@@ -63,31 +63,17 @@ test('server verification failure is visible', async () => {
   } finally { dom.window.close(); }
 });
 
-test('clearing the list removes displayed repairs and keeps results added while clearing', async () => {
-  const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url: 'http://localhost/', runScripts: 'outside-only' });
-  const script = await readFile('dist/browser/exercise-verifications.js', 'utf8');
+test('only unresolved exercises are listed in a separate section', async () => {
+  const { dom, script } = await screen();
   try {
-    let finish!: () => void;
-    const waiting = new Promise<void>((resolve) => { finish = resolve; });
-    const previous = JSON.stringify({ prompt: [{ text: 'Prima.' }], answer_keys: { a: { fragments: {} } }, sentence_pl: 'Przed.' });
-    const entry = (id: string) => ({ id, hash: id, previous, lexicalItem: id, definition: 'znaczenie', status: 'ok', sentences_it: ['Dopo.'], sentence_pl: 'Po.' });
-    let repaired = [entry('a')]; let sent: any;
-    (dom.window as any).fetch = async (_path: string, options?: RequestInit) => {
-      if (options?.method === 'POST') {
-        sent = JSON.parse(String(options.body)); await waiting;
-        repaired = repaired.filter((item) => !sent.items.some((old: any) => old.id === item.id));
-        return { ok: true, json: async () => ({ cleared: 1 }) };
-      }
-      return { ok: true, json: async () => ({ total: 2, accepted: 2, ids: [], invalid: [], findings: [], repaired }) };
-    };
-    dom.window.eval(script); await tick();
+    (dom.window as any).fetch = async (path: string) => path.endsWith('/job')
+      ? { ok: true, json: async () => ({ status: 'ready' }) }
+      : { ok: true, json: async () => ({ total: 3, accepted: 1, ids: [], invalid: [], findings: [finding('failed', 3), finding('pending', 1)], repaired: [{ lexicalItem: 'successful', status: 'ok' }] }) };
+    dom.window.eval(script); for (let i = 0; i < 4; i++) await tick();
     const result = dom.window.document.getElementById('exercise-verification-result')!;
-    const button = Array.from(result.querySelectorAll('button')).find((node) => node.textContent === 'Wyczyść listę')!;
-    button.click(); assert.equal(button.disabled, true);
-    repaired.push(entry('b')); finish(); await tick(); await tick();
-    assert.deepEqual(sent.items.map((item: any) => item.id), ['a']);
-    assert.doesNotMatch(result.textContent!, /a — znaczenie/);
-    assert.match(result.textContent!, /b — znaczenie/);
-    assert.match(result.textContent!, /2 zaakceptowanych/);
+    const unresolved = dom.window.document.getElementById('exercise-unresolved')!;
+    assert.match(unresolved.textContent!, /failed/);
+    assert.doesNotMatch(unresolved.textContent!, /pending|successful/);
+    assert.doesNotMatch(result.textContent!, /zaakceptowan|successful/i);
   } finally { dom.window.close(); }
 });

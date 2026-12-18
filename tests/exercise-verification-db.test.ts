@@ -85,11 +85,57 @@ test('an expired verification worker cannot save a late AI result', async () => 
     const job = await db.verificationJob.create({ data: { status: 'running', leaseToken: 'old', leaseUntil: new Date(Date.now() + 60_000) } });
     global.fetch = (async () => {
       await db.verificationJob.update({ where: { id: job.id }, data: { leaseUntil: new Date(0) } });
-      return new Response(JSON.stringify({ output_text: JSON.stringify({ results: [{ id: exercise.id, verdict: 'ok', explanation: '' }] }) }), { status: 200 });
+      return new Response(JSON.stringify({ id: 'response-test', status: 'completed', output_text: JSON.stringify({ results: [{ id: exercise.id, verdict: 'ok', explanation: '' }] }) }), { status: 200 });
     }) as typeof fetch;
     const service = new ExerciseVerificationService(db as never, validator);
     await assert.rejects(service.qualityBatch([exercise.id], { id: job.id, token: 'old' }), /przerwane/);
     assert.equal(await db.exerciseVerification.findUnique({ where: { exerciseId: exercise.id } }), null);
+  } finally {
+    global.fetch = oldFetch;
+    for (const [key, value] of [['OPENAI_API_KEY', oldKey], ['OPENAI_MODEL', oldModel], ['OPENAI_EXERCISE_MODEL', oldExercise]] as const) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});
+
+test('background verification resumes review, repair and re-review by response id without duplicating attempts', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const oldFetch = global.fetch; const oldKey = process.env.OPENAI_API_KEY; const oldModel = process.env.OPENAI_MODEL; const oldExercise = process.env.OPENAI_EXERCISE_MODEL;
+  process.env.OPENAI_API_KEY = 'test'; process.env.OPENAI_MODEL = 'test-model'; delete process.env.OPENAI_EXERCISE_MODEL;
+  try {
+    const { VerificationJobService } = await import('../src/verification/verification-job.service');
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    const original = content(sense.id);
+    const exercise = await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(original) } });
+    const { answer_keys, success_checks_by_answer_key, primary_grammar_target, ...rest } = original;
+    const wire = { ...rest, sentence_pl: 'Poprawione.', answer: { fragments: [{ gap_id: 'word', word: 'casa' }], observations: [] }, primary_grammar_target: { ...primary_grammar_target, aspect_id: null, case_id: null } };
+    const responses = new Map<string, any>(); const submitted: string[] = []; let reviewCount = 0;
+    global.fetch = (async (url: any, init: any = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body); assert.equal(body.background, true);
+        const type = body.text.format.name; submitted.push(type); const id = `resp-${submitted.length}`;
+        let output: any;
+        if (type === 'exercise_repair') output = { results: [{ lexical_sense_id: sense.id, slots: [{ position: 1, exercise: wire }] }] };
+        else output = { results: [{ id: exercise.id, verdict: ++reviewCount === 1 ? 'problem' : 'ok', explanation: reviewCount === 1 ? 'Popraw.' : '' }] };
+        responses.set(id, output);
+        return new Response(JSON.stringify({ id, status: 'queued' }), { status: 200 });
+      }
+      const id = String(url).split('/').pop()!;
+      return new Response(JSON.stringify({ id, status: 'completed', output_text: JSON.stringify(responses.get(id)) }), { status: 200 });
+    }) as typeof fetch;
+    const service = new VerificationJobService(db as never, new ExerciseVerificationService(db as never, validator));
+    const job = await service.start();
+    await service.run(job.id); // starts review
+    await service.run(job.id); // resumes review
+    await service.run(job.id); // starts repair
+    assert.equal((await db.exerciseVerification.findUniqueOrThrow({ where: { exerciseId: exercise.id } })).repairAttempts, 1);
+    await service.run(job.id); // resumes repair, starts review of candidate
+    assert.equal((await db.exerciseVerification.findUniqueOrThrow({ where: { exerciseId: exercise.id } })).repairAttempts, 1);
+    await service.run(job.id); // resumes review of candidate
+    await service.run(job.id); // finishes
+    const result = await db.exerciseVerification.findUniqueOrThrow({ where: { exerciseId: exercise.id } });
+    assert.equal(result.status, 'ok'); assert.equal(result.repairAttempts, 1);
+    assert.deepEqual(submitted, ['exercise_review', 'exercise_repair', 'exercise_review']);
+    assert.equal((await db.verificationJob.findUniqueOrThrow({ where: { id: job.id } })).status, 'ready');
   } finally {
     global.fetch = oldFetch;
     for (const [key, value] of [['OPENAI_API_KEY', oldKey], ['OPENAI_MODEL', oldModel], ['OPENAI_EXERCISE_MODEL', oldExercise]] as const) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }

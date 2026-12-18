@@ -300,3 +300,66 @@ test('meaning delivery reports interrupted when it finds a previously running jo
     await db.$disconnect(); await cleanupTestDatabase();
   }
 });
+
+test('verification is scheduled only after both exercise queues are empty and only once', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: '{}' } });
+    const one = await db.backgroundExerciseBatch.create({ data: { lexicalSenseIdsJson: '[]', status: 'queued', total: 0 } });
+    const two = await db.exerciseGenerationJob.create({ data: { lexicalSenseIdsJson: '[]', status: 'queued' } });
+    const first = await db.taskOutbox.create({ data: { kind: 'exercise-batch', jobId: one.id, stage: 'run', status: 'published' } });
+    const second = await db.taskOutbox.create({ data: { kind: 'exercise', jobId: two.id, stage: 'run', status: 'published' } });
+    const worker = new BackgroundTaskWorker(db as any, {} as any, {} as any,
+      { run: async (id: string) => { await db.backgroundExerciseBatch.update({ where: { id }, data: { status: 'ready' } }); } } as any,
+      { runNext: async (id: string) => { await db.exerciseGenerationJob.update({ where: { id }, data: { status: 'ready' } }); } } as any, {} as any, {} as any);
+    await worker.execute(first.id);
+    assert.equal(await db.verificationJob.count(), 0);
+    await worker.execute(second.id);
+    assert.equal(await db.verificationJob.count(), 1);
+    assert.equal(await db.taskOutbox.count({ where: { kind: 'verification' } }), 1);
+    await worker.execute(second.id);
+    assert.equal(await db.verificationJob.count(), 1);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});
+
+test('simultaneous final generation deliveries create one verification', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: '{}' } });
+    const jobs = await Promise.all([0, 1].map(() => db.exerciseGenerationJob.create({ data: { lexicalSenseIdsJson: '[]', status: 'queued' } })));
+    const entries = await Promise.all(jobs.map(job => db.taskOutbox.create({ data: { kind: 'exercise', jobId: job.id, stage: 'run', status: 'published' } })));
+    let completed = 0; let release!: () => void;
+    const barrier = new Promise<void>(resolve => { release = resolve; });
+    const exercises = { runNext: async (id: string) => {
+      await db.exerciseGenerationJob.update({ where: { id }, data: { status: 'ready' } });
+      if (++completed === 2) release();
+      await barrier;
+    } };
+    const worker = new BackgroundTaskWorker(db as any, {} as any, {} as any, {} as any, exercises as any, {} as any, {} as any);
+    await Promise.all(entries.map(entry => worker.execute(entry.id)));
+    assert.equal(await db.verificationJob.count(), 1);
+    assert.equal(await db.taskOutbox.count({ where: { kind: 'verification' } }), 1);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});

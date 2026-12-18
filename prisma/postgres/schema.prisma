@@ -312,6 +312,7 @@ model TaskOutbox {
 }
 
 model VerificationJob {
+  checkpointJson String?
   id          String   @id @default(cuid())
   status      String   @default("queued")
   leaseToken  String?

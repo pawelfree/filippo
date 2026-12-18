@@ -4,12 +4,12 @@
   const stop = document.getElementById('stop-exercise-quality') as HTMLButtonElement;
   const result = document.getElementById('exercise-verification-result')!;
   const error = document.getElementById('exercise-verification-error')!;
+  const unresolved = document.getElementById('exercise-unresolved')!;
   const base = '/api/administration/verifications/exercise-quality';
   let busy = false;
   let jobPoll: ReturnType<typeof setTimeout> | undefined;
   let readingJob = false;
   let jobRefreshRequested = false;
-  let clearingRepaired = false;
   const activeItems = new Map<string, string>();
   let latestRefresh = 0;
   let qualityView = true;
@@ -50,14 +50,15 @@
       return `${italian} — ${content.sentence_pl || ''}`;
     } catch { return 'Nieczytelna poprzednia treść.'; }
   };
-  function render(data: any, label = 'Wyniki weryfikacji') {
+  function render(data: any, label = 'Wyniki weryfikacji', showSummary = true) {
     const allFindings = [...data.invalid, ...data.findings];
     const findings = allFindings.filter((item: any) => item.attempts >= 3);
     const pending = data.ids.length + allFindings.length - findings.length;
-    result.replaceChildren(element('p', `${label}: ${data.accepted} zaakceptowanych, ${pending} oczekujących na sprawdzenie lub poprawę, ${findings.length} do decyzji (łącznie ${data.total} ćwiczeń).`));
+    if (showSummary) result.replaceChildren(element('p', `${label}: ${pending} oczekujących na sprawdzenie lub poprawę, ${findings.length} do decyzji (łącznie ${data.total} ćwiczeń).`));
+    unresolved.replaceChildren();
+    if (!findings.length) unresolved.append(element('p', 'Brak ćwiczeń wymagających uwagi.'));
     if (findings.length) {
       const table = element('table'); table.className = 'govuk-table';
-      const caption = element('caption', 'Ćwiczenia wymagające uwagi'); caption.className = 'govuk-table__caption govuk-table__caption--m'; table.append(caption);
       const head = element('thead'); head.className = 'govuk-table__head'; const hr = element('tr'); hr.className = 'govuk-table__row';
       for (const heading of ['Słowo i znaczenie', 'Ćwiczenie', 'Uwaga', 'Decyzja']) { const th = element('th', heading); th.className = 'govuk-table__header'; th.scope = 'col'; hr.append(th); } head.append(hr); table.append(head);
       const body = element('tbody'); body.className = 'govuk-table__body';
@@ -80,31 +81,15 @@
         if (!item.structurallyValid) actions.append(element('p', 'Błędna struktura uniemożliwia ręczną akceptację; usuń ćwiczenie.'));
         body.append(row);
       }
-      table.append(body); result.append(table);
+      table.append(body); unresolved.append(table);
     }
-    if (data.repaired?.length) {
-      result.append(element('h3', 'Poprawione i zaakceptowane ćwiczenia'));
-      const list = element('ul'); list.className = 'govuk-list govuk-list--bullet';
-      for (const item of data.repaired) list.append(element('li', `${item.lexicalItem} — ${item.definition}. Przed: ${oldSentences(item.previous)}. Po: ${(item.sentences_it || []).join(' / ')} — ${item.sentence_pl}. ${item.status === 'manual' ? 'Zaakceptowane ręcznie.' : 'Zaakceptowane przez AI.'}`));
-      result.append(list);
-      const clearButton = element('button', clearingRepaired ? 'Czyszczenie listy…' : 'Wyczyść listę');
-      clearButton.type = 'button'; clearButton.disabled = clearingRepaired;
-      clearButton.addEventListener('click', () => { void clearRepaired(data.repaired, clearButton); });
-      result.append(clearButton);
-    }
+
   }
   async function refresh(label?: string) {
     const sequence = ++latestRefresh;
     const data = await request(base);
-    if (qualityView && sequence === latestRefresh) render(data, label);
+    if (sequence === latestRefresh) render(data, label, qualityView);
     return data;
-  }
-  async function clearRepaired(items: any[], button: HTMLButtonElement) {
-    if (clearingRepaired) return;
-    clearingRepaired = true; button.disabled = true; button.textContent = 'Czyszczenie listy…'; clearError();
-    try { await post(`${base}/clear-repaired`, { items: items.map((item) => ({ id: item.id, hash: item.hash, previous: item.previous })) }); }
-    catch (cause) { showError(cause); }
-    finally { clearingRepaired = false; try { await refresh(); } catch (cause) { showError(cause); } }
   }
   async function act(item: any, action: string, group: HTMLElement) {
     if (activeItems.has(item.id)) return;
@@ -128,7 +113,7 @@
       const active = job && ['queued', 'running', 'stopping'].includes(job.status);
       lock(!!active); stop.hidden = !active; stop.disabled = job?.status === 'stopping';
       stop.textContent = job?.status === 'stopping' ? 'Zatrzymywanie po bieżącym kroku…' : 'Zatrzymaj po bieżącym kroku';
-      if (qualityView) await refresh(active ? 'Weryfikacja w toku' : job?.status === 'stopped' ? 'Zatrzymano weryfikację' : job?.status === 'ready' ? 'Weryfikacja zakończona' : 'Wyniki weryfikacji');
+      await refresh(active ? 'Weryfikacja w toku' : job?.status === 'stopped' ? 'Zatrzymano weryfikację' : job?.status === 'ready' ? 'Weryfikacja zakończona' : 'Wyniki weryfikacji');
       if (job?.status === 'failed') showError(new Error(job.error || 'Nie udało się zakończyć weryfikacji.'));
     } catch (cause) { reportOverview(null, true); showError(cause); }
     finally {

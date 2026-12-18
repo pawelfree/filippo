@@ -34,10 +34,10 @@ test('verification stop waits for a running step; interruption is a visible fail
     await service.stop(); assert.equal((await service.current())?.status, 'stopping');
     finish(); await running; assert.equal((await service.current())?.status, 'stopped');
     const interrupted = await service.start();
-    await db.verificationJob.update({ where: { id: interrupted.id }, data: { status: 'running', leaseToken: 'expired', leaseUntil: new Date(0) } });
+    await db.verificationJob.update({ where: { id: interrupted.id }, data: { status: 'running', leaseToken: 'expired', leaseUntil: new Date(0), checkpointJson: JSON.stringify({ work: { kind: 'review', ids: ['a'] }, requests: { review: { status: 'starting', digest: 'digest' } } }) } });
     await service.recoverInterrupted();
     const failed = await db.verificationJob.findUniqueOrThrow({ where: { id: interrupted.id } });
-    assert.equal(failed.status, 'failed'); assert.match(failed.error || '', /przerwana/);
+    assert.equal(failed.status, 'failed'); assert.match(failed.error || '', /identyfikatora/);
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });
 
@@ -64,4 +64,35 @@ test('no verification job is returned as JSON by the actual Nest HTTP route', as
     const response = await fetch(`http://127.0.0.1:${address.port}/api/administration/verifications/exercise-quality/job`);
     assert.equal(response.status, 200); assert.deepEqual(await response.json(), { status: 'idle' });
   } finally { await app?.close(); restoreTaskSettings(); await cleanupTestDatabase(); }
+});
+
+test('expired verification resumes a known response and fails safely when submission is ambiguous', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  try {
+    const service = new VerificationJobService(db as any, {} as any);
+    const first = await service.start();
+    const checkpoint = { work: { kind: 'review', ids: ['a'] }, requests: { review: { status: 'pending', id: 'response-1', digest: 'digest' } } };
+    await db.verificationJob.update({ where: { id: first.id }, data: { status: 'running', leaseToken: 'stale', leaseUntil: new Date(0), checkpointJson: JSON.stringify(checkpoint) } });
+    await service.recoverInterrupted();
+    const resumed = await db.verificationJob.findUniqueOrThrow({ where: { id: first.id } });
+    assert.equal(resumed.status, 'queued'); assert.equal(JSON.parse(resumed.checkpointJson!).requests.review.id, 'response-1');
+    await db.verificationJob.update({ where: { id: first.id }, data: { status: 'failed' } });
+    const second = await service.start();
+    checkpoint.requests.review = { status: 'starting', id: '', digest: 'digest' };
+    await db.verificationJob.update({ where: { id: second.id }, data: { status: 'running', leaseToken: 'stale', leaseUntil: new Date(0), checkpointJson: JSON.stringify(checkpoint) } });
+    await service.recoverInterrupted();
+    assert.equal((await db.verificationJob.findUniqueOrThrow({ where: { id: second.id } })).status, 'failed');
+  } finally { await db.$disconnect(); await cleanupTestDatabase(); }
+});
+
+test('specific verification requests are queued and do not replace an active job', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  try {
+    const service = new VerificationJobService(db as any, {} as any);
+    const job = await service.start({ kind: 'repair', id: 'exercise', hash: 'version' });
+    const stored = await db.verificationJob.findUniqueOrThrow({ where: { id: job.id } });
+    assert.deepEqual(JSON.parse(stored.checkpointJson!).work, { kind: 'repair', id: 'exercise', hash: 'version' });
+    await assert.rejects(service.start({ kind: 'review', ids: ['different'] }), /już uruchomiona/);
+    assert.equal(await db.verificationJob.count(), 1);
+  } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });

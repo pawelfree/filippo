@@ -238,8 +238,22 @@
   }
 }
 @include govuk.govuk-media-query($until: tablet) {
+  .lexical-shell:has(#cloze-card:not([hidden])) {
+    padding-inline:govuk.govuk-spacing(1);
+  }
+  #cloze-exercise-panel:has(#cloze-card:not([hidden])) {
+    padding:govuk.govuk-spacing(1);
+  }
+  #cloze-exercise-panel > .study-counters {
+    gap:govuk.govuk-spacing(1);
+    margin:govuk.govuk-spacing(1) 0;
+  }
+  #cloze-exercise-panel .study-counter {
+    padding:govuk.govuk-spacing(1);
+  }
   .cloze-card {
-    padding:govuk.govuk-spacing(3)
+    margin-top:govuk.govuk-spacing(2);
+    padding:govuk.govuk-spacing(1);
   }
   .cloze-polish, .cloze-prompt, .cloze-solution {
     font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size);

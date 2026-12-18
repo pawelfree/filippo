@@ -19,6 +19,8 @@ Updated: 2026-12-12 — powyższą zasadę wyświetlania zastąpiono: napis o pr
 
 Updated: 2026-12-15 — poprawna odpowiedź z proponowaną oceną Easy jest automatycznie zapisywana i przechodzi do następnego ćwiczenia; dla pozostałych ocen pozostaje ręczny wybór. Zobacz [run](../runs/2026-12-15-automatyczne-oceny-cloze.md).
 
+Updated: 2026-12-18 — zmniejszono odstępy ramek w mobilnym aktywnym ćwiczeniu; kontrola wizualna pozostaje otwarta. Zobacz [run](../runs/2026-12-18-mobilne-odstepy-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.

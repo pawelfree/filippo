@@ -45,6 +45,29 @@ test('each photo is submitted as a background job without waiting for recognitio
   dom.window.close();
 });
 
+test('clearing photos removes the selection and recognition messages', async () => {
+  const html = await readFile('public/lexical-senses.html', 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  const win = dom.window as any;
+  const input = win.document.querySelector('#photos');
+  const clear = win.document.querySelector('#clear-photos');
+  const file = new win.File(['a'], 'lista.jpg', { type: 'image/jpeg' });
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  win.eval(await readFile('dist/browser/lexical-senses.js', 'utf8'));
+  input.dispatchEvent(new win.Event('change'));
+  assert.equal(clear.hidden, false);
+  win.document.querySelector('#photo-progress').textContent = 'Przekazano zdjęcie';
+  win.document.querySelector('#photo-result').textContent = 'Wynik';
+  clear.click();
+  assert.equal(input.value, '');
+  assert.equal(clear.hidden, true);
+  assert.equal(win.document.querySelector('#photo-progress').textContent, '');
+  assert.equal(win.document.querySelector('#photo-result').textContent, '');
+  input.dispatchEvent(new win.Event('change'));
+  assert.equal(clear.hidden, false);
+  dom.window.close();
+});
+
 test('a failed photo job is reported as a processing error', async () => {
   const html = await readFile('public/lexical-senses.html', 'utf8');
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });

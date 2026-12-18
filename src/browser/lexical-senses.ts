@@ -139,9 +139,21 @@ ui.generate.addEventListener('click', async () => {
 addItem();
 const photoInput = document.getElementById('photos') as HTMLInputElement;
 const photoButton = document.getElementById('recognize-photos') as HTMLButtonElement;
+const clearPhotos = document.getElementById('clear-photos') as HTMLButtonElement;
 const photoProgress = document.getElementById('photo-progress')!;
 const photoResult = document.getElementById('photo-result')!;
 let photoRunning = false;
+function clearPhotoMessages() { photoProgress.replaceChildren(); photoResult.replaceChildren(); }
+photoInput.addEventListener('change', () => {
+  clearPhotoMessages();
+  clearPhotos.hidden = !photoInput.files?.length;
+});
+clearPhotos.addEventListener('click', () => {
+  if (photoRunning) return;
+  photoInput.value = '';
+  clearPhotos.hidden = true;
+  clearPhotoMessages();
+});
 async function photoData(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
@@ -164,7 +176,7 @@ photoButton.addEventListener('click', async () => {
   if (photoRunning) return;
   const files = [...(photoInput.files || [])];
   if (!files.length) { photoProgress.textContent = 'Wybierz co najmniej jedno zdjęcie.'; return; }
-  photoRunning = true; photoButton.disabled = true; photoInput.disabled = true;
+  photoRunning = true; photoButton.disabled = true; photoInput.disabled = true; clearPhotos.disabled = true;
   photoResult.replaceChildren();
   let submitted = 0;
   const failed: string[] = [];
@@ -177,7 +189,7 @@ photoButton.addEventListener('click', async () => {
     photoProgress.textContent = `Przekazano ${submitted} ${submitted === 1 ? 'zdjęcie' : 'zdjęć'} do rozpoznania. Stan jest dostępny w administracji.`;
     if (failed.length) photoResult.append(element('p', 'govuk-error-message', `Nie udało się przetworzyć: ${failed.join(', ')}.`));
     if (submitted) { const link = element('a', 'govuk-link', 'Zobacz stan rozpoznawania w administracji'); link.href = '/cloze-generation.html#photo-history'; photoResult.append(link); }
-  } finally { photoRunning = false; photoButton.disabled = false; photoInput.disabled = false; }
+  } finally { photoRunning = false; photoButton.disabled = false; photoInput.disabled = false; clearPhotos.disabled = false; }
 });
 
 })();

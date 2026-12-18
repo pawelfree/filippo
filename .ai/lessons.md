@@ -240,3 +240,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - W podsumowaniu historii zadań korzystaj z istniejących odczytów poszczególnych sekcji, jawnie podawaj zakres historii i pokazuj błąd odczytu zamiast zera. Błąd historyczny nie musi oznaczać aktualnego problemu; zobacz [przegląd administracji](runs/2026-12-17-przeglad-administracji.md).
 
 - W ciemnym motywie stany odpowiedzi cloze muszą zachować łatwo rozróżnialną zieleń i czerwień: ogólne, bardzo jasne kolory tekstu były bliskie bieli. Sprawdzaj kolory i kontrast na tle pola oraz przezroczystość właściwego inputu pod nakładką; zobacz [poprawkę](runs/2026-12-17-kolory-odpowiedzi-cloze.md).
+
+- Obramowanie proponowanej oceny na mobilnym pasku może zostać przysłonięte przez sąsiedni przycisk, gdy wykracza poza mały odstęp. Umieszczaj je wewnątrz przycisku lub zapewnij odpowiednią przestrzeń; zobacz [poprawkę](runs/2026-12-18-zdjecia-i-oceny.md).

@@ -15,6 +15,7 @@ Po wysłaniu każde zdjęcie staje się zapisanym zadaniem. Serwer jednym wywoł
 - [ ] Zadania działają bez otwartej strony i bez stale uruchomionej instancji.
 - [ ] Po przerwaniu serwera stan i możliwe dalsze kroki są zachowane bez podwójnego zapisu.
 - [x] Administracja pokazuje stan, wynik i błąd każdego zdjęcia.
+- [x] Wybór zdjęć można wyczyścić wraz z komunikatami, a nowe zdjęcia wybrać ponownie.
 - [x] Identyfikator zadania otwiera okno z rozpoznanymi słowami, zgodnie z historią generowania znaczeń.
 - [ ] Testy i kontrola interfejsu potwierdzają zachowanie.
 
@@ -27,3 +28,5 @@ Rozwiązanie przewidziano w [specyfikacji niezawodnych zadań w tle](2026-12-17-
 2026-12-17: niewdrożony wariant zapisujący obrazy w bazie wycofano na polecenie użytkownika. [Dziennik](../runs/2026-12-17-bez-zdjec-w-bazie.md).
 
 2026-12-17: przygotowano lokalnie zlecenie background OpenAI i zapis identyfikatora zamiast zdjęcia. Przetwarzanie i odbiór wyniku wymagają działającej instancji aplikacji; przy skalowaniu do zera mogą czekać do kolejnego uruchomienia. Dodatkowych zasobów GCP nie przygotowywano. Przy `store: false` OpenAI przechowuje wynik tymczasowo; utrata wyniku przed odbiorem uniemożliwi wznowienie bez zdjęcia.
+
+2026-12-18: dodano czyszczenie wybranych zdjęć i komunikatów; automatyczny test formularza przeszedł, kontrola wizualna w przeglądarce pozostaje otwarta. [Dziennik](../runs/2026-12-18-zdjecia-i-oceny.md).

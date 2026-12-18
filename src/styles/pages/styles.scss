@@ -218,7 +218,7 @@ h1 em {
 }
 #search:focus {
   border-color:theme.colour("border");
-  box-shadow:0 0 0 govuk.$govuk-focus-width theme.colour("focus")
+  box-shadow:inset 0 0 0 govuk.$govuk-focus-width theme.colour("focus")
 }
 .list {
   overflow:auto;
@@ -545,6 +545,11 @@ h1 em {
 :where(a, button, input, select, textarea, summary):focus-visible {
   outline: govuk.$govuk-focus-width solid theme.colour("focus");
   outline-offset: govuk.govuk-spacing(0);
+}
+// Keep focus inside controls so adjacent elements cannot cover it.
+:is(button, input:not([type="checkbox"]):not([type="radio"]), select, textarea, a.govuk-button):focus {
+  outline: govuk.$govuk-focus-width solid theme.colour("focus");
+  outline-offset: -(govuk.$govuk-focus-width);
 }
 @include govuk.govuk-media-query($until: tablet) {
   .page-nav {

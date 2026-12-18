@@ -28,6 +28,7 @@ test('both generation components refresh only while visible, retaining filters a
       }
       throw new Error(`unexpected ${path}`);
     };
+    window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     window.eval(lexicalScript); window.eval(clozeScript); await tick();
     assert.equal(intervals.length, 2);
     for (const id of ['lexical-job-tabs', 'cloze-job-tabs']) {
@@ -36,7 +37,7 @@ test('both generation components refresh only while visible, retaining filters a
     }
     done = true; intervals.forEach((callback) => callback()); await tick();
     assert.match(window.document.getElementById('lexical-jobs')!.textContent!, /m1/);
-    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /1 z 1/);
+    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /e1/);
     assert.match(window.document.getElementById('lexical-job-tabs')!.querySelector('[aria-selected="true"]')!.textContent!, /Gotowe/);
     assert.match(window.document.getElementById('cloze-job-tabs')!.querySelector('[aria-selected="true"]')!.textContent!, /Gotowe/);
     assert.match(window.document.activeElement!.textContent!, /Gotowe/);
@@ -56,10 +57,28 @@ test('exercise status recovers after a temporary refresh error even if data is u
     Object.defineProperty(window.document, 'hidden', { configurable: true, value: false });
     (window as any).setInterval = (callback: () => void) => { periodic = callback; return 1; };
     (window as any).fetch = async () => ({ ok: !fail, status: 503, json: async () => [{ id: 'one', status: 'ready', createdAt: '2026-12-10T00:00:00Z', generation: { processed: 1, total: 1 } }] });
+    window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     window.eval(script); await tick();
     fail = true; periodic!(); await tick();
     assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /Nie udało się/);
     fail = false; periodic!(); await tick();
-    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /1 z 1/);
+    assert.match(window.document.getElementById('cloze-jobs')!.textContent!, /one/);
+  } finally { dom.window.close(); }
+});
+
+test('refresh preserves focus on the information button for an updated job', async () => {
+  const html = await readFile('public/cloze-generation.html', 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+  try {
+    const win = dom.window as any; let count = 0; let refresh!: () => void;
+    win.setInterval = (callback: () => void) => { refresh = callback; return 1; };
+    Object.defineProperty(win.document, 'hidden', { value: false });
+    win.fetch = async () => ({ ok: true, json: async () => [{ id: 'one', status: 'running', createdAt: '2026-12-18T10:00:00Z', generation: { processed: count++, total: 3 } }] });
+    win.eval(await readFile('dist/browser/report-info.js', 'utf8'));
+    win.eval(await readFile('dist/browser/cloze-generation.js', 'utf8'));
+    await tick();
+    win.document.querySelector('[data-report-info="exercise:one"]').focus();
+    refresh(); await tick();
+    assert.equal(win.document.activeElement?.dataset.reportInfo, 'exercise:one');
   } finally { dom.window.close(); }
 });

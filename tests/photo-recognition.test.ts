@@ -97,10 +97,16 @@ test('administration shows status, error and recognized words for photo jobs', a
     { id: 'one', fileName: 'strona.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'ready', result: { recognized: ['casa'], added: 1, existing: 0, unrecognized: 0 } },
     { id: 'two', fileName: 'inna.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'failed', errorMessage: 'Błąd rozpoznania', result: null },
   ] });
+  win.eval(await readFile('dist/browser/report-info.js', 'utf8'));
   win.eval(await readFile('dist/browser/photo-jobs.js', 'utf8'));
-  for (let i = 0; i < 200 && !win.document.querySelector('#photo-jobs').textContent.includes('strona.jpg'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  for (let i = 0; i < 200 && !win.document.querySelector('a[data-photo-job-details="one"]'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   const text = win.document.querySelector('#photo-jobs').textContent;
-  assert.match(text, /strona.jpg/); assert.match(text, /Gotowe/); assert.doesNotMatch(text, /casa|Rozpoznane słowa i wyrażenia/); assert.match(text, /Błąd rozpoznania/);
+  assert.match(text, /one/); assert.doesNotMatch(text, /strona.jpg/); assert.match(text, /Gotowe/); assert.doesNotMatch(text, /casa|Rozpoznane słowa i wyrażenia/); assert.doesNotMatch(text, /Błąd rozpoznania/);
+  const infoDialog = win.document.querySelector('#report-info-dialog'); infoDialog.showModal = () => { infoDialog.open = true; };
+  win.document.querySelector('button[data-report-info="photo:one"]').click();
+  assert.match(win.document.querySelector('#report-info-message').textContent, /strona.jpg/);
+  win.document.querySelector('button[data-report-info="photo:two"]').click();
+  assert.match(win.document.querySelector('#report-info-message').textContent, /Błąd rozpoznania/);
   const first = win.document.querySelector('a[data-photo-job-details="one"]');
   assert.equal(first.textContent, 'one');
   first.click();

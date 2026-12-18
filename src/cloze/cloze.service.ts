@@ -145,13 +145,15 @@ export class ClozeService implements ClozeAssignmentPort {
       this.prisma.backgroundExerciseBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
     ]);
     const combined = [...jobs.map((job) => ({ job, background: false })), ...batches.map((job) => ({ job, background: true }))].sort((a, b) => b.job.createdAt.getTime() - a.job.createdAt.getTime()).slice(0, 20);
-    return Promise.all(combined.map(async ({ job, background }) => {
+    const allIds = [...new Set(combined.flatMap(({ job }) => parseJson<string[]>(job.lexicalSenseIdsJson, [])))];
+    const senses = allIds.length ? await this.meanings.studyMeanings(allIds) : [];
+    const labels = new Map(senses.map((sense) => [sense.id, `${sense.lexicalItem} — ${sense.definition}`]));
+    return combined.map(({ job, background }) => {
       const failures = parseJson<Record<string, string>>(job.failuresJson, {});
       const ids = parseJson<string[]>(job.lexicalSenseIdsJson, []);
-      const senses = Object.keys(failures).length ? await this.meanings.studyMeanings(ids) : [];
       const completedWithErrors = background && job.status === 'failed' && job.processed === job.total && Object.keys(failures).some((key) => /:\d+$/.test(key));
-      return { id: job.id, status: completedWithErrors ? 'partial' : job.status, createdAt: job.createdAt, generation: { processed: job.processed, total: job.total }, failures, failureLabels: Object.fromEntries(senses.map((s) => [s.id, `${s.lexicalItem} — ${s.definition}`])) };
-    }));
+      return { id: job.id, items: ids.map(id => labels.get(id) || id), status: completedWithErrors ? 'partial' : job.status, createdAt: job.createdAt, generation: { processed: job.processed, total: job.total }, failures, failureLabels: Object.fromEntries(ids.filter(id => labels.has(id)).map(id => [id, labels.get(id)])) };
+    });
   }
   async backgroundErrors() {
     const rows = await this.prisma.backgroundExerciseBatch.findMany({ where: { failuresJson: { not: '{}' }, updatedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: 10, select: { id: true, updatedAt: true } });

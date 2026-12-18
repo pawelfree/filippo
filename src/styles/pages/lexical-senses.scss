@@ -38,11 +38,20 @@
   flex: 1;
   min-width: 0;
 }
-.lexical-panel button.remove-item {
-  width: govuk.govuk-spacing(7);
-  padding: govuk.govuk-spacing(2);
-  line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
-  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+.lexical-panel button.remove-item:not(.govuk-button) {
+  flex: 0 0 govuk.govuk-spacing(8);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: govuk.govuk-spacing(1);
+  background: transparent;
+  color: theme.colour("link");
+}
+.remove-item svg {
+  display: block;
+  width: govuk.govuk-spacing(5);
+  height: govuk.govuk-spacing(5);
+  stroke-width: govuk.$govuk-border-width-form-element;
 }
 .lexical-panel input[type="text"]:not(.govuk-input), .lexical-panel textarea:not(.govuk-textarea) {
   border: govuk.$govuk-border-width-form-element solid theme.colour("border");
@@ -221,12 +230,6 @@
   .lexical-panel {
     padding: govuk.govuk-spacing(3);
   }
-  .input-row {
-    flex-wrap: wrap;
-  }
-  .input-row input {
-    flex-basis: 100%;
-  }
 }
 .lexical-panel button:not(.govuk-button):disabled {
   background: theme.colour("track");
@@ -244,7 +247,7 @@
   background: theme.colour("surface");
   color: theme.colour("text");
 }
-.lexical-job-dialog li {
+.lexical-job-dialog li, .lexical-job-dialog p {
   overflow-wrap: anywhere;
 }
 

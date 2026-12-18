@@ -50,3 +50,16 @@ test('administration preserves an old pending review until a successful retry', 
     assert.equal(retry.hidden, true);
   } finally { dom.window.close(); }
 });
+
+test('administration submenu separates settings and reports and preserves old section links', async () => {
+  const html = await readFile('public/cloze-generation.html', 'utf8');
+  const script = await readFile('dist/browser/administration-view.js', 'utf8');
+  for (const [url, expected] of [['?view=settings', 'settings'], ['?view=reports', 'reports'], ['#verification-heading', 'settings'], ['#photo-history', 'reports']] as const) {
+    const dom = new JSDOM(html, { url: `http://localhost/cloze-generation.html${url}`, runScripts: 'outside-only', pretendToBeVisual: true });
+    try {
+      dom.window.eval(script);
+      for (const section of dom.window.document.querySelectorAll<HTMLElement>('[data-admin-view]')) assert.equal(section.hidden, section.dataset.adminView !== expected);
+      assert.equal(dom.window.document.querySelector('.page-nav [aria-current="page"]')?.textContent, expected === 'settings' ? 'Ustawienia' : 'Raporty');
+    } finally { dom.window.close(); }
+  }
+});

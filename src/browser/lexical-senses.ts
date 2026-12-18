@@ -53,7 +53,13 @@ function addItem(value = ''): HTMLInputElement {
     event.preventDefault();
     addItem().focus();
   });
-  const remove = element('button', 'secondary remove-item', '🗑');
+  const remove = element('button', 'remove-item');
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M4 6h16M9 6V4h6v2m3 0-1 14H7L6 6m4 3v8m4-8v8');
+  path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
+  icon.append(path); remove.append(icon);
   remove.type = 'button';
   remove.setAttribute('aria-label', 'Usuń pozycję');
   remove.title = 'Usuń pozycję';

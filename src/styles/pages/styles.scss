@@ -600,6 +600,11 @@ h1 em {
     flex-direction:column;
     align-items:stretch;
   }
+  .page-nav.mobile-nav-ready > a,
+  .page-nav.mobile-nav-ready > .lexical-menu > summary {
+    display:block;
+    padding:govuk.govuk-spacing(2) govuk.govuk-spacing(1);
+  }
   .page-nav.mobile-nav-ready .lexical-menu-items,
   .page-nav.mobile-nav-ready .lexical-menu:last-of-type .lexical-menu-items {
     position:static;

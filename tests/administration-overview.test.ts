@@ -7,7 +7,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 async function setup(fetcher: (path: string, init?: RequestInit) => Promise<any>) {
   const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
   (dom.window as any).fetch = fetcher;
-  for (const script of ['administration-overview', 'cloze-generation', 'exercise-verifications', 'lexical-generation-jobs', 'photo-jobs']) dom.window.eval(await readFile(`dist/browser/${script}.js`, 'utf8'));
+  for (const script of ['report-info', 'administration-overview', 'cloze-generation', 'exercise-verifications', 'lexical-generation-jobs', 'photo-jobs']) dom.window.eval(await readFile(`dist/browser/${script}.js`, 'utf8'));
   for (let i = 0; i < 6; i++) await tick();
   return dom;
 }
@@ -34,7 +34,7 @@ test('overview combines existing data by task type without extra requests', asyn
     assert.equal(text('verification'), 'W toku: 1. Błędy: 0.');
     assert.equal(calls.length, 5);
     const links = [...dom.window.document.querySelectorAll('.admin-overview-card a')].map(a => a.getAttribute('href'));
-    assert.deepEqual(links, ['#lexical-history', '#cloze-history', '#photo-history', '#verification-heading']);
+    assert.deepEqual(links, ['#lexical-history', '#cloze-history', '#photo-history', '/cloze-generation.html?view=settings#verification-heading']);
     for (const id of ['verify-exercise-coverage', 'verify-exercise-quality', 'admin-reset-study', 'admin-reset-cloze-usage', 'lexical-job-refresh', 'cloze-history-refresh', 'photo-job-refresh']) assert.ok(dom.window.document.getElementById(id), id);
   } finally { dom.window.close(); }
 });

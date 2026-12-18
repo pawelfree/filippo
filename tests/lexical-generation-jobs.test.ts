@@ -19,17 +19,18 @@ test('only a linked retry removes the retry action', async () => {
       { id: 'laterfailed', status: 'failed', items: ['brace'], errorMessage: 'Błąd', createdAt: '2026-11-02T23:00:00Z' },
       { id: 'unknown', status: 'failed', items: [], errorMessage: 'Błąd', createdAt: 'invalid' },
     ] });
+    if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     dom.window.eval(script); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
     const complete = rows.find((row) => row.cells[0]?.textContent === 'complete' && row.cells[2]?.textContent === 'Przerwane')!;
-    assert.equal(complete.querySelector('button'), null);
-    assert.match(complete.textContent!, /ponowione/i);
+    assert.equal(complete.querySelector('[data-retry-job]'), null);
+    assert.ok(complete.querySelector('[data-report-info]'));
     const partial = rows.find((row) => row.cells[0]?.textContent === 'partial')!;
-    assert.match(partial.querySelector('button')!.textContent!, /^Ponów$/);
+    assert.match(partial.querySelector('[data-retry-job]')!.textContent!, /^Ponów$/);
     const newerFailure = rows.find((row) => row.cells[0]?.querySelector('a')?.title === 'laterfailed' && row.cells[2]?.textContent === 'Przerwane')!;
-    assert.ok(newerFailure.querySelector('button'));
+    assert.ok(newerFailure.querySelector('[data-retry-job]'));
     const unknown = rows.find((row) => row.cells[0]?.textContent === 'unknown' && row.cells[2]?.textContent === 'Przerwane')!;
-    assert.ok(unknown.querySelector('button'));
+    assert.ok(unknown.querySelector('[data-retry-job]'));
   } finally { dom.window.close(); }
 });
 
@@ -49,9 +50,10 @@ test('administration filters meaning generation jobs and retries failures', asyn
         { id: 'old', items: ['casa'], status: 'failed', errorMessage: 'Brak połączenia.', createdAt: '2026-12-09T10:00:00Z' },
       ] };
     };
+    if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     dom.window.eval(script); await tick();
-    assert.match(dom.window.document.getElementById('lexical-jobs')!.textContent!, /old.*Przerwane.*Brak połączenia/s);
-    const retry = dom.window.document.querySelector<HTMLButtonElement>('#lexical-jobs button')!;
+    assert.match(dom.window.document.getElementById('lexical-jobs')!.textContent!, /old.*Przerwane.*Pokaż/s);
+    const retry = dom.window.document.querySelector<HTMLButtonElement>('#lexical-jobs button[data-retry-job]')!;
     retry.click(); await tick();
     assert.match(dom.window.document.getElementById('lexical-job-error')!.textContent!, /Błąd ponawiania/);
     fail = false; retry.click(); await tick();
@@ -72,6 +74,7 @@ test('proposals show current generation status without replacing edited proposal
       if (path.endsWith('/generation-jobs')) { jobReads++; return { ok: true, status: 200, json: async () => [{ status: 'running' }] }; }
       proposalReads++; return { ok: true, status: 200, json: async () => [{ id: 'p', lexical_item_it: 'casa', part_of_speech: 'noun', definition_it: 'abitazione', definition_pl: 'dom', examples: [], matches: [] }] };
     };
+    if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     dom.window.eval(script); await tick();
     assert.equal(dom.window.document.getElementById('jobs'), null);
     assert.match(dom.window.document.getElementById('job-notice-text')!.textContent!, /Trwa lub oczekuje/);
@@ -92,6 +95,7 @@ test('a job-status error does not prevent reviewing proposals', async () => {
     (dom.window as any).fetch = async (path: string) => path.endsWith('/generation-jobs')
       ? { ok: false, status: 503, json: async () => ({ message: 'Błąd' }) }
       : { ok: true, status: 200, json: async () => [{ id: 'p', lexical_item_it: 'casa', part_of_speech: 'noun', definition_it: 'abitazione', definition_pl: 'dom', examples: [], matches: [] }] };
+    if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     dom.window.eval(script); await tick();
     assert.equal(dom.window.document.getElementById('job-notice')!.hidden, false);
     assert.match(dom.window.document.getElementById('job-notice-text')!.textContent!, /Nie udało się sprawdzić/);
@@ -109,12 +113,13 @@ test('only the latest failed retry of a batch can be retried, regardless of iden
       { id: 'original', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'Błąd', createdAt: '2026-12-10T10:00:00Z' },
       { id: 'independent', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'Inny błąd', createdAt: '2026-12-10T09:00:00Z' },
     ] });
+    if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     dom.window.eval(script); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
-    const original = rows.find((row) => row.textContent?.includes('Błąd') && !row.textContent?.includes('Inny błąd'))!;
-    const independent = rows.find((row) => row.textContent?.includes('Inny błąd'))!;
-    assert.equal(original.querySelector('button'), null);
-    assert.ok(independent.querySelector('button'));
+    const original = rows.find((row) => row.querySelector('a')?.title === 'original')!;
+    const independent = rows.find((row) => row.querySelector('a')?.title === 'independent')!;
+    assert.equal(original.querySelector('[data-retry-job]'), null);
+    assert.ok(independent.querySelector('[data-retry-job]'));
   } finally { dom.window.close(); }
 });
 
@@ -127,10 +132,11 @@ test('after a retry fails, only that latest attempt offers a retry', async () =>
       { id: 'later', retryOfId: 'old', status: 'failed', items: ['casa'], errorMessage: 'nowszy', createdAt: '2026-12-10T10:01:00Z' },
       { id: 'old', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'starszy', createdAt: '2026-12-10T10:00:00Z' },
     ] });
+    if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
     dom.window.eval(script); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
-    assert.ok(rows.find((row) => row.textContent?.includes('nowszy'))!.querySelector('button'));
-    assert.equal(rows.find((row) => row.textContent?.includes('starszy'))!.querySelector('button'), null);
+    assert.ok(rows.find((row) => row.querySelector('a')?.title === 'later')!.querySelector('[data-retry-job]'));
+    assert.equal(rows.find((row) => row.querySelector('a')?.title === 'old')!.querySelector('[data-retry-job]'), null);
   } finally { dom.window.close(); }
 });
 

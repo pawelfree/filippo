@@ -29,6 +29,7 @@
     const focusedTab = [...tabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     const focusedDetails = jobs.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.jobDetails : undefined;
     const focusedRetry = jobs.contains(document.activeElement) ? (document.activeElement as HTMLButtonElement).dataset.retryJob : undefined;
+    const focusedInfo = jobs.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.reportInfo : undefined;
     tabs.replaceChildren(); jobs.replaceChildren();
     const recent = recentJobs();
     for (const state of statuses) {
@@ -62,7 +63,9 @@
       const created = el('td', new Date(job.createdAt).toLocaleString('pl-PL'));
       const state = el('td', labels[job.status] || job.status);
       const retryAttempt = job.status === 'failed' ? retryFor(job) : undefined;
-      const info = el('td', `${job.errorMessage || ''}${retryAttempt ? ' Zadanie zostało ponowione.' : ''}`.trim());
+      const info = el('td');
+      const message = `${job.errorMessage || ''}${retryAttempt ? ' Zadanie zostało ponowione.' : ''}`.trim();
+      if (message) info.append((window as any).reportInfoButton(message, `meaning:${id}`));
       const action = document.createElement('td');
       if (job.status === 'failed' && !retryAttempt) {
         const retry = el('button', 'Ponów'); retry.type = 'button'; retry.dataset.retryJob = job.id;
@@ -85,6 +88,7 @@
     if (focusedTab >= 0) tabs.querySelectorAll<HTMLButtonElement>('button')[focusedTab]?.focus();
     else if (focusedDetails) [...jobs.querySelectorAll<HTMLAnchorElement>('a[data-job-details]')].find((link) => link.dataset.jobDetails === focusedDetails)?.focus();
     else if (focusedRetry) [...jobs.querySelectorAll<HTMLButtonElement>('button[data-retry-job]')].find((button) => button.dataset.retryJob === focusedRetry)?.focus();
+    else if (focusedInfo) [...jobs.querySelectorAll<HTMLButtonElement>('[data-report-info]')].find(button => button.dataset.reportInfo === focusedInfo)?.focus();
   }
   async function load(background = false) {
     if (busy) return;

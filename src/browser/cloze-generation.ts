@@ -1,6 +1,10 @@
 (() => {
 const jobTabs = document.getElementById("cloze-job-tabs")!;
 const jobs = document.getElementById("cloze-jobs")!;
+const dialog = document.getElementById('cloze-job-dialog') as HTMLDialogElement;
+const dialogItems = document.getElementById('cloze-job-dialog-items')!;
+const dialogEmpty = document.getElementById('cloze-job-dialog-empty')!;
+let openedJobId = '';
 const historyRefresh = document.getElementById("cloze-history-refresh") as HTMLButtonElement;
 let allJobs: any[] = [];
 let selectedHistoryStatus = "all";
@@ -18,6 +22,8 @@ function generationProgress(data: any) {
 }
 function renderHistory() {
   const focusedTab = [...jobTabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+  const focusedDetails = jobs.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.clozeJobDetails : undefined;
+  const focusedInfo = jobs.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.reportInfo : undefined;
   jobTabs.replaceChildren(); jobs.replaceChildren();
   const statuses = ['all', 'running', 'queued', 'waiting', 'ready', 'partial', 'failed'];
   const labels: Record<string, string> = { all: 'Wszystkie', running: 'Generowanie', queued: 'W kolejce', waiting: 'Oczekuje na ćwiczenia z OpenAI', ready: 'Gotowe', partial: 'Zakończone z błędami', failed: 'Przerwane' };
@@ -30,14 +36,23 @@ function renderHistory() {
     jobTabs.append(button);
   }
   const table = document.createElement('table'); table.className = 'job-table';
-  table.innerHTML = '<thead><tr><th>Utworzono</th><th>Stan</th><th>Postęp</th><th>Informacja</th></tr></thead>';
+  table.innerHTML = '<thead><tr><th>Identyfikator zadania</th><th>Utworzono</th><th>Stan</th><th>Informacja</th><th></th></tr></thead>';
   const body = document.createElement('tbody');
   const visible = allJobs.filter((item) => selectedHistoryStatus === 'all' || item.status === selectedHistoryStatus);
   for (const item of visible) {
     const row = document.createElement('tr');
+    const idCell = document.createElement('td');
+    const id = typeof item.id === 'string' ? item.id : '';
+    if (id) {
+      const link = document.createElement('a'); link.href = '#cloze-job-dialog'; link.className = 'govuk-link';
+      link.textContent = id.length > 10 ? `${id.slice(0, 10)}...` : id; link.title = id; link.dataset.clozeJobDetails = id;
+      link.setAttribute('aria-haspopup', 'dialog'); link.setAttribute('aria-label', `Pokaż znaczenia zadania ${id}`);
+      link.addEventListener('click', event => { event.preventDefault(); openedJobId = id; dialogItems.replaceChildren(); const items = Array.isArray(item.items) ? item.items : []; for (const word of items) { const li = document.createElement('li'); li.textContent = String(word); dialogItems.append(li); } dialogEmpty.hidden = items.length > 0; dialog.showModal(); });
+      idCell.append(link);
+    }
     const created = document.createElement('td'); created.textContent = new Date(item.createdAt).toLocaleString('pl-PL');
     const state = document.createElement('td'); state.textContent = labels[item.status] || item.status;
-    const progressCell = document.createElement('td'); progressCell.textContent = generationProgress(item);
+    const progress = generationProgress(item);
     const note = document.createElement('td'); note.className = 'cloze-job-note';
     const failures = Object.entries(item.failures || {}) as Array<[string, string]>;
     const failedMeanings = new Set(failures.map(([key]) => key.split(':')[0]));
@@ -53,11 +68,15 @@ function renderHistory() {
       parts.push(failures[0][1]);
       note.textContent = parts.join(' ');
     } else note.textContent = failures.length ? `Nie udało się przygotować: ${failedLabels.join(', ')}. ${failures[0][1]}` : item.status === 'failed' ? 'Generowanie zostało przerwane.' : '';
-    row.append(created, state, progressCell, note); body.append(row);
+    const message = [progress, note.textContent].filter(Boolean).join(' '); note.textContent = '';
+    if (message) note.append((window as any).reportInfoButton(message, `exercise:${id}`));
+    row.append(idCell, created, state, note, document.createElement('td')); body.append(row);
   }
-  if (!visible.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Brak zleceń w tym stanie.'; row.append(cell); body.append(row); }
+  if (!visible.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 5; cell.textContent = 'Brak zleceń w tym stanie.'; row.append(cell); body.append(row); }
   table.append(body); jobs.append(table);
   if (focusedTab >= 0) jobTabs.querySelectorAll<HTMLButtonElement>('button')[focusedTab]?.focus();
+  else if (focusedDetails) [...jobs.querySelectorAll<HTMLAnchorElement>('[data-cloze-job-details]')].find(link => link.dataset.clozeJobDetails === focusedDetails)?.focus();
+  else if (focusedInfo) [...jobs.querySelectorAll<HTMLButtonElement>('[data-report-info]')].find(button => button.dataset.reportInfo === focusedInfo)?.focus();
 }
 async function loadHistory(manual = false) {
   if (historyBusy) {
@@ -83,6 +102,10 @@ async function loadHistory(manual = false) {
     if (historyRefreshRequested) { historyRefreshRequested = false; void loadHistory(true); }
   }
 }
+dialog.addEventListener('close', () => {
+  const opener = [...jobs.querySelectorAll<HTMLAnchorElement>('[data-cloze-job-details]')].find(link => link.dataset.clozeJobDetails === openedJobId);
+  (opener || historyRefresh).focus();
+});
 historyRefresh.addEventListener("click", () => { void loadHistory(true); });
 window.setInterval(() => { if (!document.hidden) void loadHistory(); }, 10_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadHistory(); });

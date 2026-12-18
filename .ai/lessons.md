@@ -246,3 +246,5 @@ Read this index before working on related areas. Add concise, evidence-based les
 - Wewnętrzny obrys fokusu dla całej aplikacji wymaga uwzględnienia stylów GOV.UK i szczegółowych wyjątków pól, w tym zewnętrznego cienia wyszukiwarki. Zobacz [poprawkę](runs/2026-12-18-wewnetrzne-zaznaczenie-pol.md).
 
 - Weryfikacja z poprawą i ponowną oceną ma wiele wywołań OpenAI: zapisuj identyfikator i wynik każdego etapu, a licznik próby poprawy oraz znacznik ukończenia utrwalaj transakcyjnie. Sam identyfikator ostatniego żądania nie wystarczy do bezpiecznego wznowienia; zobacz [wdrożenie](runs/2026-12-18-automatyczna-weryfikacja-po-generowaniu.md).
+
+- Ujednolicając historie zadań, zachowuj poprzednie dane w oknach szczegółów i przywracaj fokus także po odświeżeniu lub zniknięciu wiersza. Dla mobilnej nawigacji porównuj padding linków i nagłówków menu; zobacz [zmianę administracji](runs/2026-12-18-podzial-administracji-raporty.md).

@@ -11,14 +11,14 @@ test('opening another navigation menu closes the previous one; Escape and outsid
   try {
     dom.window.eval(script);
     const menus = [...dom.window.document.querySelectorAll<HTMLDetailsElement>('.page-nav details.lexical-menu')];
-    assert.equal(menus.length, 2);
+    assert.equal(menus.length, 3);
     const learning = dom.window.document.querySelector<HTMLAnchorElement>('.page-nav > a[href="/cloze.html"]')!;
     assert.equal(learning.textContent, 'Nauka');
     const summaries = menus.map((menu) => menu.querySelector('summary')!);
     summaries[0].click(); summaries[1].click();
-    assert.deepEqual(menus.map((menu) => menu.open), [false, true]);
+    assert.deepEqual(menus.map((menu) => menu.open), [false, true, false]);
     summaries[1].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.deepEqual(menus.map((menu) => menu.open), [false, false]);
+    assert.deepEqual(menus.map((menu) => menu.open), [false, false, false]);
     assert.equal(dom.window.document.activeElement, summaries[1]);
     summaries[0].click();
     dom.window.document.querySelector<HTMLElement>('main')!.click();

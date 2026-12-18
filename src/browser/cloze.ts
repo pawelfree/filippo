@@ -12,7 +12,6 @@ const polish = document.getElementById('cloze-polish')!;
 const prompt = document.getElementById('cloze-prompt')!;
 const accents = document.getElementById('cloze-accents')!;
 const accentsPanel = document.getElementById('cloze-accents-panel') as HTMLDetailsElement;
-const correctionNote = document.getElementById('cloze-correction-note')!;
 const progress = document.getElementById('cloze-progress')!;
 const generation = document.getElementById('cloze-generation')!;
 const failures = document.getElementById('cloze-failures')!;
@@ -208,7 +207,6 @@ function resizeAnswer(input: HTMLInputElement) {
 }
 function renderExercise(exercise: any) {
   polish.textContent = exercise.sentence_pl;
-  correctionNote.hidden = draft?.stage !== 'correction';
   lastGap = null; accentsPanel.open = false; accentsPanel.hidden = draft?.stage === 'rating';
   prompt.replaceChildren();
   for (const part of exercise.prompt) {
@@ -329,13 +327,12 @@ function render(data: any) {
   }
   saveDraft(); renderExercise(display);
   if (draft.stage === 'rating') showRating();
-  else setStatus(draft.stage === 'correction' ? 'Odpowiedź była błędna. Przepisz szary tekst, aby przejść do oceny.' : draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : 'Wpisz osobno każde brakujące słowo.');
+  else setStatus(draft.stage === 'correction' ? '' : draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : 'Wpisz osobno każde brakujące słowo.');
   setBusy(false);
   if ((draft.stage === 'typing' || draft.stage === 'correction') && !pending) prompt.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
 }
 function showRating() {
   if (!current || !draft) return;
-  correctionNote.hidden = true;
   accentsPanel.hidden = true;
   const display = displayExercise(current.exercise);
   const result = resultFor(display, draft.responses, draft.mistakes);
@@ -503,7 +500,7 @@ answerForm.addEventListener('submit', (event) => {
   draft.incompleteWarning = false;
   if (!resultFor(exercise, responses, draft.mistakes).correct) {
     draft.originalResponses = { ...responses }; draft.originalIncorrect = true; draft.responses = {}; draft.stage = 'correction'; saveDraft();
-    renderExercise(exercise); setBusy(false); setStatus('Odpowiedź była błędna. Przepisz szary tekst, aby przejść do oceny.');
+    renderExercise(exercise); setBusy(false); setStatus('');
     prompt.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus(); return;
   }
   draft.stage = 'rating'; saveDraft();

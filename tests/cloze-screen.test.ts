@@ -948,6 +948,8 @@ test('an empty answer immediately opens correction, then rating with Again', asy
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(window.document.getElementById('cloze-feedback')!.hidden, true);
     assert.equal(window.document.querySelector('.cloze-expected')!.textContent, 'casa');
+    assert.equal(window.document.getElementById('cloze-correction-note'), null);
+    assert.equal(window.document.getElementById('cloze-status')!.textContent, '');
     window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!.value = 'casa';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(window.document.getElementById('cloze-feedback')!.hidden, false);

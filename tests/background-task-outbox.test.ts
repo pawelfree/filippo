@@ -323,6 +323,7 @@ test('verification is scheduled only after both exercise queues are empty and on
     assert.equal(await db.verificationJob.count(), 0);
     await worker.execute(second.id);
     assert.equal(await db.verificationJob.count(), 1);
+    assert.equal((await db.verificationJob.findFirstOrThrow()).origin, 'automatic');
     assert.equal(await db.taskOutbox.count({ where: { kind: 'verification' } }), 1);
     await worker.execute(second.id);
     assert.equal(await db.verificationJob.count(), 1);

@@ -115,7 +115,7 @@ test('background verification resumes review, repair and re-review by response i
         const type = body.text.format.name; submitted.push(type); const id = `resp-${submitted.length}`;
         let output: any;
         if (type === 'exercise_repair') output = { results: [{ lexical_sense_id: sense.id, slots: [{ position: 1, exercise: wire }] }] };
-        else output = { results: [{ id: exercise.id, verdict: ++reviewCount === 1 ? 'problem' : 'ok', explanation: reviewCount === 1 ? 'Popraw.' : '' }] };
+        else output = { results: [{ id: 1, verdict: ++reviewCount === 1 ? 'problem' : 'ok', explanation: reviewCount === 1 ? 'Popraw.' : '' }] };
         responses.set(id, output);
         return new Response(JSON.stringify({ id, status: 'queued' }), { status: 200 });
       }
@@ -141,4 +141,60 @@ test('background verification resumes review, repair and re-review by response i
     for (const [key, value] of [['OPENAI_API_KEY', oldKey], ['OPENAI_MODEL', oldModel], ['OPENAI_EXERCISE_MODEL', oldExercise]] as const) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     await db.$disconnect(); await cleanupTestDatabase();
   }
+});
+
+test('invalid numbered reviews retry safely and never save a partial batch', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const oldFetch = global.fetch; const oldKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'test';
+  try {
+    const { VerificationJobService } = await import('../src/verification/verification-job.service');
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    const exercises = await Promise.all([1, 2].map(position => db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position, contentJson: JSON.stringify(content(sense.id)) } })));
+    let submissions = 0;
+    global.fetch = (async (_url: any, init: any) => {
+      const body = JSON.parse(init.body); const items = JSON.parse(body.input); submissions++;
+      assert.deepEqual(items.map((item: any) => item.id), [1, 2]);
+      assert.ok(items.every((item: any) => typeof item.id === 'number'));
+      const results = items.map((item: any) => ({ id: submissions === 1 ? 1 : item.id, verdict: 'ok', explanation: '' }));
+      return new Response(JSON.stringify({ id: `response-${submissions}`, status: 'completed', output_text: JSON.stringify({ results }) }), { status: 200 });
+    }) as typeof fetch;
+    const service = new VerificationJobService(db as never, new ExerciseVerificationService(db as never, validator));
+    const job = await service.start();
+    await service.run(job.id);
+    assert.equal(submissions, 2);
+    assert.equal(await db.exerciseVerification.count(), 2);
+    assert.equal((await db.verificationJob.findUniqueOrThrow({ where: { id: job.id } })).origin, 'manual');
+    await db.exerciseVerification.deleteMany();
+    let failures = 0;
+    global.fetch = (async () => { failures++; return new Response(JSON.stringify({ id: `bad-${failures}`, status: 'completed', output_text: JSON.stringify({ results: [{ id: 1, verdict: 'ok', explanation: '' }, { id: 1, verdict: 'ok', explanation: '' }] }) }), { status: 200 }); }) as typeof fetch;
+    await db.verificationJob.update({ where: { id: job.id }, data: { status: 'ready' } });
+    const badJob = await service.start(); await service.run(badJob.id);
+    assert.equal(failures, 3);
+    assert.equal(await db.exerciseVerification.count({ where: { exerciseId: { in: exercises.map(x => x.id) } } }), 0);
+    assert.equal((await db.verificationJob.findUniqueOrThrow({ where: { id: badJob.id } })).status, 'failed');
+  } finally { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; await db.$disconnect(); await cleanupTestDatabase(); }
+});
+
+test('retry resumes its stored OpenAI response instead of submitting it again', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const oldFetch = global.fetch; const oldKey = process.env.OPENAI_API_KEY; process.env.OPENAI_API_KEY = 'test';
+  try {
+    const { VerificationJobService } = await import('../src/verification/verification-job.service');
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content(sense.id)) } });
+    let posts = 0; let gets = 0;
+    global.fetch = (async (_url: any, init: any = {}) => {
+      if (init.method === 'POST') {
+        posts++;
+        return new Response(JSON.stringify(posts === 1 ? { id: 'bad', status: 'completed', output_text: JSON.stringify({ results: [] }) } : { id: 'retry', status: 'queued' }), { status: 200 });
+      }
+      gets++; return new Response(JSON.stringify({ id: 'retry', status: 'completed', output_text: JSON.stringify({ results: [{ id: 1, verdict: 'ok', explanation: '' }] }) }), { status: 200 });
+    }) as typeof fetch;
+    const service = new VerificationJobService(db as never, new ExerciseVerificationService(db as never, validator));
+    const job = await service.start(); await service.run(job.id);
+    assert.equal(posts, 2); assert.equal(await db.exerciseVerification.count(), 0);
+    await service.run(job.id);
+    assert.equal(posts, 2); assert.equal(gets, 1); assert.equal(await db.exerciseVerification.count(), 1);
+  } finally { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = oldKey; await db.$disconnect(); await cleanupTestDatabase(); }
 });

@@ -13,7 +13,10 @@ export class VerificationJobService  {
   constructor(@Inject(PrismaService) private readonly db: PrismaService,
     @Inject(ExerciseVerificationService) private readonly verification: ExerciseVerificationService) {}
   async current() {
-    return this.db.verificationJob.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, error: true, createdAt: true, updatedAt: true, completedAt: true } });
+    return this.db.verificationJob.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, origin: true, status: true, error: true, createdAt: true, updatedAt: true, completedAt: true } });
+  }
+  async history() {
+    return this.db.verificationJob.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50, select: { id: true, origin: true, status: true, error: true, createdAt: true, completedAt: true } });
   }
   async start(work?: { kind: 'review'; ids: unknown } | { kind: 'repair'; id: string; hash: unknown }) {
     if (work?.kind === 'review' && (!Array.isArray(work.ids) || !work.ids.length || work.ids.length > 10 || work.ids.some(id => typeof id !== 'string' || !id) || new Set(work.ids).size !== work.ids.length)) throw new BadRequestException('Podaj od 1 do 10 różnych identyfikatorów ćwiczeń.');
@@ -23,7 +26,7 @@ export class VerificationJobService  {
       job = await this.db.$transaction(async tx => {
         const existing = await tx.verificationJob.findFirst({ where: { status: { in: ['queued', 'running', 'stopping'] } } });
         if (existing) { if (work) throw new ConflictException('Weryfikacja jest już uruchomiona.'); return existing; }
-        const created = await tx.verificationJob.create({ data: { status: 'queued', checkpointJson: work ? JSON.stringify({ work, requests: {}, single: true }) : null } });
+        const created = await tx.verificationJob.create({ data: { status: 'queued', origin: 'manual', checkpointJson: work ? JSON.stringify({ work, requests: {}, single: true }) : null } });
         await enqueueTask(tx, 'verification', created.id, `step-${randomUUID()}`);
         return created;
       });

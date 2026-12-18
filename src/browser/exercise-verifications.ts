@@ -5,6 +5,8 @@
   const result = document.getElementById('exercise-verification-result')!;
   const error = document.getElementById('exercise-verification-error')!;
   const unresolved = document.getElementById('exercise-unresolved')!;
+  const historyDetails = document.getElementById('verification-history-details') as HTMLDetailsElement;
+  const history = document.getElementById('verification-history')!;
   const base = '/api/administration/verifications/exercise-quality';
   let busy = false;
   let jobPoll: ReturnType<typeof setTimeout> | undefined;
@@ -28,6 +30,20 @@
     return response.json();
   }
   const post = (url: string, data: unknown) => request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  async function refreshHistory() {
+    try {
+      const jobs = await request(`${base}/jobs`);
+      const list = element('ul'); list.className = 'govuk-list govuk-list--bullet';
+      const statuses: Record<string, string> = { queued: 'oczekuje', running: 'w toku', stopping: 'zatrzymywanie', stopped: 'zatrzymana', ready: 'zakończona', failed: 'błąd' };
+      for (const job of jobs) {
+        const origin = job.origin === 'automatic' ? 'automatycznie' : job.origin === 'manual' ? 'ręcznie' : 'nieznany sposób';
+        const date = new Date(job.createdAt).toLocaleString('pl-PL');
+        list.append(element('li', `${date} — ${origin} — ${statuses[job.status] || job.status}${job.error ? `: ${job.error}` : ''}`));
+      }
+      history.replaceChildren(jobs.length ? list : element('p', 'Brak weryfikacji.'));
+    } catch { history.textContent = 'Nie udało się odczytać historii weryfikacji.'; }
+  }
+  historyDetails.addEventListener('toggle', () => { if (historyDetails.open) void refreshHistory(); });
   coverage.addEventListener('click', () => { void (async () => {
     if (busy) return;
     qualityView = false;
@@ -115,6 +131,7 @@
       stop.textContent = job?.status === 'stopping' ? 'Zatrzymywanie po bieżącym kroku…' : 'Zatrzymaj po bieżącym kroku';
       await refresh(active ? 'Weryfikacja w toku' : job?.status === 'stopped' ? 'Zatrzymano weryfikację' : job?.status === 'ready' ? 'Weryfikacja zakończona' : 'Wyniki weryfikacji');
       if (job?.status === 'failed') showError(new Error(job.error || 'Nie udało się zakończyć weryfikacji.'));
+      if (historyDetails.open) void refreshHistory();
     } catch (cause) { reportOverview(null, true); showError(cause); }
     finally {
       readingJob = false;

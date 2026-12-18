@@ -77,3 +77,20 @@ test('only unresolved exercises are listed in a separate section', async () => {
     assert.doesNotMatch(result.textContent!, /zaakceptowan|successful/i);
   } finally { dom.window.close(); }
 });
+
+test('verification history distinguishes automatic, manual and unknown origins', async () => {
+  const { dom, script } = await screen();
+  try {
+    (dom.window as any).fetch = async (path: string) => {
+      if (path.endsWith('/jobs')) return { ok: true, json: async () => ['automatic', 'manual', 'unknown'].map(origin => ({ origin, status: 'ready', createdAt: '2026-12-18T19:00:00Z' })) };
+      if (path.endsWith('/job')) return { ok: true, json: async () => ({ status: 'ready' }) };
+      return { ok: true, json: async () => ({ total: 0, ids: [], invalid: [], findings: [], repaired: [] }) };
+    };
+    dom.window.eval(script); for (let i = 0; i < 4; i++) await tick();
+    const details = dom.window.document.getElementById('verification-history-details') as HTMLDetailsElement;
+    details.open = true; details.dispatchEvent(new dom.window.Event('toggle'));
+    for (let i = 0; i < 4; i++) await tick();
+    const text = dom.window.document.getElementById('verification-history')!.textContent!;
+    assert.match(text, /automatycznie/); assert.match(text, /ręcznie/); assert.match(text, /nieznany sposób/);
+  } finally { dom.window.close(); }
+});

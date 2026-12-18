@@ -6,6 +6,7 @@ import { VerificationJobService } from './verification-job.service';
 export class ExerciseVerificationController {
   constructor(@Inject(ExerciseVerificationService) private readonly verification: ExerciseVerificationService, @Inject(VerificationJobService) private readonly jobs: VerificationJobService) {}
   @Get('exercise-quality/job') async currentJob() { return await this.jobs.current() ?? { status: 'idle' }; }
+  @Get('exercise-quality/jobs') history() { return this.jobs.history(); }
   @Post('exercise-quality/job/start') startJob() { return this.jobs.start(); }
   @Post('exercise-quality/job/stop') async stopJob() { return await this.jobs.stop() ?? { status: 'idle' }; }
   @Get('exercise-coverage') coverage() { return this.verification.coverage(); }

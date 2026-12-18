@@ -39,7 +39,7 @@ export class BackgroundTaskWorker {
     const last = await tx.verificationJob.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true, status: true } });
     const unverified = await tx.clozeExercise.findFirst({ where: { verification: { is: null }, ...(last && ['failed', 'stopped'].includes(last.status) ? { createdAt: { gt: last.createdAt } } : {}) }, select: { id: true } });
     if (!unverified) return;
-    const job = await tx.verificationJob.create({ data: { status: 'queued' } });
+    const job = await tx.verificationJob.create({ data: { status: 'queued', origin: 'automatic' } });
     await enqueueTask(tx, 'verification', job.id, `step-${job.id}`);
   }
 

@@ -178,17 +178,31 @@ export class ExerciseVerificationService {
     const key = process.env.OPENAI_API_KEY;
     if (!key) throw new BadGatewayException('Brak konfiguracji OPENAI_API_KEY na serwerze.');
     const model = openAiModel(true);
-    const schema = { type: 'object', additionalProperties: false, required: ['results'], properties: { results: { type: 'array', items: {
+    const instructions = 'Oceń każde ćwiczenie włoskiego: poprawność gramatyczną i naturalność włoskiego zdania, zgodność z podanym znaczeniem oraz wierność polskiego tłumaczenia. Oceń wszystkie warianty zdania. Nie wymyślaj błędów; jeśli nie masz pewności, wybierz uncertain. Dla problem i uncertain wyjaśnij krótko po polsku, co wymaga sprawdzenia. Dla ok zwróć pusty opis. Zachowaj dokładnie wszystkie identyfikatory, każdy raz.';
+    const schemaFor = (legacy: boolean) => ({ type: 'object', additionalProperties: false, required: ['results'], properties: { results: { type: 'array', items: {
       type: 'object', additionalProperties: false, required: ['id', 'verdict', 'explanation'], properties: {
-        id: { type: 'string' }, verdict: { type: 'string', enum: ['ok', 'problem', 'uncertain'] }, explanation: { type: 'string' },
+        id: legacy ? { type: 'string' } : { type: 'integer', enum: exercises.map((_, index) => index + 1) }, verdict: { type: 'string', enum: ['ok', 'problem', 'uncertain'] }, explanation: { type: 'string' },
       },
-    } } } };
-    const raw = await this.response({ model, instructions: 'Oceń każde ćwiczenie włoskiego: poprawność gramatyczną i naturalność włoskiego zdania, zgodność z podanym znaczeniem oraz wierność polskiego tłumaczenia. Oceń wszystkie warianty zdania. Nie wymyślaj błędów; jeśli nie masz pewności, wybierz uncertain. Dla problem i uncertain wyjaśnij krótko po polsku, co wymaga sprawdzenia. Dla ok zwróć pusty opis. Zachowaj dokładnie wszystkie identyfikatory, każdy raz.', input: JSON.stringify(exercises), text: { format: { type: 'json_schema', name: 'exercise_review', strict: true, schema } } }, guard, step);
-    const text = raw.output_text || raw.output?.flatMap((item: any) => item.content || []).filter((part: any) => part.type === 'output_text').map((part: any) => part.text).join('');
-    const parsed = parseJson<any>(text || '', null);
-    const results = parsed?.results;
-    if (!Array.isArray(results) || results.length !== ids.length || new Set(results.map((entry: any) => entry?.id)).size !== ids.length || results.some((entry: any) => !ids.includes(entry?.id) || !['ok', 'problem', 'uncertain'].includes(entry?.verdict) || typeof entry?.explanation !== 'string' || (entry.verdict !== 'ok' && !entry.explanation.trim()))) throw new BadGatewayException('OpenAI zwróciło niepełną lub niepoprawną ocenę ćwiczeń.');
-    return results.map((entry: any) => ({ ...entry, ...exercises.find((exercise) => exercise.id === entry.id) }));
+    } } } });
+    const bodyFor = (legacy: boolean) => ({ model, instructions, input: JSON.stringify(legacy ? exercises : exercises.map((exercise, index) => ({ ...exercise, id: index + 1 }))), text: { format: { type: 'json_schema', name: 'exercise_review', strict: true, schema: schemaFor(legacy) } } });
+    // Existing in-flight checkpoints must resume the original request, including its digest.
+    const checkpoint = guard ? verificationCheckpoint((await this.db.verificationJob.findUniqueOrThrow({ where: { id: guard.id } })).checkpointJson) : {};
+    const legacyDigest = createHash('sha256').update(JSON.stringify(bodyFor(true))).digest('hex');
+    const legacyFirst = checkpoint.requests?.[step]?.digest === legacyDigest;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const legacy = attempt === 0 && legacyFirst;
+      const raw = await this.response(bodyFor(legacy), guard, attempt === 0 ? step : `${step}-retry-${attempt}`);
+      const text = raw.output_text || raw.output?.flatMap((item: any) => item.content || []).filter((part: any) => part.type === 'output_text').map((part: any) => part.text).join('');
+      const results = parseJson<any>(text || '', null)?.results;
+      const validIds: Array<string | number> = legacy ? ids : exercises.map((_, index) => index + 1);
+      if (Array.isArray(results) && results.length === ids.length && new Set(results.map((entry: any) => entry?.id)).size === ids.length && results.every((entry: any) => validIds.includes(entry?.id) && ['ok', 'problem', 'uncertain'].includes(entry?.verdict) && typeof entry?.explanation === 'string' && (entry.verdict === 'ok' || entry.explanation.trim()))) {
+        return results.map((entry: any) => {
+          const index = legacy ? ids.indexOf(entry.id) : entry.id - 1;
+          return { ...entry, ...exercises[index] };
+        });
+      }
+    }
+    throw new BadGatewayException('OpenAI zwróciło niepełną lub niepoprawną ocenę ćwiczeń po trzech próbach.');
   }
 
   private async record(id: string, hash: unknown) {

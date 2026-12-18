@@ -643,3 +643,19 @@ h1 em {
   .govuk-error-summary__list a { color: theme.colour("error-light"); }
   .govuk-error-summary__list a:focus { color: theme.colour("black"); }
 }
+
+.pull-refresh-indicator {
+  position: fixed;
+  inset-block-start: govuk.govuk-spacing(2);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: govuk.govuk-spacing(2) govuk.govuk-spacing(3);
+  border: govuk.$govuk-border-width-form-element solid theme.colour("border");
+  background: theme.colour("surface");
+  color: theme.colour("text");
+  font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pull-refresh-indicator[hidden] { display: none; }

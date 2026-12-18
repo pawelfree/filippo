@@ -49,3 +49,47 @@
     });
   }
 })();
+
+(() => {
+  // iOS exposes this flag only for Home Screen web apps; other browsers retain their own gesture.
+  if ((navigator as Navigator & { standalone?: boolean }).standalone !== true) return;
+  const indicator = document.createElement('div');
+  indicator.className = 'pull-refresh-indicator';
+  indicator.hidden = true;
+  indicator.setAttribute('role', 'status');
+  indicator.setAttribute('aria-live', 'polite');
+  document.body.append(indicator);
+
+  const threshold = 80;
+  let start: { x: number; y: number } | null = null;
+  let ready = false;
+  function reset() { start = null; ready = false; indicator.hidden = true; }
+  function withinScrollable(target: EventTarget | null): boolean {
+    for (let node = target instanceof Element ? target : null; node && node !== document.body; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowY;
+      if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight) return true;
+    }
+    return false;
+  }
+  document.addEventListener('touchstart', (event) => {
+    reset();
+    if (event.touches.length !== 1 || window.scrollY > 0 || document.querySelector('dialog[open]') || withinScrollable(event.target)) return;
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
+    start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!start) return;
+    if (event.touches.length !== 1 || window.scrollY > 0) { reset(); return; }
+    const dx = event.touches[0].clientX - start.x;
+    const dy = event.touches[0].clientY - start.y;
+    if (dy <= 0 || Math.abs(dx) > dy) { reset(); return; }
+    ready = dy >= threshold;
+    indicator.textContent = ready ? 'Puść, aby odświeżyć' : 'Przeciągnij, aby odświeżyć';
+    indicator.hidden = false;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (start && ready && window.scrollY <= 0) { indicator.textContent = 'Odświeżanie…'; window.location.reload(); return; }
+    reset();
+  }, { passive: true });
+  document.addEventListener('touchcancel', reset, { passive: true });
+})();

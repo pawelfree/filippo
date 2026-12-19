@@ -36,9 +36,11 @@ test('quality checks all saved exercises and submits complete sentences for AI r
       const body = JSON.parse(request.body);
       assert.equal(body.model, 'test-model');
       assert.deepEqual(JSON.parse(body.input)[0].sentences_it, ['Do voce oggi.']);
-      return new Response(JSON.stringify({ output_text: JSON.stringify({ results: [{ id: 'good', verdict: 'problem', explanation: 'Znaczenie jest inne.' }] }) }), { status: 200 });
+      assert.equal(JSON.parse(body.input)[0].id, 1);
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ results: [{ id: 1, verdict: 'problem', explanation: 'Znaczenie jest inne.' }] }) }), { status: 200 });
     }) as typeof fetch;
     const result = await service.qualityBatch(['good']);
+    assert.equal(result[0].id, 'good');
     assert.equal(result[0].explanation, 'Znaczenie jest inne.');
     assert.equal(result[0].lexicalItem, 'voce');
     global.fetch = (async () => new Response(JSON.stringify({ output_text: '{"results":[]}' }), { status: 200 })) as typeof fetch;

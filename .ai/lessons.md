@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Po zmianie identyfikatorów w kontrakcie z modelem aktualizuj wszystkie atrapy odpowiedzi, także w testach bezpośrednio wywołujących usługę. Sprawdzaj zarówno numer wysyłany do modelu, jak i identyfikator ćwiczenia zwracany po odwzorowaniu; zobacz [naprawę testu](runs/2026-12-19-naprawa-testu-weryfikacji.md).
+
 - Model może zmienić pojedyncze znaki długiego identyfikatora mimo prośby o dokładne przepisanie. W ocenach paczek używaj krótkich numerów, sprawdzaj kompletność przed zapisem i ponawiaj błędną odpowiedź z trwałym stanem; zapisuj też pochodzenie uruchomienia zamiast wnioskować z czasu. Zobacz [weryfikację ćwiczeń](runs/2026-12-18-weryfikacja-pochodzenie-i-ponowienia.md).
 
 - Zgoda na zmianę rodzaju nauki musi ograniczać także wybór następnego zadania po stronie kolejki: ogólny tryb może ominąć pytanie, gdy dostępność zmieni się między odczytem a przydziałem. Zapisuj wybrany tryb i sprawdzaj ponowienie oraz odświeżenie; zobacz [zmianę trybu](runs/2026-12-13-swiadoma-zmiana-trybu.md).

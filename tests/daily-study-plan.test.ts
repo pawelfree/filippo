@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { createTestDatabase, cleanupTestDatabase, PrismaClient } from './helpers/neon-test-database';
+import { createTestDatabase, cleanupTestDatabase, PrismaClient, testObject } from './helpers/neon-test-database';
 import { DailyStudyPlan } from '../src/study/daily-study-plan';
 
 const at = (day: number) => new Date(`2026-12-${String(day).padStart(2, '0')}T12:00:00Z`);
@@ -16,6 +17,22 @@ async function createSenses(db: PrismaClient, count: number) {
   await db.lexicalSense.createMany({ data: ids.map((id, index) => ({ id, lexicalItem: `parola-${index}`, definition: 'znaczenie', createdAt: new Date(1700000000000 + index * 1000) })) });
   return ids;
 }
+
+test('the 50-limit migration caps an old setting without changing the existing daily plan', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  try {
+    const table = testObject('DailyStudySettings');
+    await db.$executeRawUnsafe(`ALTER TABLE ${table} DROP CONSTRAINT "DailyStudySettings_dailyLimit_check"`);
+    await db.$executeRawUnsafe(`ALTER TABLE ${table} ADD CONSTRAINT "DailyStudySettings_dailyLimit_check" CHECK ("dailyLimit" BETWEEN 1 AND 500)`);
+    await db.dailyStudySettings.update({ where: { id: 'local' }, data: { dailyLimit: 75 } });
+    await db.dailyStudyPlan.create({ data: { dayKey: '2026-12-20', target: 75, senseIdsJson: '[]' } });
+    const migration = await readFile('prisma/postgres/migrations/20261221000000_daily_study_limit_50/migration.sql', 'utf8');
+    for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) await db.$executeRawUnsafe(statement.replaceAll('"DailyStudySettings"', table));
+    assert.equal((await db.dailyStudySettings.findUniqueOrThrow({ where: { id: 'local' } })).dailyLimit, 50);
+    assert.equal((await db.dailyStudyPlan.findUniqueOrThrow({ where: { dayKey: '2026-12-20' } })).target, 75);
+    await assert.rejects(db.dailyStudySettings.update({ where: { id: 'local' }, data: { dailyLimit: 51 } }));
+  } finally { await db.$disconnect(); await cleanupTestDatabase(); }
+});
 
 test('daily plans persist, carry unfinished meanings, and apply settings the next day', async () => {
   await createTestDatabase(); const db = new PrismaClient();
@@ -32,7 +49,9 @@ test('daily plans persist, carry unfinished meanings, and apply settings the nex
     const next = await daily.summary(at(2));
     assert.equal(next.target, 10);
     assert.deepEqual(next.remainingIds, ids.slice(5, 15));
-    await assert.rejects(daily.setLimit(0, at(2)), /1 do 500/);
+    await assert.rejects(daily.setLimit(0, at(2)), /1 do 50/);
+    await assert.rejects(daily.setLimit(51, at(2)), /1 do 50/);
+    await assert.rejects(db.dailyStudySettings.update({ where: { id: 'local' }, data: { dailyLimit: 51 } }));
     assert.deepEqual(await daily.setting(), { dailyLimit: 10 });
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });

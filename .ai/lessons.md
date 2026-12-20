@@ -1,5 +1,11 @@
 # Lessons learned
 
+- Ekran cloze może automatycznie przejść do następnego ćwiczenia po poprawnej odpowiedzi, a tekst rozwiązania zawiera ukryte podpowiedzi. Funkcje kopiowania udostępniaj przed zatwierdzeniem i składaj tekst ze zdania oraz luk zamiast pobierać tekst całego elementu rozwiązania; zobacz [kopiowanie w nauce](runs/2026-12-20-kopiowanie-odpowiedzi-cloze.md).
+
+- Dzienna paczka jest celem, a nie limitem nauki. Licznik i przycisk nauki muszą uwzględniać całą dostępną pulę zweryfikowanych znaczeń; kolejka daje pierwszeństwo paczce, ale pozwala uczyć się dalej. Sprawdzaj również puste pule i serię po wykonaniu dodatkowych znaczeń; zobacz [poprawkę](runs/2026-12-20-nauka-po-dziennym-celu.md).
+
+- Przy przenoszeniu ustawienia na inną stronę zachowaj samodzielny odczyt, zapis i obsługę błędu nowego widoku. Zmianę granicy sprawdzaj w polu, API i ograniczeniu bazy, a migrację testuj na wcześniej dopuszczalnej wartości bez zmiany już ustalonego celu; zobacz [ustawienia paczki](runs/2026-12-20-ustawienia-paczki-limit.md).
+
 - Dzienna seria ukończonych celów wymaga zapisanej listy znaczeń i celu z każdego dnia; same daty prób nie mówią, czy dostępna była pusta lub nieukończona paczka. Nie odtwarzaj brakujących dni przez zgadywanie, zachowuj kolejność zaległości i obejmuj zerową dostępność oraz zmianę celu testami; zobacz [dzienną paczkę](runs/2026-12-20-dzienna-paczka-nowych-znaczen.md).
 
 - Dostępność ćwiczenia kontroluj również przy odczycie istniejącego przydziału i przy zapisie odpowiedzi, z zachowaniem idempotentnych ponowień. Niezaakceptowany stary przydział zwalniaj przy poprawie lub usuwaniu, aby nie blokował weryfikacji; zobacz [zmianę przydziałów](runs/2026-12-20-bez-wyjatku-weryfikacji.md).

@@ -31,6 +31,9 @@ const returnHome = document.getElementById('cloze-return')!;
 const discardPending = document.getElementById('cloze-discard-pending') as HTMLButtonElement;
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
+const copyWord = document.getElementById('cloze-copy-word') as HTMLButtonElement;
+const copySentence = document.getElementById('cloze-copy-sentence') as HTMLButtonElement;
+const copyStatus = document.getElementById('cloze-copy-status')!;
 const ratings = document.getElementById('cloze-ratings')!;
 const mobileRatings = document.getElementById('cloze-mobile-ratings')!;
 const assignmentKey = 'filippo.cloze.assignment';
@@ -63,6 +66,34 @@ let overviewRequest = 0;
 let availableReview = false;
 let availableNew = false;
 let nextDueAt: string | null = null;
+let copyVersion = 0;
+
+function updateCopyActions() {
+  copyVersion++;
+  copyStatus.textContent = '';
+  const inputs = [...prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')];
+  copyWord.hidden = copySentence.hidden = !inputs.length || (draft?.stage !== 'rating' && inputs.some((input) => !input.value.trim()));
+}
+async function copyText(sentence: boolean) {
+  if (!current || !draft || copyWord.hidden) return;
+  const display = displayExercise(current.exercise);
+  const values: Record<string, string> = draft.stage === 'rating'
+    ? ((Object.values(display.answer_keys || {})[0] as any)?.fragments || {})
+    : Object.fromEntries([...prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')].map((input) => [input.dataset.gap!, input.value.trim()]));
+  const text = sentence
+    ? display.prompt.map((part: any) => part.text ?? values[part.gap_id] ?? '').join('')
+    : display.groups.map((group: any) => values[group.id] || '').join(' ');
+  const version = ++copyVersion;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    if (version === copyVersion) copyStatus.textContent = sentence ? 'Skopiowano włoskie zdanie.' : 'Skopiowano słowo lub wyrażenie.';
+  } catch {
+    if (version === copyVersion) copyStatus.textContent = 'Nie udało się skopiować. Sprawdź dostęp przeglądarki do schowka.';
+  }
+}
+copyWord.addEventListener('click', () => { void copyText(false); });
+copySentence.addEventListener('click', () => { void copyText(true); });
 
 function setError(message: string) { error.textContent = message; error.hidden = !message; }
 function setStatus(message: string) { status.textContent = message; }
@@ -209,12 +240,14 @@ function renderExercise(exercise: any) {
   polish.textContent = exercise.sentence_pl;
   lastGap = null; accentsPanel.open = false; accentsPanel.hidden = draft?.stage === 'rating';
   prompt.replaceChildren();
+  const lastGapId = exercise.groups.at(-1)?.id;
   for (const part of exercise.prompt) {
     if (typeof part.text === 'string') { const span = document.createElement('span'); span.textContent = part.text; prompt.append(span); }
     else {
       const input = document.createElement('input'); input.className = 'cloze-gap'; input.type = 'text';
       input.autocomplete = 'off'; input.setAttribute('autocapitalize', 'none'); input.setAttribute('autocorrect', 'off'); input.spellcheck = false; input.dataset.gap = part.gap_id;
       input.setAttribute('aria-label', `Luka ${part.gap_id}`); const wrap = document.createElement('span'); wrap.className = 'cloze-gap-wrap'; if (draft?.stage === 'correction') wrap.classList.add('cloze-gap-wrap-correction'); const typed = document.createElement('span'); typed.className = 'cloze-typed'; typed.setAttribute('aria-hidden', 'true'); wrap.append(input, typed); prompt.append(wrap);
+      if (part.gap_id === lastGapId) prompt.append(copyWord);
       input.value = draft?.responses?.[part.gap_id] || '';
       if (draft?.stage === 'correction') { const key: any = Object.values(exercise.answer_keys || {})[0]; input.dataset.exampleLength = String(Array.from(key?.fragments?.[part.gap_id] || '').length); }
       input.disabled = busy || !!pending || draft?.stage === 'rating';
@@ -260,7 +293,7 @@ function renderExercise(exercise: any) {
             if (draft.stage === 'typing' && bad >= 0 && !draft.redCounted && total > 1) { draft.mistakes++; draft.redCounted = true; }
           }
         } else if (after !== before) lastAppend = null;
-        draft.responses[id] = after; resizeAnswer(input); if (redAt(exercise, draft.responses) < 0) draft.redCounted = false; saveDraft(); paint(exercise);
+        draft.responses[id] = after; resizeAnswer(input); if (redAt(exercise, draft.responses) < 0) draft.redCounted = false; saveDraft(); paint(exercise); updateCopyActions();
       };
       input.addEventListener('compositionstart', () => { composing = true; });
       input.addEventListener('compositionend', () => { composing = false; commitInput(); });
@@ -270,10 +303,13 @@ function renderExercise(exercise: any) {
       });
     }
   }
+  prompt.append(copySentence);
   card.hidden = false;
   paint(exercise);
+  updateCopyActions();
 }
 function render(data: any) {
+  copyVersion++; copyWord.hidden = copySentence.hidden = true; copyStatus.textContent = '';
   if (timer) { clearTimeout(timer); timer = undefined; }
   if (document.title === 'Filippo · Opcje nauki') {
     document.title = 'Filippo · Nauka cloze';
@@ -365,6 +401,7 @@ function showRating() {
     button.setAttribute('aria-pressed', String(value === draft.proposed));
   }
   feedbackPanel.hidden = false; mobileRatings.hidden = false; submit.hidden = true;
+  updateCopyActions();
   setStatus(draft.originalIncorrect ? 'Naciśnij Again lub Enter, aby przejść dalej.' : 'Wybierz ocenę lub naciśnij Enter, aby potwierdzić propozycję.');
 }
 function chooseRating(value: number) {
@@ -521,7 +558,7 @@ accents.addEventListener('click', (event) => {
 });
 ratings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
 mobileRatings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
-document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { if (event.target instanceof Element && event.target.closest('[data-meaning]')) return; event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating], #cloze-mobile-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
+document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { if (event.target instanceof Element && event.target.closest('[data-meaning], .cloze-copy-icon')) return; event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating], #cloze-mobile-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
 retry.addEventListener('click', () => { void sendPending(); });
 discardPending.addEventListener('click', () => {
   if (!pending || busy || !window.confirm('Odrzucić niezapisaną odpowiedź? Tej operacji nie można cofnąć.')) return;

@@ -1,5 +1,5 @@
 (() => {
-  const settingsTargets = new Set(['admin-reset-heading', 'fsrs-config-heading', 'verification-heading', 'exercise-unresolved-heading']);
+  const settingsTargets = new Set(['daily-settings-heading', 'admin-reset-heading', 'fsrs-config-heading', 'verification-heading', 'exercise-unresolved-heading']);
   const params = new URLSearchParams(location.search);
   const requested = params.get('view');
   const view = requested === 'settings' || (!requested && settingsTargets.has(location.hash.slice(1))) ? 'settings' : 'reports';

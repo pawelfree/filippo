@@ -40,7 +40,7 @@ function publicSense(sense: StudyMeaning): Record<string, unknown> {
 export class StudyService implements StudyQueuePort {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(REVIEW_SCHEDULER) private readonly scheduler: ReviewSchedulerPort, @Inject(MEANING_CATALOG) private readonly meanings: MeaningCatalogPort, @Inject(CLOZE_RESET) private readonly clozeReset: ClozeResetPort, @Inject(EXERCISE_CATALOG) private readonly exercises: ExerciseCatalogPort, @Inject(STUDY_AVAILABILITY) private readonly availability: StudyAvailabilityPort) {}
 
-  async clozeOverview(): Promise<Counts> {
+  async clozeOverview(): Promise<Counts & { totalNewCount: number }> {
     return this.availability.overview(new Date());
   }
   dailySettings() { return this.availability.dailySettings(); }

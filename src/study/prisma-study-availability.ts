@@ -91,9 +91,8 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
       ), new_choice AS (
         SELECT sense.id FROM ${table('LexicalSense')} AS sense
         WHERE ${mode} <> 'review' AND NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
-          AND ${plan.remainingIds.length ? Prisma.sql`sense.id IN (${Prisma.join(plan.remainingIds)})` : Prisma.sql`FALSE`}
           AND ${available(Prisma.sql`sense.id`)}
-        ORDER BY array_position(ARRAY[${plan.remainingIds.length ? Prisma.join(plan.remainingIds) : Prisma.sql`NULL::text`}]::text[], sense.id) LIMIT 1
+        ORDER BY array_position(ARRAY[${plan.remainingIds.length ? Prisma.join(plan.remainingIds) : Prisma.sql`NULL::text`}]::text[], sense.id) NULLS LAST, sense."createdAt", sense.id LIMIT 1
       ), choice AS (
         SELECT "lexicalSenseId" AS id, 'due'::text AS kind, 0 AS priority FROM due_choice
         UNION ALL SELECT id, 'new'::text AS kind, 1 AS priority FROM new_choice
@@ -128,23 +127,26 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
     const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
     const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
     const available = (senseId: Prisma.Sql) => this.availableExercise(senseId, now, table);
-    const read = async () => (await this.prisma.$queryRaw<Array<{ dueCount: number; newCount: number; nextDueAt: Date | null; pending: boolean; blockedCount: number }>>(Prisma.sql`
+    const read = async () => (await this.prisma.$queryRaw<Array<{ dueCount: number; newCount: number; totalNewCount: number; nextDueAt: Date | null; pending: boolean; blockedCount: number }>>(Prisma.sql`
+      WITH new_senses AS MATERIALIZED (
+        SELECT sense.id, ${available(Prisma.sql`sense.id`)} AS ready
+        FROM ${table('LexicalSense')} AS sense
+        WHERE NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
+      )
       SELECT
         (SELECT count(*)::int FROM ${table('FsrsState')} AS state
           WHERE state."learnerId" = 'local' AND state."dueAt" <= ${now}
             AND ${available(Prisma.sql`state."lexicalSenseId"`)}) AS "dueCount",
-        (SELECT count(*)::int FROM ${table('LexicalSense')} AS sense
-          WHERE NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
-            AND ${plan.remainingIds.length ? Prisma.sql`sense.id IN (${Prisma.join(plan.remainingIds)})` : Prisma.sql`FALSE`}
-            AND ${available(Prisma.sql`sense.id`)}) AS "newCount",
+        (SELECT count(*)::int FROM new_senses AS sense WHERE sense.ready) AS "newCount",
+        (SELECT count(*)::int FROM new_senses AS sense WHERE sense.ready) AS "totalNewCount",
         (SELECT min(state."dueAt") FROM ${table('FsrsState')} AS state WHERE state."learnerId" = 'local' AND state."dueAt" > ${now}) AS "nextDueAt",
         ((SELECT count(*)::int FROM ${table('FsrsState')} state WHERE state."learnerId" = 'local' AND state."dueAt" <= ${now} AND NOT ${available(Prisma.sql`state."lexicalSenseId"`)})
-         + (SELECT count(*)::int FROM ${table('LexicalSense')} sense WHERE NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} state WHERE state."lexicalSenseId" = sense.id) AND NOT ${available(Prisma.sql`sense.id`)})) AS "blockedCount",
+         + (SELECT count(*)::int FROM new_senses AS sense WHERE NOT sense.ready)) AS "blockedCount",
         EXISTS (SELECT 1 FROM ${table('ClozeExercise')} AS exercise WHERE exercise."validationRevision" IS NULL OR exercise."validationRevision" NOT IN (${exerciseValidationRevision}, ${-exerciseValidationRevision})) AS pending
     `))[0];
     let result = await read();
     if (result.pending) { await this.validatePendingExercises(); result = await read(); }
     const { remainingIds: _remainingIds, ...daily } = plan;
-    return { dueCount: result.dueCount, newCount: result.newCount, nextDueAt: result.nextDueAt, daily, ...(result.blockedCount ? { blockedCount: result.blockedCount } : {}) };
+    return { dueCount: result.dueCount, newCount: result.newCount, totalNewCount: result.totalNewCount, nextDueAt: result.nextDueAt, daily, ...(result.blockedCount ? { blockedCount: result.blockedCount } : {}) };
   }
 }

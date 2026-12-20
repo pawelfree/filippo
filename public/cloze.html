@@ -73,6 +73,9 @@
           <p class="cloze-label">Uzupełnij zdanie po włosku</p>
           <form id="cloze-answer-form">
             <div id="cloze-prompt" class="cloze-prompt"></div>
+            <button id="cloze-copy-word" class="cloze-copy-icon" type="button" title="Kopiuj słowo / wyrażenie" aria-label="Kopiuj słowo / wyrażenie" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="1"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path></svg></button>
+            <button id="cloze-copy-sentence" class="cloze-copy-icon" type="button" title="Kopiuj włoskie zdanie" aria-label="Kopiuj włoskie zdanie" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="1"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path></svg></button>
+            <p id="cloze-copy-status" role="status" aria-live="polite"></p>
             <details id="cloze-accents-panel" class="cloze-accents-panel">
               <summary>Włoskie znaki</summary>
               <div id="cloze-accents" class="cloze-accents" role="group" aria-label="Włoskie litery z akcentem">

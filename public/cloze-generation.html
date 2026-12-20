@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/assets/cloze.css" />
     <link rel="stylesheet" href="/assets/administration.css" />
     <script src="/assets/administration-view.js" defer></script>
+    <script src="/assets/daily-settings.js" defer></script>
     <script src="/assets/report-info.js" defer></script>
     <script src="/assets/administration-overview.js" defer></script>
     <script src="/assets/cloze-generation.js" defer></script>
@@ -80,6 +81,19 @@
           <p id="photo-job-dialog-empty" class="govuk-body" hidden>Brak rozpoznanych słów i wyrażeń.</p>
           <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
         </dialog>
+      </section>
+      <section data-admin-view="settings" class="lexical-panel" aria-labelledby="daily-settings-heading" hidden>
+        <div class="section-heading"><span>Nowe znaczenia</span><h2 id="daily-settings-heading">Dzienna paczka</h2></div>
+        <form id="daily-plan-form">
+          <div class="govuk-form-group">
+            <label class="govuk-label" for="daily-plan-limit">Liczba nowych znaczeń dziennie</label>
+            <div id="daily-plan-hint" class="govuk-hint">Podaj liczbę od 1 do 50. Zmiana obowiązuje od następnego dnia.</div>
+            <input class="govuk-input govuk-input--width-4" id="daily-plan-limit" name="dailyLimit" type="number" min="1" max="50" step="1" required disabled aria-describedby="daily-plan-hint" />
+          </div>
+          <button id="daily-plan-save" class="govuk-button" type="submit" disabled>Zapisz ustawienie</button>
+          <button id="daily-plan-retry" class="govuk-button govuk-button--secondary" type="button" hidden>Ponów wczytywanie</button>
+          <p id="daily-plan-message" class="govuk-body" role="status" aria-live="polite"></p>
+        </form>
       </section>
       <section data-admin-view="settings" class="lexical-panel" aria-labelledby="admin-reset-heading" hidden>
         <div class="section-heading"><span>Postęp i ćwiczenia</span><h2 id="admin-reset-heading">Zarządzanie nauką</h2></div>

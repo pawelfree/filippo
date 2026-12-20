@@ -21,44 +21,52 @@ function makeScreen(overview: unknown, options: { session?: unknown; assignmentI
   return dom;
 }
 
-test('today displays daily progress and saves the next-day limit', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 2, nextDueAt: null, daily: { completed: 3, total: 5, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8, historyIncomplete: true } });
+test('today displays the total new meanings, daily progress and combined streak', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 2, totalNewCount: 83, nextDueAt: null, daily: { completed: 3, total: 5, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8, historyIncomplete: true } });
   try {
     await tick();
     const doc = dom.window.document;
     assert.equal(doc.getElementById('today-daily-progress')!.textContent, '3 / 5');
-    assert.equal(doc.getElementById('today-daily-target')!.textContent, '30');
-    assert.equal(doc.getElementById('today-streak')!.textContent, '2');
-    assert.equal(doc.getElementById('today-longest-streak')!.textContent, '8');
+    assert.equal(doc.getElementById('today-total-new')!.textContent, '83');
+    assert.equal(doc.getElementById('today-total-new')!.nextElementSibling!.textContent, 'Wszystkie dostępne nowe znaczenia');
+    assert.equal(doc.getElementById('today-streak')!.textContent, '2 / 8');
+    assert.equal(doc.getElementById('today-daily-target'), null);
+    assert.equal(doc.getElementById('today-new'), null);
+    assert.equal(doc.getElementById('today-longest-streak'), null);
+    assert.equal(doc.querySelectorAll('.today-count').length, 4);
     assert.match(doc.getElementById('daily-plan-note')!.textContent!, /5 z zaplanowanych 30/);
     assert.match(doc.getElementById('daily-plan-note')!.textContent!, /zalicza dzień do serii/);
     assert.match(doc.getElementById('daily-history-note')!.textContent!, /Brakuje danych/);
-    const input = doc.getElementById('daily-plan-limit') as HTMLInputElement;
-    assert.equal(input.value, '30');
-    let sent: any;
-    (dom.window as any).fetch = async (_url: string, request: any) => { sent = JSON.parse(request.body); return { ok: true, json: async () => ({ dailyLimit: sent.dailyLimit }) }; };
-    input.value = '15'; input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    doc.getElementById('daily-plan-form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
-    await tick();
-    assert.deepEqual(sent, { dailyLimit: 15 });
-    assert.match(doc.getElementById('daily-plan-message')!.textContent!, /od jutra/);
+    assert.equal(doc.getElementById('daily-plan-form'), null);
   } finally { dom.window.close(); }
 });
 
 test('today explains that a day without available meanings does not break the streak', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 0, nextDueAt: null, daily: { completed: 0, total: 0, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8 } }, { total: 4 });
-  try { await tick(); assert.match(dom.window.document.getElementById('daily-plan-note')!.textContent!, /nie przerywa serii/); }
+  const dom = makeScreen({ dueCount: 0, newCount: 0, totalNewCount: 0, nextDueAt: null, daily: { completed: 0, total: 0, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8 } }, { total: 4 });
+  try { await tick(); assert.match(dom.window.document.getElementById('daily-plan-note')!.textContent!, /nie przerywa serii/); assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '0'); assert.equal(dom.window.document.getElementById('today-primary')!.hidden, true); }
+  finally { dom.window.close(); }
+});
+
+test('a finished daily package allows learning more available meanings', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 4, totalNewCount: 4, nextDueAt: null, daily: { completed: 5, total: 5, target: 5, currentStreak: 2, longestStreak: 8 } }, { total: 9 });
+  try { await tick(); assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '4'); assert.equal(dom.window.document.getElementById('today-primary')!.hidden, false); assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Ucz się nowych'); }
+  finally { dom.window.close(); }
+});
+
+test('a server without the total count does not present the daily count as the total', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 3, nextDueAt: null }, { total: 10 });
+  try { await tick(); assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '—'); assert.equal(dom.window.document.getElementById('today-primary')!.hidden, false); }
   finally { dom.window.close(); }
 });
 
 test('today offers continuation before due reviews and new material', async () => {
-  const dom = makeScreen({ dueCount: 2, newCount: 4, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
+  const dom = makeScreen({ dueCount: 2, newCount: 4, totalNewCount: 42, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
   try {
     await tick();
     assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
     assert.equal(dom.window.document.getElementById('today-due')!.textContent, '2');
 
-    assert.equal(dom.window.document.getElementById('today-new')!.textContent, '4');
+    assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '42');
     assert.equal(dom.window.document.querySelectorAll('#today-actions a:not([hidden])').length, 1);
     assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /resume=session/);
   } finally { dom.window.close(); }

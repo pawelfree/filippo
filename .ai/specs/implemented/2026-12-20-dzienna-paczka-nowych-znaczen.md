@@ -2,6 +2,12 @@
 
 Status: implemented. Utworzono i ukończono: 2026-12-20; przeniesiono po spełnieniu kryteriów i testach.
 
+Aktualizacja 2026-12-20: położenie formularza i maksymalną liczbę zmieniono w [specyfikacji ustawień paczki](2026-12-20-ustawienia-paczki-limit.md).
+
+Aktualizacja 2026-12-20: układ i zakres liczników ekranu zmieniono w [specyfikacji liczników Dzisiaj](2026-12-20-liczniki-dzisiaj.md).
+
+Aktualizacja 2026-12-20: dzienna paczka nie ogranicza dalszej nauki nowych znaczeń; zobacz [zmianę](2026-12-20-nauka-po-dziennym-celu.md).
+
 ## Problem i zachowanie
 
 Użytkownik chce stałą dzienną paczkę nowych znaczeń, ustawianą liczbę znaczeń oraz liczniki serii dni ukończenia paczki. Domyślna liczba to 30. Każde znaczenie ma dostępne zweryfikowane ćwiczenie; powtórki FSRS pozostają niezależne.

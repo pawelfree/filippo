@@ -50,12 +50,13 @@ test('generation completes without assigning an unverified exercise', async () =
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });
 
-test('new exercise selection stops at the daily plan and resumes with a new plan tomorrow', async () => {
+test('new exercise selection prioritizes the daily plan and continues after reaching the goal', async () => {
   await createTestDatabase(); const db = new PrismaClient();
   try {
     await db.dailyStudySettings.update({ where: { id: 'local' }, data: { dailyLimit: 1 } });
     const first = await db.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'jeden', createdAt: new Date('2026-01-01T00:00:00Z') } });
     const second = await db.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'dwa', createdAt: new Date('2026-01-02T00:00:00Z') } });
+    await db.lexicalSense.create({ data: { lexicalItem: 'tre', definition: 'trzy', createdAt: new Date('2026-01-03T00:00:00Z') } });
     for (const sense of [first, second]) {
       const exercise = await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: '{}' }, include: { lexicalSense: true } });
       await db.exerciseVerification.create({ data: { exerciseId: exercise.id, contentHash: exerciseFingerprint(exercise), status: 'ok' } });
@@ -63,10 +64,21 @@ test('new exercise selection stops at the daily plan and resumes with a new plan
     const availability = new PrismaStudyAvailability(db as never, { valid: () => true });
     const today = new Date('2026-12-10T12:00:00Z');
     assert.equal((await availability.nextClozeCandidate(today, 'new')).candidate?.lexicalSenseId, first.id);
+    await db.lexicalSense.update({ where: { id: second.id }, data: { createdAt: new Date('2025-01-01T00:00:00Z') } });
+    assert.equal((await availability.nextClozeCandidate(today, 'new')).candidate?.lexicalSenseId, first.id);
+    const before = await availability.overview(today);
+    assert.deepEqual({ newCount: before.newCount, totalNewCount: before.totalNewCount }, { newCount: 2, totalNewCount: 2 });
     await db.studyAttempt.create({ data: { eventId: 'daily-one', lexicalSenseId: first.id, presentationToken: 'test', kind: 'new', rating: 3, reviewedAt: today, dayKey: '2026-12-10' } });
     await db.fsrsState.create({ data: { learnerId: 'local', lexicalSenseId: first.id, dueAt: today } });
+    assert.equal((await availability.nextClozeCandidate(today, 'new')).candidate?.lexicalSenseId, second.id);
+    const after = await availability.overview(today);
+    assert.deepEqual({ newCount: after.newCount, totalNewCount: after.totalNewCount, completed: after.daily.completed, total: after.daily.total, streak: after.daily.currentStreak }, { newCount: 1, totalNewCount: 1, completed: 1, total: 1, streak: 1 });
+    await db.studyAttempt.create({ data: { eventId: 'extra', lexicalSenseId: second.id, presentationToken: 'test', kind: 'new', rating: 3, reviewedAt: today, dayKey: '2026-12-10' } });
+    await db.fsrsState.create({ data: { learnerId: 'local', lexicalSenseId: second.id, dueAt: new Date('2026-12-12T12:00:00Z') } });
+    const finished = await availability.overview(today);
+    assert.deepEqual({ newCount: finished.newCount, completed: finished.daily.completed, total: finished.daily.total, streak: finished.daily.currentStreak }, { newCount: 0, completed: 1, total: 1, streak: 1 });
     assert.equal((await availability.nextClozeCandidate(today, 'new')).candidate, null);
-    assert.equal((await availability.nextClozeCandidate(new Date('2026-12-11T12:00:00Z'), 'new')).candidate?.lexicalSenseId, second.id);
+    assert.equal((await availability.nextClozeCandidate(new Date('2026-12-11T12:00:00Z'), 'new')).candidate, null);
     (availability as any).daily.summary = async () => { throw new Error('Dzienna paczka niedostępna'); };
     assert.equal((await availability.nextClozeCandidate(today, 'review')).candidate?.lexicalSenseId, first.id);
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }

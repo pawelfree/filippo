@@ -54,6 +54,26 @@
   color:theme.colour("accent");
   white-space:pre-wrap
 }
+.lexical-panel button.cloze-copy-icon:not(.govuk-button) {
+  display:inline-flex;
+  vertical-align:middle;
+  align-items:center;
+  justify-content:center;
+  margin:0 govuk.govuk-spacing(1);
+  padding:govuk.govuk-spacing(1);
+  border:0;
+  background:transparent;
+  color:theme.colour("link");
+}
+.lexical-panel button.cloze-copy-icon[hidden] { display:none }
+.cloze-copy-icon svg {
+  display:block;
+  width:govuk.govuk-spacing(5);
+  height:govuk.govuk-spacing(5);
+  fill:none;
+  stroke:currentColor;
+  stroke-width:govuk.$govuk-border-width-form-element;
+}
 .cloze-accents-panel {
   margin-bottom:govuk.govuk-spacing(4);
 }

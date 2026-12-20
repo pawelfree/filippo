@@ -34,29 +34,13 @@
         <p id="today-status" role="status" aria-live="polite">Sprawdzanie stanu nauki…</p>
         <div class="today-counts" aria-label="Stan nauki">
           <div class="today-count"><strong id="today-due">—</strong><span>Do powtórki</span></div>
-          <div class="today-count"><strong id="today-new">—</strong><span>Nowe znaczenia do zrobienia</span></div>
+          <div class="today-count"><strong id="today-total-new">—</strong><span>Wszystkie dostępne nowe znaczenia</span></div>
           <div class="today-count"><strong id="today-daily-progress">—</strong><span>Dzisiejsza paczka</span></div>
-          <div class="today-count"><strong id="today-daily-target">—</strong><span>Cel na dziś</span></div>
-          <div class="today-count"><strong id="today-streak">—</strong><span>Obecna seria dni</span></div>
-          <div class="today-count"><strong id="today-longest-streak">—</strong><span>Najdłuższa seria dni</span></div>
+          <div class="today-count"><strong id="today-streak">—</strong><span>Seria dni: obecna / najdłuższa</span></div>
         </div>
         <p id="daily-plan-note" class="govuk-body" role="status" aria-live="polite"></p>
         <p id="daily-history-note" class="govuk-body" role="status" aria-live="polite"></p>
         <p class="govuk-hint">Serie liczymy od wprowadzenia dziennych paczek.</p>
-        <details class="govuk-details">
-          <summary class="govuk-details__summary"><span class="govuk-details__summary-text">Ustaw liczbę nowych znaczeń</span></summary>
-          <div class="govuk-details__text">
-            <form id="daily-plan-form">
-              <div class="govuk-form-group">
-                <label class="govuk-label" for="daily-plan-limit">Nowe znaczenia dziennie</label>
-                <div id="daily-plan-hint" class="govuk-hint">Zmiana obowiązuje od następnego dnia.</div>
-                <input class="govuk-input govuk-input--width-4" id="daily-plan-limit" name="dailyLimit" type="number" min="1" max="500" step="1" required aria-describedby="daily-plan-hint" />
-              </div>
-              <button class="govuk-button govuk-button--secondary" type="submit">Zapisz ustawienie</button>
-              <p id="daily-plan-message" class="govuk-body" role="status" aria-live="polite"></p>
-            </form>
-          </div>
-        </details>
         <div id="today-actions" class="today-actions" hidden>
           <a id="today-primary" class="govuk-button" href="/cloze.html" hidden></a>
           <a id="today-add" href="/lexical-senses.html" hidden>Dodaj słowa i wyrażenia</a>

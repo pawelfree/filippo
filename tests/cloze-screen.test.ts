@@ -11,6 +11,57 @@ function sentenceText(document: Document) {
   return solution.textContent;
 }
 
+test('copy buttons use the typed gaps and the complete Italian sentence, including during correction and rating', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    const card = { position: 0, meaningPl: 'ukryta podpowiedź', exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ text: 'È ' }, { gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' per ' }, { gap_id: 'g3' }, { text: '.' }] } };
+    (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', failures: {}, current: card, finished: false } });
+    const copied: string[] = [];
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
+    window.eval(script);
+    (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const word = window.document.getElementById('cloze-copy-word') as HTMLButtonElement;
+    const sentence = window.document.getElementById('cloze-copy-sentence') as HTMLButtonElement;
+    const fill = (values: string[]) => [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')].forEach((input, i) => { input.value = values[i]; input.dispatchEvent(new window.Event('input', { bubbles: true })); });
+    const submit = () => (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(word.hidden, true);
+    fill(['una mano', '']); assert.equal(word.hidden, true);
+    fill(['una mano', 'tue']); assert.equal(word.hidden, false);
+    assert.equal(sentence.hidden, false);
+    assert.equal(word.getAttribute('aria-label'), 'Kopiuj słowo / wyrażenie');
+    assert.equal(sentence.getAttribute('aria-label'), 'Kopiuj włoskie zdanie');
+    assert.equal(word.previousElementSibling?.querySelector('input')?.getAttribute('data-gap'), 'g3');
+    assert.equal(sentence.parentElement?.id, 'cloze-prompt');
+    word.click(); sentence.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(copied, ['una mano tue', 'È una mano per tue.']);
+    submit(); assert.equal(word.hidden, true);
+    fill(['una mano', 'mia']); word.click(); sentence.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(copied.slice(-2), ['una mano mia', 'È una mano per mia.']);
+    submit();
+    assert.equal(word.hidden, false);
+    word.focus();
+    const enter = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    word.dispatchEvent(enter);
+    assert.equal(enter.defaultPrevented, false);
+    assert.equal(window.localStorage.getItem('filippo.cloze.pending'), null);
+    sentence.click(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(copied.at(-1), 'È una mano per mia.');
+    assert.match(window.document.getElementById('cloze-copy-status')!.textContent!, /Skopiowano/);
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied'); } } });
+    word.click(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(window.document.getElementById('cloze-copy-status')!.textContent!, /Nie udało się skopiować/);
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: undefined });
+    word.click(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(window.document.getElementById('cloze-copy-status')!.textContent!, /Nie udało się skopiować/);
+  } finally { dom.window.close(); }
+});
+
 test('study options open the selection form without reopening or changing the saved session', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
   const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));

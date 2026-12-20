@@ -7,6 +7,6 @@ export interface StudyAvailabilityPort {
   dailySettings(): Promise<{ dailyLimit: number }>;
   setDailyLimit(value: unknown): Promise<{ dailyLimit: number }>;
   ensureDailyPlan(now?: Date): Promise<unknown>;
-  overview(now: Date): Promise<{ dueCount: number; newCount: number; nextDueAt: Date | null }>;
+  overview(now: Date): Promise<{ dueCount: number; newCount: number; totalNewCount: number; nextDueAt: Date | null }>;
   nextClozeCandidate(now: Date, mode: 'all' | 'review' | 'new', assignmentId?: string): Promise<{ existing: boolean; candidate: ClozeCandidate | null; incomplete: boolean; configModel: string | null; dueToValidate: FsrsState[] }>;
 }

@@ -13,7 +13,7 @@ export class DailyStudyPlan {
   async setting() { return { dailyLimit: (await this.db.dailyStudySettings.findUnique({ where: { id: 'local' } }))?.dailyLimit ?? 30 }; }
 
   async setLimit(value: unknown, now = new Date()) {
-    if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 500) throw new BadRequestException('Podaj liczbę od 1 do 500.');
+    if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 50) throw new BadRequestException('Podaj liczbę od 1 do 50.');
     await this.ensure(now);
     await this.db.dailyStudySettings.upsert({ where: { id: 'local' }, create: { id: 'local', dailyLimit: value as number }, update: { dailyLimit: value as number } });
     return { dailyLimit: value as number };

@@ -57,6 +57,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     await approveExercises(prisma);
     const firstPlan = (await (await fetch(`${base}/api/today`)).json()) as any;
     assert.equal(firstPlan.newCount, 2);
+    assert.equal(firstPlan.totalNewCount, 2);
     assert.deepEqual({ completed: firstPlan.daily.completed, total: firstPlan.daily.total, target: firstPlan.daily.target }, { completed: 0, total: 2, target: 30 });
     const dom = new JSDOM(await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8'), { url: `${base}/cloze.html?view=options`, runScripts: 'outside-only' });
     try {
@@ -112,7 +113,9 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     assert.equal(afterFirst.finished, true);
     assert.equal(await prisma.fsrsReview.count(), 1);
     assert.equal(await prisma.grammarObservation.count(), 1);
-    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).daily.completed, 1);
+    const afterNew = (await (await fetch(`${base}/api/today`)).json()) as any;
+    assert.equal(afterNew.daily.completed, 1);
+    assert.equal(afterNew.totalNewCount, 1);
     const state = await prisma.fsrsState.findFirstOrThrow({ where: { lexicalSenseId: sense.id } });
     const card = JSON.parse(state.schedulerData!);
     card.dueAt = new Date(Date.now() - 1000).toISOString();
@@ -134,9 +137,15 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     assert.equal(changed.daily.dailyLimit, 11);
     assert.equal(changed.daily.target, 30);
     assert.equal(changed.daily.completed, 1);
+    const invalidLimit = await fetch(`${base}/api/study/daily-settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dailyLimit: 51 }) });
+    assert.equal(invalidLimit.status, 400);
+    assert.equal(((await (await fetch(`${base}/api/study/daily-settings`)).json()) as any).dailyLimit, 11);
+    const maxLimit = await fetch(`${base}/api/study/daily-settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dailyLimit: 50 }) });
+    assert.equal(maxLimit.status, 200);
+    assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).daily.target, 30);
     assert.equal((await post('/api/study/reset', {})).status, 201);
     assert.equal(await prisma.dailyStudyPlan.count(), 0);
-    assert.equal((await prisma.dailyStudySettings.findUniqueOrThrow({ where: { id: 'local' } })).dailyLimit, 11);
+    assert.equal((await prisma.dailyStudySettings.findUniqueOrThrow({ where: { id: 'local' } })).dailyLimit, 50);
   } finally {
     await app?.close();
     restoreTaskSettings();

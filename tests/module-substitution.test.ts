@@ -171,7 +171,7 @@ const contexts: unknown[] = [];
   { provide: EXERCISE_VALIDATOR, useValue: { valid: () => true } },
   { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService },
   { provide: PrismaService, useValue: {
-    $transaction: async (run: (tx: object) => Promise<unknown>) => run({ studyAttempt: { deleteMany: async () => { resetCalls.push('attempts'); } } }),
+    $transaction: async (run: (tx: object) => Promise<unknown>) => run({ dailyStudyPlan: { deleteMany: async () => { resetCalls.push('daily-plan'); } }, studyAttempt: { deleteMany: async () => { resetCalls.push('attempts'); } } }),
     studyAttempt: { findMany: async () => [] },
   } },
   { provide: REVIEW_SCHEDULER, useValue: {
@@ -195,7 +195,7 @@ test('Nest consumers use substituted catalog, reset participants and progress sn
     const input = await app.get<ExerciseInputPort>(EXERCISE_INPUT).prepare(['m1']);
     assert.equal(input.lexical_senses[0].lexical_item_it, 'tregua');
     await app.get(StudyService).reset();
-    assert.deepEqual(resetCalls, ['sessions', 'usage', 'attempts', 'scheduler']);
+    assert.deepEqual(resetCalls, ['sessions', 'daily-plan', 'usage', 'attempts', 'scheduler']);
     assert.equal(contexts.length, 3);
     assert.equal(contexts[0], contexts[1]);
     assert.equal(contexts[1], contexts[2]);

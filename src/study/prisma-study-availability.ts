@@ -10,11 +10,19 @@ import type { FsrsState } from '@prisma/client';
 import { dayKey } from '../shared/study-day';
 import { exerciseValidationRevision } from '../exercise-catalog/validation-revision';
 import { verifiedExercise } from '../exercise-catalog/verification-eligibility';
+import { DailyStudyPlan } from './daily-study-plan';
 
 
 @Injectable()
 export class PrismaStudyAvailability implements StudyAvailabilityPort {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {}
+  private readonly daily: DailyStudyPlan;
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(EXERCISE_VALIDATOR) private readonly validator: ExerciseValidatorPort) {
+    this.daily = new DailyStudyPlan(prisma, () => this.readySenses());
+  }
+
+  dailySettings() { return this.daily.setting(); }
+  setDailyLimit(value: unknown) { return this.daily.setLimit(value); }
+  ensureDailyPlan(now = new Date()) { return this.daily.ensure(now); }
 
   private async validatePendingExercises(): Promise<void> {
     const records = await this.prisma.clozeExercise.findMany({
@@ -67,6 +75,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
   }
 
   async nextClozeCandidate(now: Date, mode: 'all' | 'review' | 'new', assignmentId?: string) {
+    const plan = mode === 'review' ? { remainingIds: [] as string[] } : await this.daily.summary(now);
     const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
     const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
     type Due = { card: FsrsState; dueMs: number; lastMs: number | null };
@@ -82,8 +91,9 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
       ), new_choice AS (
         SELECT sense.id FROM ${table('LexicalSense')} AS sense
         WHERE ${mode} <> 'review' AND NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
+          AND ${plan.remainingIds.length ? Prisma.sql`sense.id IN (${Prisma.join(plan.remainingIds)})` : Prisma.sql`FALSE`}
           AND ${available(Prisma.sql`sense.id`)}
-        ORDER BY sense."createdAt", sense.id LIMIT 1
+        ORDER BY array_position(ARRAY[${plan.remainingIds.length ? Prisma.join(plan.remainingIds) : Prisma.sql`NULL::text`}]::text[], sense.id) LIMIT 1
       ), choice AS (
         SELECT "lexicalSenseId" AS id, 'due'::text AS kind, 0 AS priority FROM due_choice
         UNION ALL SELECT id, 'new'::text AS kind, 1 AS priority FROM new_choice
@@ -114,6 +124,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
   }
 
   async overview(now: Date) {
+    const plan = await this.daily.summary(now);
     const schema = new URL(process.env.DATABASE_URL!).searchParams.get('schema') || 'public';
     const table = (name: string) => Prisma.raw(`"${schema.replace(/"/g, '""')}"."${name}"`);
     const available = (senseId: Prisma.Sql) => this.availableExercise(senseId, now, table);
@@ -124,6 +135,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
             AND ${available(Prisma.sql`state."lexicalSenseId"`)}) AS "dueCount",
         (SELECT count(*)::int FROM ${table('LexicalSense')} AS sense
           WHERE NOT EXISTS (SELECT 1 FROM ${table('FsrsState')} AS state WHERE state."lexicalSenseId" = sense.id)
+            AND ${plan.remainingIds.length ? Prisma.sql`sense.id IN (${Prisma.join(plan.remainingIds)})` : Prisma.sql`FALSE`}
             AND ${available(Prisma.sql`sense.id`)}) AS "newCount",
         (SELECT min(state."dueAt") FROM ${table('FsrsState')} AS state WHERE state."learnerId" = 'local' AND state."dueAt" > ${now}) AS "nextDueAt",
         ((SELECT count(*)::int FROM ${table('FsrsState')} state WHERE state."learnerId" = 'local' AND state."dueAt" <= ${now} AND NOT ${available(Prisma.sql`state."lexicalSenseId"`)})
@@ -132,6 +144,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
     `))[0];
     let result = await read();
     if (result.pending) { await this.validatePendingExercises(); result = await read(); }
-    return { dueCount: result.dueCount, newCount: result.newCount, nextDueAt: result.nextDueAt, ...(result.blockedCount ? { blockedCount: result.blockedCount } : {}) };
+    const { remainingIds: _remainingIds, ...daily } = plan;
+    return { dueCount: result.dueCount, newCount: result.newCount, nextDueAt: result.nextDueAt, daily, ...(result.blockedCount ? { blockedCount: result.blockedCount } : {}) };
   }
 }

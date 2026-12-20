@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Dzienna seria ukończonych celów wymaga zapisanej listy znaczeń i celu z każdego dnia; same daty prób nie mówią, czy dostępna była pusta lub nieukończona paczka. Nie odtwarzaj brakujących dni przez zgadywanie, zachowuj kolejność zaległości i obejmuj zerową dostępność oraz zmianę celu testami; zobacz [dzienną paczkę](runs/2026-12-20-dzienna-paczka-nowych-znaczen.md).
+
 - Dostępność ćwiczenia kontroluj również przy odczycie istniejącego przydziału i przy zapisie odpowiedzi, z zachowaniem idempotentnych ponowień. Niezaakceptowany stary przydział zwalniaj przy poprawie lub usuwaniu, aby nie blokował weryfikacji; zobacz [zmianę przydziałów](runs/2026-12-20-bez-wyjatku-weryfikacji.md).
 
 - Dostępność ćwiczenia po ocenie jakości musi uwzględniać skrót aktualnej treści i znaczenia, a nie sam status; filtr stosuj również w licznikach, doborze i przydziałach powstałych po generowaniu. Nie wykluczaj oczekujących ćwiczeń z weryfikacji ani nie generuj ich ponownie; zobacz [zmianę dostępności](runs/2026-12-20-dostepnosc-po-weryfikacji.md).

@@ -49,3 +49,25 @@ test('generation completes without assigning an unverified exercise', async () =
     assert.equal((await db.exerciseGenerationJob.findUniqueOrThrow({ where: { id: job.id } })).status, 'ready');
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });
+
+test('new exercise selection stops at the daily plan and resumes with a new plan tomorrow', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  try {
+    await db.dailyStudySettings.update({ where: { id: 'local' }, data: { dailyLimit: 1 } });
+    const first = await db.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'jeden', createdAt: new Date('2026-01-01T00:00:00Z') } });
+    const second = await db.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'dwa', createdAt: new Date('2026-01-02T00:00:00Z') } });
+    for (const sense of [first, second]) {
+      const exercise = await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: '{}' }, include: { lexicalSense: true } });
+      await db.exerciseVerification.create({ data: { exerciseId: exercise.id, contentHash: exerciseFingerprint(exercise), status: 'ok' } });
+    }
+    const availability = new PrismaStudyAvailability(db as never, { valid: () => true });
+    const today = new Date('2026-12-10T12:00:00Z');
+    assert.equal((await availability.nextClozeCandidate(today, 'new')).candidate?.lexicalSenseId, first.id);
+    await db.studyAttempt.create({ data: { eventId: 'daily-one', lexicalSenseId: first.id, presentationToken: 'test', kind: 'new', rating: 3, reviewedAt: today, dayKey: '2026-12-10' } });
+    await db.fsrsState.create({ data: { learnerId: 'local', lexicalSenseId: first.id, dueAt: today } });
+    assert.equal((await availability.nextClozeCandidate(today, 'new')).candidate, null);
+    assert.equal((await availability.nextClozeCandidate(new Date('2026-12-11T12:00:00Z'), 'new')).candidate?.lexicalSenseId, second.id);
+    (availability as any).daily.summary = async () => { throw new Error('Dzienna paczka niedostępna'); };
+    assert.equal((await availability.nextClozeCandidate(today, 'review')).candidate?.lexicalSenseId, first.id);
+  } finally { await db.$disconnect(); await cleanupTestDatabase(); }
+});

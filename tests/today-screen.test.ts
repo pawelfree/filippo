@@ -21,6 +21,36 @@ function makeScreen(overview: unknown, options: { session?: unknown; assignmentI
   return dom;
 }
 
+test('today displays daily progress and saves the next-day limit', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 2, nextDueAt: null, daily: { completed: 3, total: 5, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8, historyIncomplete: true } });
+  try {
+    await tick();
+    const doc = dom.window.document;
+    assert.equal(doc.getElementById('today-daily-progress')!.textContent, '3 / 5');
+    assert.equal(doc.getElementById('today-daily-target')!.textContent, '30');
+    assert.equal(doc.getElementById('today-streak')!.textContent, '2');
+    assert.equal(doc.getElementById('today-longest-streak')!.textContent, '8');
+    assert.match(doc.getElementById('daily-plan-note')!.textContent!, /5 z zaplanowanych 30/);
+    assert.match(doc.getElementById('daily-plan-note')!.textContent!, /zalicza dzień do serii/);
+    assert.match(doc.getElementById('daily-history-note')!.textContent!, /Brakuje danych/);
+    const input = doc.getElementById('daily-plan-limit') as HTMLInputElement;
+    assert.equal(input.value, '30');
+    let sent: any;
+    (dom.window as any).fetch = async (_url: string, request: any) => { sent = JSON.parse(request.body); return { ok: true, json: async () => ({ dailyLimit: sent.dailyLimit }) }; };
+    input.value = '15'; input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    doc.getElementById('daily-plan-form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.deepEqual(sent, { dailyLimit: 15 });
+    assert.match(doc.getElementById('daily-plan-message')!.textContent!, /od jutra/);
+  } finally { dom.window.close(); }
+});
+
+test('today explains that a day without available meanings does not break the streak', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 0, nextDueAt: null, daily: { completed: 0, total: 0, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8 } }, { total: 4 });
+  try { await tick(); assert.match(dom.window.document.getElementById('daily-plan-note')!.textContent!, /nie przerywa serii/); }
+  finally { dom.window.close(); }
+});
+
 test('today offers continuation before due reviews and new material', async () => {
   const dom = makeScreen({ dueCount: 2, newCount: 4, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
   try {

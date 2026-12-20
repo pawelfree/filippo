@@ -6,6 +6,7 @@ export interface ClozeCandidate {
   used: string[]; last: { exerciseId: string; reviewedAt: Date; successfulDays: number } | null; reviewSnapshot: string[];
 }
 export interface StudySelectionPort {
+  ensureDailyPlan(now?: Date): Promise<unknown>;
   selectForCloze(limit: number, selection?: 'all' | 'review' | 'new', preferReady?: boolean): Promise<Array<{ lexicalSenseId: string; kind: StudyKind }>>;
   nextClozeCandidate(selection: 'all' | 'review' | 'new', at: Date, assignmentId?: string): Promise<{ existing: boolean; candidate: ClozeCandidate | null }>;
 }

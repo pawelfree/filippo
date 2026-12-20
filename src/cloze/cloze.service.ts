@@ -165,6 +165,9 @@ export class ClozeService implements ClozeAssignmentPort {
       || !responses || typeof responses !== 'object' || Array.isArray(responses) || Object.values(responses).some((value) => typeof value !== 'string' || value.length > 200)
       || (grade !== undefined && ![1, 2, 3, 4].includes(grade as number)) || (mistakeCount !== undefined && (!Number.isSafeInteger(mistakeCount) || (mistakeCount as number) < 0))
       || (advance !== undefined && typeof advance !== 'boolean') || (advanceMode !== undefined && !['all', 'review'].includes(String(advanceMode)))) throw new BadRequestException('Niepoprawna odpowiedź.');
+    const submittedAt = new Date();
+    const assignmentType = await this.prisma.clozeAssignment.findUnique({ where: { id }, select: { kind: true } });
+    if (assignmentType?.kind === 'new') await this.study.ensureDailyPlan(submittedAt);
     const values = responses as Record<string, string>;
     let completed: { accepted: AcceptedAnswer; generation: { processed: number; total: number } } | undefined;
     for (let retry = 0; retry < 3; retry++) {
@@ -219,7 +222,7 @@ export class ClozeService implements ClozeAssignmentPort {
       if (!context.meaningExists) throw new NotFoundException('Nie znaleziono LexicalSense.');
       const correct = this.evaluator.evaluate(exercise, values).correct;
       const rating = grade === undefined ? (correct ? Rating.Easy : Rating.Again) : grade as 1 | 2 | 3 | 4;
-      const reviewedAt = new Date(), reviewId = `cloze:${eventId}`;
+      const reviewedAt = submittedAt, reviewId = `cloze:${eventId}`;
       const fsrsSnapshot: ReviewSnapshot = {
         review: context.fsrsReview && { ...context.fsrsReview, reviewedAt: new Date(context.fsrsReviewTime!) },
         config: context.fsrsConfig,

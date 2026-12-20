@@ -9,6 +9,10 @@
     due: document.getElementById('today-due')!,
     fresh: document.getElementById('today-new')!,
   };
+  const planForm = document.getElementById('daily-plan-form') as HTMLFormElement;
+  const planLimit = document.getElementById('daily-plan-limit') as HTMLInputElement;
+  const planMessage = document.getElementById('daily-plan-message')!;
+  let planEdited = false;
   let dueTimer: number | undefined;
   let requestNumber = 0;
 
@@ -58,6 +62,17 @@
       }
       counters.due.textContent = String(overview.dueCount);
       counters.fresh.textContent = String(overview.newCount);
+      if (overview.daily) {
+        const daily = overview.daily;
+        document.getElementById('today-daily-progress')!.textContent = `${daily.completed} / ${daily.total}`;
+        document.getElementById('today-daily-target')!.textContent = String(daily.target);
+        document.getElementById('today-streak')!.textContent = String(daily.currentStreak);
+        document.getElementById('today-longest-streak')!.textContent = String(daily.longestStreak);
+        document.getElementById('daily-history-note')!.textContent = daily.historyIncomplete ? 'Brakuje danych z części dni, więc serie mogą być niepełne.' : '';
+        document.getElementById('daily-plan-note')!.textContent = daily.target > daily.total
+          ? `W dzisiejszej paczce jest ${daily.total} z zaplanowanych ${daily.target} nowych znaczeń.${daily.total ? ' Wykonanie całej paczki zalicza dzień do serii.' : ' Dzień bez dostępnych znaczeń nie przerywa serii.'}` : '';
+        if (!planEdited) planLimit.value = String(daily.dailyLimit);
+      }
       primary.hidden = !resumable && !availableReview && !availableNew;
       primary.textContent = resumable ? 'Kontynuuj naukę' : availableReview ? 'Powtórz teraz' : 'Ucz się nowych';
       primary.href = resumable && id ? `/cloze.html?resume=${encodeURIComponent(id)}` : availableReview ? '/cloze.html?start=review' : '/cloze.html?start=new';
@@ -87,6 +102,18 @@
   }
 
   retry.addEventListener('click', () => { void load(); });
+  planLimit.addEventListener('input', () => { planEdited = true; });
+  planForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!planForm.reportValidity()) return;
+    try {
+      const response = await fetch('/api/study/daily-settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dailyLimit: Number(planLimit.value) }) });
+      if (!response.ok) throw new Error('Nie udało się zapisać ustawienia. Spróbuj ponownie.');
+      const saved = await response.json();
+      planLimit.value = String(saved.dailyLimit); planEdited = false;
+      planMessage.textContent = 'Zapisano. Nowa liczba obowiązuje od jutra.';
+    } catch (cause) { planMessage.textContent = cause instanceof Error ? cause.message : 'Nie udało się zapisać ustawienia.'; }
+  });
   window.setInterval(() => { void load(true); }, 10 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });
   void load();

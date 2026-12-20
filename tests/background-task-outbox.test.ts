@@ -205,8 +205,10 @@ test('reconciliation recreates lost deliveries and creates missing outbox entrie
     const verification = await db.verificationJob.create({ data: { status: 'queued', createdAt: new Date(0) } });
     const recentStep = new Date(Date.now() - 11 * 60_000);
     await db.taskOutbox.create({ data: { kind: 'verification', jobId: verification.id, stage: 'recent-step', status: 'published', createdAt: recentStep, availableAt: recentStep } });
-    const worker = new BackgroundTaskWorker(db as any, {} as any, {} as any, {} as any, {} as any, {} as any, { recoverInterrupted: async () => {} } as any);
+    let dailyPlans = 0;
+    const worker = new BackgroundTaskWorker(db as any, {} as any, {} as any, {} as any, {} as any, {} as any, { recoverInterrupted: async () => {} } as any, { ensureDailyPlan: async () => { dailyPlans++; } } as any);
     await worker.reconcile(); await worker.reconcile();
+    assert.equal(dailyPlans, 2);
     assert.equal((await db.taskOutbox.findUniqueOrThrow({ where: { id: lost.id } })).status, 'abandoned');
     assert.equal(await db.taskOutbox.count({ where: { kind: 'photo', jobId: photo.id, status: 'published' } }), 1);
     assert.equal(await db.taskOutbox.count({ where: { kind: 'meaning', jobId: meaning.id, status: 'published' } }), 1);

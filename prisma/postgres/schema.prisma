@@ -188,6 +188,18 @@ model StudyAttempt {
   @@index([dayKey, lexicalSenseId, reviewedAt])
 }
 
+model DailyStudySettings {
+  id         String @id @default("local")
+  dailyLimit Int    @default(30)
+}
+
+model DailyStudyPlan {
+  dayKey       String   @id
+  target       Int
+  senseIdsJson String
+  createdAt    DateTime @default(now())
+}
+
 model FsrsConfigRevision {
   revision       Int      @id
   modelVersion   String

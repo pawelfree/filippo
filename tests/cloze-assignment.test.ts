@@ -278,7 +278,10 @@ test('one assignment records each FSRS review and only the first grammar observa
   assert.equal(second.current?.exerciseId, first.current?.exerciseId);
   await new Promise((resolve) => setTimeout(resolve, 5));
   const secondPayload = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 };
+  const ensureDailyPlan = study.ensureDailyPlan.bind(study);
+  study.ensureDailyPlan = async () => { throw new Error('Dzienna paczka niedostępna'); };
   await service.answer(second.id, secondPayload);
+  study.ensureDailyPlan = ensureDailyPlan;
   assert.equal(await prisma.fsrsReview.count(), 2);
   assert.equal(await prisma.grammarObservation.count(), 1);
   await assert.rejects(() => service.answer(second.id, { ...secondPayload, mistakeCount: 3 }));

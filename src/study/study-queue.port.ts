@@ -5,6 +5,8 @@ export interface StudyCandidate { lexicalSenseId: string; sense: Record<string, 
 export interface StudyNext extends StudyCounts { candidate: StudyCandidate | null }
 export interface StudyAnswerInput { eventId?: unknown; lexicalSenseId?: unknown; presentationToken?: unknown; rating?: unknown }
 export interface StudyQueuePort {
+  dailySettings(): Promise<{ dailyLimit: number }>;
+  setDailyLimit(value: unknown): Promise<{ dailyLimit: number }>;
   overview(): Promise<StudyCounts>;
   clozeOverview(): Promise<StudyCounts>;
   next(): Promise<StudyNext>;

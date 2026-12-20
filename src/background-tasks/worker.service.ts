@@ -1,4 +1,4 @@
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '@prisma/client';
 import { MeaningGenerationWorker } from '../meaning-generation/meaning-generation.worker';
@@ -13,6 +13,7 @@ import { ExerciseGenerationWorker } from '../exercise-generation/exercise-genera
 import { EXERCISE_INPUT, type ExerciseInputPort } from '../exercise-generation-input/exercise-input.port';
 import { VerificationJobService } from '../verification/verification-job.service';
 import { hasUnverifiedExercises } from '../exercise-catalog/verification-eligibility';
+import { STUDY_AVAILABILITY, type StudyAvailabilityPort } from '../study/study-availability.port';
 
 
 @Injectable()
@@ -25,7 +26,8 @@ export class BackgroundTaskWorker {
     @Inject(CloudExerciseBatchService) private readonly exerciseBatches: CloudExerciseBatchService,
     @Inject(ExerciseGenerationWorker) private readonly exercises: ExerciseGenerationWorker,
     @Inject(EXERCISE_INPUT) private readonly input: ExerciseInputPort,
-    @Inject(VerificationJobService) private readonly verifications: VerificationJobService) {
+    @Inject(VerificationJobService) private readonly verifications: VerificationJobService,
+    @Optional() @Inject(STUDY_AVAILABILITY) private readonly availability?: StudyAvailabilityPort) {
     this.delivery = new TaskOutboxPublisher(db, new CloudTasksPublisher(taskSettings()));
     this.execution = new TaskExecution(db);
   }
@@ -135,6 +137,8 @@ export class BackgroundTaskWorker {
   }
   async reconcile(): Promise<void> {
     const now = new Date();
+    try { await this.availability?.ensureDailyPlan(now); }
+    catch { console.error('[Daily plan] Nie udało się przygotować dziennej paczki.'); }
     await this.verifications.recoverInterrupted();
     if (process.env.FILIPPO_DISABLE_BACKGROUND_GENERATION !== '1') {
       const generation = Math.floor(now.getTime() / (30 * 60_000));

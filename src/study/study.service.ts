@@ -43,6 +43,9 @@ export class StudyService implements StudyQueuePort {
   async clozeOverview(): Promise<Counts> {
     return this.availability.overview(new Date());
   }
+  dailySettings() { return this.availability.dailySettings(); }
+  setDailyLimit(value: unknown) { return this.availability.setDailyLimit(value); }
+  ensureDailyPlan(now?: Date) { return this.availability.ensureDailyPlan(now); }
 
   private async todayAttempts(db: StudyDb, day: string): Promise<{ latest: Map<string, StudyAttempt> }> {
     const attempts = await db.studyAttempt.findMany({ where: { dayKey: day }, orderBy: [{ reviewedAt: 'desc' }, { eventId: 'desc' }] });
@@ -122,6 +125,7 @@ export class StudyService implements StudyQueuePort {
     await this.prisma.$transaction(async (tx) => {
       const unit = prismaUnitOfWork(tx);
       await this.clozeReset.clear(unit);
+      await tx.dailyStudyPlan.deleteMany();
       await this.exercises.resetUsage(unit);
       await tx.studyAttempt.deleteMany();
       await this.scheduler.reset(unit);

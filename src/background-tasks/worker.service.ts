@@ -12,6 +12,7 @@ import { parseJson } from '../shared/json';
 import { ExerciseGenerationWorker } from '../exercise-generation/exercise-generation.worker';
 import { EXERCISE_INPUT, type ExerciseInputPort } from '../exercise-generation-input/exercise-input.port';
 import { VerificationJobService } from '../verification/verification-job.service';
+import { hasUnverifiedExercises } from '../exercise-catalog/verification-eligibility';
 
 
 @Injectable()
@@ -37,7 +38,7 @@ export class BackgroundTaskWorker {
     ]);
     if (exercises || batches || scans || active) return;
     const last = await tx.verificationJob.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true, status: true } });
-    const unverified = await tx.clozeExercise.findFirst({ where: { verification: { is: null }, ...(last && ['failed', 'stopped'].includes(last.status) ? { createdAt: { gt: last.createdAt } } : {}) }, select: { id: true } });
+    const unverified = await hasUnverifiedExercises(tx, last && ['failed', 'stopped'].includes(last.status) ? last.createdAt : undefined);
     if (!unverified) return;
     const job = await tx.verificationJob.create({ data: { status: 'queued', origin: 'automatic' } });
     await enqueueTask(tx, 'verification', job.id, `step-${job.id}`);

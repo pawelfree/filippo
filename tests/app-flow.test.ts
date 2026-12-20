@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { JSDOM } from 'jsdom';
 import { createApp } from '../src/create-app';
 import { PrismaService } from '../src/database/prisma.service';
+import { approveExercises } from './helpers/approved-exercises';
 
 test('assembled app serves today, vocabulary, study and progress with an isolated database', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'filippo-app-'));
@@ -51,6 +52,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
       primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-02-VAR-002' },
     };
     await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise) } });
+    await approveExercises(prisma);
     assert.equal(((await (await fetch(`${base}/api/today`)).json()) as any).newCount, 1);
     const dom = new JSDOM(await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8'), { url: `${base}/cloze.html?view=options`, runScripts: 'outside-only' });
     try {
@@ -114,6 +116,7 @@ test('assembled app serves today, vocabulary, study and progress with an isolate
     assert.equal(next.current.exerciseId, started.current.exerciseId);
     const secondSense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'animale' } });
     await prisma.clozeExercise.create({ data: { lexicalSenseId: secondSense.id, position: 1, contentJson: JSON.stringify({ ...exercise, lexical_sense_id: secondSense.id }) } });
+    await approveExercises(prisma);
     await new Promise((resolve) => setTimeout(resolve, 5));
     const second = await post(`/api/cloze/assignments/${next.id}/answers`, { eventId: randomUUID(), position: 0, responses: { word: 'tregua' }, rating: 3, mistakeCount: 0, advance: true, advanceMode: 'all' });
     assert.equal(second.status, 201);

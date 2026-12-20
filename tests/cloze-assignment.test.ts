@@ -14,6 +14,7 @@ import { ExerciseGenerationWorker } from '../src/exercise-generation/exercise-ge
 import { PrismaMeaningCatalog } from '../src/meaning-catalog/prisma-meaning-catalog';
 import { PrismaExerciseCatalog } from '../src/exercise-catalog/prisma-exercise-catalog';
 import { ExerciseContentValidator } from '../src/exercise-catalog/exercise-content';
+import { exerciseFingerprint } from '../src/exercise-catalog/verification-eligibility';
 import { DefaultAnswerEvaluator } from '../src/answer-evaluation/default-answer-evaluator';
 import { FsrsReviewScheduler } from '../src/review-scheduler/fsrs-review-scheduler';
 import { GrammarObservationsAdapter } from '../src/profile/grammar-observations.adapter';
@@ -32,6 +33,10 @@ async function database(fn: (prisma: PrismaClient) => Promise<void>) {
 function exercise(id: string, position: number) {
   return { exercise_id: `${id}-${position}`, task_type: 'fill_blank', lexical_sense_id: id, prompt: [{ text: 'La ' }, { gap_id: 'word' }, { text: ' è breve.' }], sentence_pl: 'Przerwa jest krótka.', hints: [], intent: 'practice', difficulty: 'easy', gaps: ['word'], answer_keys: { main: { fragments: { word: 'tregua' } } }, success_checks_by_answer_key: { main: [{ taxonomy_node_id: 'CAT-01-CON-02-VAR-002', evidence_class: 'direct' }] }, primary_grammar_target: { taxonomy_node_id: 'CAT-01-CON-02-VAR-002' } };
 }
+async function approveFixtures(prisma: PrismaClient) {
+  const rows = await prisma.clozeExercise.findMany({ include: { lexicalSense: true } });
+  for (const row of rows) await prisma.exerciseVerification.upsert({ where: { exerciseId: row.id }, create: { exerciseId: row.id, contentHash: exerciseFingerprint(row), status: 'ok' }, update: { contentHash: exerciseFingerprint(row), status: 'ok' } });
+}
 function services(prisma: PrismaClient, generator: any) {
   const fsrs = makeFsrsService(prisma as never), study = makeStudyService(prisma as never, fsrs);
   const catalog = new PrismaExerciseCatalog(prisma as never);
@@ -40,11 +45,32 @@ function services(prisma: PrismaClient, generator: any) {
   return { service, worker: new ExerciseGenerationWorker(store, catalog, generator, new ExerciseContentValidator()), store, study };
 }
 
+test('existing assignments require current approval to display and submit an exercise', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa' } });
+  const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  const { service } = services(prisma, {});
+  const answer = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good };
+  assert.equal((await service.get(assignment.id)).current, null);
+  assert.equal((await service.active())?.status, 'queued');
+  await assert.rejects(service.answer(assignment.id, answer), /weryfikację/);
+  await approveFixtures(prisma);
+  assert.equal((await service.get(assignment.id)).current?.exerciseId, row.id);
+  await prisma.clozeExercise.update({ where: { id: row.id }, data: { contentJson: JSON.stringify({ ...exercise(sense.id, 1), sentence_pl: 'Zmienione zdanie.' }) } });
+  assert.equal((await service.get(assignment.id)).current, null);
+  await assert.rejects(service.answer(assignment.id, answer), /weryfikację/);
+  await approveFixtures(prisma);
+  assert.equal((await service.answer(assignment.id, answer)).accepted.correct, true);
+  await prisma.clozeExercise.update({ where: { id: row.id }, data: { contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  assert.equal((await service.answer(assignment.id, answer)).accepted.correct, true);
+}));
+
 test('cloze selection skips meanings without valid exercises while keeping queue order', async () => database(async (prisma) => {
   const missing = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
   const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'due', definition: 'secondo' } });
   const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tre', definition: 'terzo' } });
   for (const sense of [first, second]) await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await approveFixtures(prisma);
   const { study } = services(prisma, {});
   assert.deepEqual(await study.selectForCloze(2, 'new', true), [
     { lexicalSenseId: first.id, kind: 'new' }, { lexicalSenseId: second.id, kind: 'new' },
@@ -64,6 +90,7 @@ test('combined candidate query preserves review priority and skips unready meani
     const card = JSON.parse(state.schedulerData!); card.dueAt = new Date(Date.now() - (2 - index) * 1000).toISOString();
     await prisma.fsrsState.update({ where: { id: state.id }, data: { dueAt: new Date(card.dueAt), schedulerData: JSON.stringify(card) } });
   }
+  await approveFixtures(prisma);
   const study = makeStudyService(prisma as never, fsrs);
   for (const mode of ['all', 'review', 'new'] as const) {
     const expected = (await study.selectForCloze(1, mode, true))[0];
@@ -77,6 +104,7 @@ test('answer and next assignment can be retried without duplicate progress or as
     const sense = await prisma.lexicalSense.create({ data: { lexicalItem: word, definition: word } });
     await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   }
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const first = await service.create('new');
   const payload = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0, advance: true, advanceMode: 'all' };
@@ -99,6 +127,7 @@ test('automatic continuation in review mode does not start an unconfirmed new me
     const sense = await prisma.lexicalSense.create({ data: { lexicalItem: word, definition: word } });
     await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   }
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const first = await service.create('new');
   const result = await service.answer(first.id, { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, advance: true, advanceMode: 'review' });
@@ -110,9 +139,11 @@ test('automatic continuation in review mode does not start an unconfirmed new me
 test('ready counts exclude invalid exercises and update after an exercise changes', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: '{}' } });
+  await approveFixtures(prisma);
   const { study } = services(prisma, {});
   assert.equal((await study.clozeOverview()).newCount, 0);
   await prisma.clozeExercise.update({ where: { id: row.id }, data: { contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await approveFixtures(prisma);
   assert.equal((await study.clozeOverview()).newCount, 1);
   await prisma.clozeExercise.update({ where: { id: row.id }, data: { contentJson: '{}' } });
   assert.equal((await study.clozeOverview()).newCount, 0);
@@ -122,6 +153,7 @@ test('counters remain readable with incomplete FSRS state but starting study rej
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   await prisma.fsrsState.create({ data: { learnerId: 'local', lexicalSenseId: sense.id, dueAt: new Date(Date.now() - 1000), schedulerData: null, configRevision: null } });
+  await approveFixtures(prisma);
   const { study, service } = services(prisma, {});
   assert.equal((await study.clozeOverview()).dueCount, 1);
   await assert.rejects(() => service.create('review'), /Starszy stan FSRS wymaga migracji/);
@@ -131,6 +163,7 @@ test('answer initializes missing FSRS configuration inside the atomic write', as
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'uno', definition: 'primo' } });
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   await service.answer(assignment.id, { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 });
   assert.equal(await prisma.fsrsConfigRevision.count(), 1);
@@ -143,6 +176,7 @@ test('vocabulary-only answers update FSRS without a grammar observation and can 
   const content = { ...exercise(sense.id, 1), primary_grammar_target: null, success_checks_by_answer_key: { main: [] } };
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content) } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const answer = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 };
   assert.equal((await service.answer(assignment.id, answer)).accepted.correct, true);
@@ -159,6 +193,7 @@ test('a failed grammar write rolls back the FSRS review and assignment', async (
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
   const eventId = randomUUID();
   await prisma.grammarObservation.create({ data: { eventId, taxonomyNodeId: 'CAT-01-CON-02-VAR-002', outcome: 'correct', weight: 1, mistakeCount: 0, observedAt: new Date().toISOString() } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   await assert.rejects(() => service.answer(assignment.id, { eventId, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 }));
   assert.equal(await prisma.fsrsState.count(), 0);
@@ -174,6 +209,7 @@ test('combined cloze write produces the same FSRS card as the standard scheduler
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: clozeSense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
   const fsrs = makeFsrsService(prisma as never);
   await fsrs.updateConfig({ enableFuzz: false });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const eventId = randomUUID();
   await service.answer(assignment.id, { eventId, responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 });
@@ -194,6 +230,7 @@ test('combined cloze write matches the standard scheduler for an existing FSRS c
   await fsrs.applyReview({ reviewEventId: initialId, lexicalSenseId: clozeSense.id, rating: Rating.Good, reviewedAt: firstAt });
   await fsrs.applyReview({ reviewEventId: randomUUID(), lexicalSenseId: referenceSense.id, rating: Rating.Good, reviewedAt: firstAt });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: clozeSense.id, exerciseId: row.id, kind: 'due', status: 'ready', reviewSnapshotJson: JSON.stringify([initialId]) } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const eventId = randomUUID();
   await service.answer(assignment.id, { eventId, responses: { word: 'tregua' }, rating: Rating.Hard, mistakeCount: 0 });
@@ -209,6 +246,7 @@ test('assignment returns the Polish definition belonging to its exact meaning', 
   const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: JSON.stringify({ definition_pl: 'chwila wytchnienia' }) } });
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: second.id, position: 1, contentJson: JSON.stringify(exercise(second.id, 1)) } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: second.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   assert.equal((await service.get(assignment.id)).current?.meaningPl, 'chwila wytchnienia');
   await prisma.lexicalSense.update({ where: { id: second.id }, data: { detailsJson: '{}' } });
@@ -219,6 +257,7 @@ test('assignment returns the Polish definition belonging to its exact meaning', 
 test('one assignment records each FSRS review and only the first grammar observation that day', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
   for (const position of [1, 2]) await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position, contentJson: JSON.stringify(exercise(sense.id, position)) } });
+  await approveFixtures(prisma);
   const { service, study } = services(prisma, {});
   const first = await service.create('new');
   assert.equal(first.status, 'ready');
@@ -267,6 +306,8 @@ test('generation jobs are separate, retry after failure, and reset cancels write
   await prisma.clozeAssignment.update({ where: { id: assignment.id }, data: { status: 'preparing' } });
   await prisma.exerciseGenerationJob.update({ where: { assignmentId: assignment.id }, data: { status: 'queued' } });
   await worker.runNext();
+  assert.equal((await service.get(assignment.id)).status, 'queued');
+  await approveFixtures(prisma);
   assert.equal((await service.get(assignment.id)).status, 'ready');
   assert.equal(await prisma.clozeExercise.count(), 4);
   await study.reset();
@@ -278,6 +319,7 @@ test('generation jobs are separate, retry after failure, and reset cancels write
 test('concurrent assignments cannot double-review the same meaning', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const a = await service.create('new'), b = await service.create('new');
   await service.answer(a.id, { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 });
@@ -318,6 +360,7 @@ test('an expired interrupted generation fails without disturbing queued work', a
 test('simultaneous retries of the same answer do not duplicate reviews', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'przerwa', detailsJson: '{}' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const assignment = await service.create('new');
   const payload = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 };
@@ -334,6 +377,7 @@ test('a stale failed assignment is not resumed after a later review of the meani
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'penna', definition: 'x' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   const stale = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'failed', reviewSnapshotJson: '[]', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]), status: 'archived_failed', failuresJson: JSON.stringify({ [sense.id]: 'old error' }) } } } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const fresh = await service.create('new');
   await service.answer(fresh.id, { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0 });
@@ -348,6 +392,7 @@ test('an exhausted pool is not silently reused', async () => database(async (pri
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'penna', definition: 'x' } });
   const existing = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   await prisma.clozeExerciseUsage.create({ data: { exerciseId: existing.id } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   await assert.rejects(() => service.create('new'), /Nie ma teraz dostępnych znaczeń/);
 }));
@@ -356,6 +401,7 @@ test('a failed assignment uses a saved exercise without calling OpenAI', async (
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'penna', definition: 'x' } });
   const saved = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   const old = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'failed', generationJob: { create: { lexicalSenseIdsJson: JSON.stringify([sense.id]), status: 'failed', failuresJson: JSON.stringify({ [sense.id]: 'old error' }) } } } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const recovered = await service.get(old.id);
   assert.equal(recovered.status, 'ready');
@@ -391,6 +437,7 @@ test('context stays until three successful first answers on separate days, then 
   await attempt(day(1), false);
   await attempt(day(1, 1), true);
   await attempt(day(2), true);
+  await approveFixtures(prisma);
   const { study, service } = services(prisma, {});
   let candidate = (await study.nextClozeCandidate('new', day(2, 2))).candidate!;
   assert.equal(candidate.last?.successfulDays, 2, 'a later correct answer does not repair the first incorrect answer of a day');
@@ -413,6 +460,7 @@ test('previously validated split contractions are excluded after validation revi
   const bad = { ...exercise(sense.id, 1), prompt: [{ text: 'Danno voce ' }, { gap_id: 'word' }, { text: ' i lavoratori.' }], answer_keys: { main: { fragments: { word: 'a' } } } };
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(bad) } });
   await prisma.clozeExercise.update({ where: { id: row.id }, data: { validationRevision: 1 } });
+  await approveFixtures(prisma);
   const { study } = services(prisma, {});
   assert.equal((await study.clozeOverview()).newCount, 0);
   assert.equal((await prisma.clozeExercise.findUniqueOrThrow({ where: { id: row.id } })).validationRevision, -3);
@@ -424,6 +472,7 @@ test('answer with a straight apostrophe is saved as correct when the key uses a 
   content.answer_keys.main.fragments.word = 'd’ognintorno';
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content) } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
+  await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const result = await service.answer(assignment.id, { eventId: randomUUID(), responses: { word: "d'ognintorno" }, rating: Rating.Good, mistakeCount: 0 });
   assert.equal(result.accepted.correct, true);

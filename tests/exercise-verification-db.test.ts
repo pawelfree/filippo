@@ -2,9 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createTestDatabase, cleanupTestDatabase, PrismaClient } from './helpers/neon-test-database';
 import { ExerciseVerificationService } from '../src/verification/exercise-verification.service';
+import { exerciseFingerprint } from '../src/exercise-catalog/verification-eligibility';
 
 const validator = { valid: (item: any) => Array.isArray(item.prompt) && !!item.answer_keys?.main };
 function content(senseId: string) { return { exercise_id: 'content-id', lexical_sense_id: senseId, task_type: 'fill_blank', prompt: [{ text: 'Una ' }, { gap_id: 'word' }, { text: '.' }], sentence_pl: 'Dom.', hints: [], intent: 'practice', difficulty: 'easy', gaps: ['word'], answer_keys: { main: { fragments: { word: 'casa' } } }, success_checks_by_answer_key: { main: [] }, primary_grammar_target: { taxonomy_node_id: 'target' } }; }
+
+test('an unapproved old assignment does not block deletion of its exercise', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  try {
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    const exercise = await db.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(content(sense.id)) }, include: { lexicalSense: true } });
+    const assignment = await db.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: exercise.id, kind: 'new', status: 'ready' } });
+    await new ExerciseVerificationService(db as never, validator).remove(exercise.id, exerciseFingerprint(exercise));
+    const updated = await db.clozeAssignment.findUniqueOrThrow({ where: { id: assignment.id } });
+    assert.equal(updated.status, 'failed');
+    assert.equal(updated.exerciseId, null);
+    assert.equal(await db.clozeExercise.findUnique({ where: { id: exercise.id } }), null);
+  } finally { await db.$disconnect(); await cleanupTestDatabase(); }
+});
 
 test('verification persists results, limits repairs to three, detects edits and preserves history on deletion', async () => {
   await createTestDatabase(); const db = new PrismaClient();
@@ -59,8 +74,13 @@ test('verification persists results, limits repairs to three, detects edits and 
     // The fingerprint is exposed by a finding; create one without modifying the exercise.
     await service.qualityBatch([exercise.id]); inventory = await service.qualityInventory(); item = inventory.findings[0];
     const active = await db.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: exercise.id, kind: 'review', status: 'ready' } });
+    await db.exerciseVerification.update({ where: { exerciseId: exercise.id }, data: { status: 'ok' } });
     await assert.rejects(service.remove(exercise.id, item.hash), /przydzielone do nauki/);
-    await assert.rejects(service.repair(exercise.id, item.hash), /przydzielone do nauki/);
+    await db.exerciseVerification.update({ where: { exerciseId: exercise.id }, data: { status: 'problem' } });
+    const savedFetch = global.fetch;
+    global.fetch = (async () => new Response(JSON.stringify({ output_text: '{}' }), { status: 200 })) as typeof fetch;
+    try { await service.repair(exercise.id, item.hash); } finally { global.fetch = savedFetch; }
+    assert.equal((await db.clozeAssignment.findUniqueOrThrow({ where: { id: active.id } })).status, 'preparing');
     await db.clozeAssignment.delete({ where: { id: active.id } });
     await service.remove(exercise.id, item.hash);
     const attempt = await db.clozeAttempt.findUniqueOrThrow({ where: { eventId: 'event' } });

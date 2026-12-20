@@ -1,5 +1,9 @@
 # Lessons learned
 
+- Dostępność ćwiczenia kontroluj również przy odczycie istniejącego przydziału i przy zapisie odpowiedzi, z zachowaniem idempotentnych ponowień. Niezaakceptowany stary przydział zwalniaj przy poprawie lub usuwaniu, aby nie blokował weryfikacji; zobacz [zmianę przydziałów](runs/2026-12-20-bez-wyjatku-weryfikacji.md).
+
+- Dostępność ćwiczenia po ocenie jakości musi uwzględniać skrót aktualnej treści i znaczenia, a nie sam status; filtr stosuj również w licznikach, doborze i przydziałach powstałych po generowaniu. Nie wykluczaj oczekujących ćwiczeń z weryfikacji ani nie generuj ich ponownie; zobacz [zmianę dostępności](runs/2026-12-20-dostepnosc-po-weryfikacji.md).
+
 - Po zmianie identyfikatorów w kontrakcie z modelem aktualizuj wszystkie atrapy odpowiedzi, także w testach bezpośrednio wywołujących usługę. Sprawdzaj zarówno numer wysyłany do modelu, jak i identyfikator ćwiczenia zwracany po odwzorowaniu; zobacz [naprawę testu](runs/2026-12-19-naprawa-testu-weryfikacji.md).
 
 - Model może zmienić pojedyncze znaki długiego identyfikatora mimo prośby o dokładne przepisanie. W ocenach paczek używaj krótkich numerów, sprawdzaj kompletność przed zapisem i ponawiaj błędną odpowiedź z trwałym stanem; zapisuj też pochodzenie uruchomienia zamiast wnioskować z czasu. Zobacz [weryfikację ćwiczeń](runs/2026-12-18-weryfikacja-pochodzenie-i-ponowienia.md).

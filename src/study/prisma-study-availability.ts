@@ -9,6 +9,7 @@ import type { ClozeCandidate } from './study-selection.port';
 import type { FsrsState } from '@prisma/client';
 import { dayKey } from '../shared/study-day';
 import { exerciseValidationRevision } from '../exercise-catalog/validation-revision';
+import { verifiedExercise } from '../exercise-catalog/verification-eligibility';
 
 
 @Injectable()
@@ -44,13 +45,13 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
 
   private availableExercise(senseId: Prisma.Sql, now: Date, table: (name: string) => Prisma.Sql) {
     return Prisma.sql`(EXISTS (SELECT 1 FROM ${table('ClozeExercise')} e
-      WHERE e."lexicalSenseId" = ${senseId} AND e."validationRevision" = ${exerciseValidationRevision}
+      WHERE e."lexicalSenseId" = ${senseId} AND e."validationRevision" = ${exerciseValidationRevision} AND ${verifiedExercise(table)}
         AND NOT EXISTS (SELECT 1 FROM ${table('ClozeExerciseUsage')} u WHERE u."exerciseId" = e.id))
       OR EXISTS (SELECT 1 FROM (SELECT a."exerciseId", a."reviewedAt", u."usedAt" FROM ${table('ClozeAttempt')} a
         JOIN ${table('ClozeExerciseUsage')} u ON u."exerciseId" = a."exerciseId" AND a."reviewedAt" >= u."usedAt"
         WHERE a."lexicalSenseId" = ${senseId} AND a."reviewedAt" <= ${now}
         ORDER BY a."reviewedAt" DESC, a."eventId" DESC LIMIT 1) last_attempt
-        JOIN ${table('ClozeExercise')} e ON e.id = last_attempt."exerciseId" AND e."validationRevision" = ${exerciseValidationRevision}
+        JOIN ${table('ClozeExercise')} e ON e.id = last_attempt."exerciseId" AND e."validationRevision" = ${exerciseValidationRevision} AND ${verifiedExercise(table)}
         WHERE (last_attempt."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date = ${dayKey(now)}::date
           OR ${this.successfulDays(Prisma.sql`last_attempt."exerciseId"`, Prisma.sql`last_attempt."usedAt"`, now, table)} < 3))`;
   }
@@ -96,7 +97,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
           FROM due WHERE ${mode} <> 'new' AND (NOT EXISTS(SELECT 1 FROM due_choice) OR (due."dueAt", due."lexicalSenseId") <= (SELECT "dueAt", "lexicalSenseId" FROM due_choice))), '[]'::json) AS "dueToValidate",
         (SELECT json_build_object(
           'lexicalSenseId', choice.id, 'kind', choice.kind, 'detailsJson', sense."detailsJson",
-          'exercises', COALESCE((SELECT json_agg(json_build_object('id', exercise.id, 'lexicalSenseId', exercise."lexicalSenseId", 'batch', exercise.batch, 'position', exercise.position, 'contentJson', exercise."contentJson") ORDER BY exercise.batch, exercise.position) FROM ${table('ClozeExercise')} AS exercise WHERE exercise."lexicalSenseId" = choice.id), '[]'::json),
+          'exercises', COALESCE((SELECT json_agg(json_build_object('id', e.id, 'lexicalSenseId', e."lexicalSenseId", 'batch', e.batch, 'position', e.position, 'contentJson', e."contentJson") ORDER BY e.batch, e.position) FROM ${table('ClozeExercise')} AS e WHERE e."lexicalSenseId" = choice.id AND ${verifiedExercise(table)}), '[]'::json),
           'used', ARRAY(SELECT usage."exerciseId" FROM ${table('ClozeExerciseUsage')} AS usage JOIN ${table('ClozeExercise')} AS exercise ON exercise.id = usage."exerciseId" WHERE exercise."lexicalSenseId" = choice.id),
           'last', (SELECT json_build_object('exerciseId', attempt."exerciseId", 'reviewedMs', (EXTRACT(EPOCH FROM attempt."reviewedAt") * 1000)::float8, 'successfulDays', ${this.successfulDays(Prisma.sql`attempt."exerciseId"`, Prisma.sql`usage."usedAt"`, now, table)}) FROM ${table('ClozeAttempt')} AS attempt JOIN ${table('ClozeExerciseUsage')} usage ON usage."exerciseId" = attempt."exerciseId" AND attempt."reviewedAt" >= usage."usedAt" WHERE attempt."lexicalSenseId" = choice.id AND attempt."reviewedAt" <= ${now} ORDER BY attempt."reviewedAt" DESC, attempt."eventId" DESC LIMIT 1),
           'reviewSnapshot', ARRAY(SELECT review."reviewEventId" FROM ${table('FsrsReview')} AS review WHERE review."lexicalSenseId" = choice.id)

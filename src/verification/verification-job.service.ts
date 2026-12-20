@@ -7,6 +7,7 @@ import { publishPending } from '../background-tasks/publish-pending';
 import { ExerciseVerificationService } from './exercise-verification.service';
 import { BackgroundResponsePending, BackgroundResponseRetryable, BackgroundResponseUnavailable } from '../exercise-generation/exercise-generator.port';
 import { verificationCheckpoint } from './verification-checkpoint';
+import { hasUnverifiedExercises } from '../exercise-catalog/verification-eligibility';
 
 @Injectable()
 export class VerificationJobService  {
@@ -97,7 +98,7 @@ export class VerificationJobService  {
       await this.db.$transaction(async tx => {
         const current = await tx.verificationJob.findUnique({ where: { id } });
         if (!current || current.leaseToken !== token || !current.leaseUntil || current.leaseUntil <= new Date() || !['running', 'stopping'].includes(current.status)) return;
-        const addedDuringRun = (!state.work || state.single) && await tx.clozeExercise.findFirst({ where: { verification: { is: null } }, select: { id: true } });
+        const addedDuringRun = (!state.work || state.single) && await hasUnverifiedExercises(tx);
         const terminal = current.status === 'stopping' || state.stopAfterStep ? 'stopped' : (state.single || !state.work) && !addedDuringRun ? 'ready' : 'queued';
         const saved = await tx.verificationJob.updateMany({ where: { id, leaseToken: token, leaseUntil: { gt: new Date() }, status: current.status }, data: { status: terminal, checkpointJson: null, leaseToken: null, leaseUntil: null, completedAt: terminal === 'queued' ? null : new Date() } });
         if (saved.count && terminal === 'queued') await enqueueTask(tx, 'verification', id, `step-${randomUUID()}`);

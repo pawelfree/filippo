@@ -16,6 +16,7 @@ import type { ClozeAssignmentPort, ClozeAnswerInput } from './cloze-assignment.p
 import { randomUUID } from 'node:crypto';
 import { enqueueTask } from '../background-tasks/task-outbox';
 import { publishPending } from '../background-tasks/publish-pending';
+import { verifiedExercise } from '../exercise-catalog/verification-eligibility';
 
 function pickExercise(valid: ExerciseRecord[], used: string[], last: { exerciseId: string; reviewedAt: Date; successfulDays: number } | null, kind: string, at: Date) {
   const current = last && valid.find((row) => row.id === last.exerciseId);
@@ -80,12 +81,9 @@ export class ClozeService implements ClozeAssignmentPort {
     ]);
     for (const row of rows) {
       if (this.superseded(row, reviews)) continue;
-      if (row.status === 'preparing' || row.status === 'failed') {
-        const resolved = await this.get(row.id);
-        if (resolved.finished) continue;
-        return { id: row.id, status: resolved.status, updatedAt: row.updatedAt };
-      }
-      return { id: row.id, status: row.status, updatedAt: row.updatedAt };
+      const resolved = await this.get(row.id);
+      if (resolved.finished) continue;
+      return { id: row.id, status: resolved.status, updatedAt: row.updatedAt };
     }
     return null;
   }
@@ -97,7 +95,7 @@ export class ClozeService implements ClozeAssignmentPort {
     }
     if (row.status === 'failed' || row.status === 'preparing') {
       const [rows, used] = await Promise.all([
-        this.exercises.findBySenses([row.lexicalSenseId]), this.exercises.usedForSenses([row.lexicalSenseId]),
+        this.exercises.findVerifiedBySenses([row.lexicalSenseId]), this.exercises.usedForSenses([row.lexicalSenseId]),
       ]);
       const valid = rows.filter((item) => this.validator.valid(parseJson<Exercise>(item.contentJson, {} as Exercise), row!.lexicalSenseId, item.position));
       const available = valid.find((exercise) => !used.includes(exercise.id));
@@ -106,6 +104,7 @@ export class ClozeService implements ClozeAssignmentPort {
         row = await this.prisma.clozeAssignment.findUnique({ where: { id }, include: { generationJob: true } });
         if (!row) throw new NotFoundException('Nie znaleziono ćwiczenia.');
       }
+      if (!available && row.status === 'preparing' && (!row.generationJob || row.generationJob.status === 'ready')) return { id, status: 'queued', generation: { processed: row.generationJob?.processed ?? 0, total: row.generationJob?.total ?? 1 }, failures: {}, failureLabels: {}, finished: false, current: null };
       if (!available) return { id, status: 'ready', generation: { processed: 0, total: 0 }, failures: {}, failureLabels: {}, finished: true, current: null };
     }
     const job = row.generationJob, failures = row.status === 'ready' || row.status === 'answered' ? {} : parseJson<Record<string, string>>(job?.failuresJson || '{}', {});
@@ -115,8 +114,8 @@ export class ClozeService implements ClozeAssignmentPort {
     const base = { id, status,
       generation: { processed: job?.processed ?? 0, total: job?.total ?? 1 }, failures, failureLabels: labels, finished: row.status === 'answered' };
     if (row.status !== 'ready' || !row.exerciseId) return { ...base, current: null };
-    const exerciseRow = (await this.exercises.findBySenses([row.lexicalSenseId])).find((item) => item.id === row.exerciseId);
-    if (!exerciseRow) throw new ConflictException('Nie znaleziono przydzielonego ćwiczenia.');
+    const exerciseRow = (await this.exercises.findVerifiedBySenses([row.lexicalSenseId])).find((item) => item.id === row.exerciseId);
+    if (!exerciseRow) return { ...base, status: 'queued', current: null };
     const exercise = parseJson<Exercise>(exerciseRow.contentJson, {} as Exercise);
     if (!this.validator.valid(exercise, row.lexicalSenseId, exerciseRow.position)) throw new ConflictException('Przydzielone ćwiczenie jest niepoprawne.');
     const [meaning] = await this.meanings.studyMeanings([row.lexicalSenseId]);
@@ -176,12 +175,13 @@ export class ClozeService implements ClozeAssignmentPort {
       const [context] = await tx.$queryRaw<Array<{
         priorId: string | null; priorAssignmentId: string | null; priorResponse: string | null; priorRating: number | null; priorMistakes: number | null; priorCorrect: boolean | null; priorKind: string | null;
         assignmentId: string | null; lexicalSenseId: string | null; exerciseId: string | null; assignmentStatus: string | null; assignmentKind: string | null; snapshot: string | null; createdAt: Date | null;
-        contentJson: string | null; position: number | null; exerciseSenseId: string | null; meaningExists: boolean; reviews: string[]; recentReview: boolean; earlierTimes: number[];
+        contentJson: string | null; position: number | null; exerciseSenseId: string | null; exerciseVerified: boolean; meaningExists: boolean; reviews: string[]; recentReview: boolean; earlierTimes: number[];
         fsrsReview: ReviewSnapshot['review']; fsrsReviewTime: number | null; fsrsConfig: ReviewSnapshot['config']; fsrsState: ReviewSnapshot['state']; fsrsDue: number | null; fsrsLast: number | null; otherState: boolean; jobProcessed: number | null; jobTotal: number | null;
       }>>(Prisma.sql`SELECT prior."eventId" AS "priorId", prior."assignmentId" AS "priorAssignmentId", prior."responseJson" AS "priorResponse", prior.rating AS "priorRating", prior."mistakeCount" AS "priorMistakes", prior.correct AS "priorCorrect",
         prior_study.kind AS "priorKind", job.processed AS "jobProcessed", job.total AS "jobTotal",
         assignment.id AS "assignmentId", assignment."lexicalSenseId", assignment."exerciseId", assignment.status AS "assignmentStatus", assignment.kind AS "assignmentKind", assignment."reviewSnapshotJson" AS snapshot, assignment."createdAt",
         exercise."contentJson", exercise.position, exercise."lexicalSenseId" AS "exerciseSenseId",
+        EXISTS(SELECT 1 FROM ${table('ClozeExercise')} e WHERE e.id = assignment."exerciseId" AND ${verifiedExercise(table)}) AS "exerciseVerified",
         EXISTS(SELECT 1 FROM ${table('LexicalSense')} AS meaning WHERE meaning.id = assignment."lexicalSenseId") AS "meaningExists",
         ARRAY(SELECT r."reviewEventId" FROM ${table('FsrsReview')} AS r WHERE r."lexicalSenseId" = assignment."lexicalSenseId") AS reviews,
         EXISTS(SELECT 1 FROM ${table('FsrsReview')} AS r WHERE r."lexicalSenseId" = assignment."lexicalSenseId" AND r."createdAt" >= assignment."createdAt") AS "recentReview",
@@ -206,6 +206,7 @@ export class ClozeService implements ClozeAssignmentPort {
         return { accepted: { correct: context.priorCorrect!, rating: context.priorRating!, kind: context.priorKind ?? 'due', sentence: this.evaluator.evaluate(exercise, values).sentence, exercise: publicExercise(exercise) }, generation: { processed: context.jobProcessed ?? 0, total: context.jobTotal ?? 1 } };
       }
       if (!context.assignmentId || context.assignmentStatus !== 'ready' || !context.exerciseId || !context.lexicalSenseId || !context.createdAt || !context.assignmentKind) throw new ConflictException('Ćwiczenie nie jest gotowe lub zostało już ocenione.');
+      if (!context.exerciseVerified) throw new ConflictException('Ćwiczenie oczekuje na aktualną weryfikację.');
       if (context.contentJson === null || context.position === null) throw new ConflictException('Nie znaleziono ćwiczenia.');
       const assignment = { lexicalSenseId: context.lexicalSenseId, exerciseId: context.exerciseId, kind: context.assignmentKind, reviewSnapshotJson: context.snapshot || '[]', createdAt: context.createdAt };
       const row = { id: context.exerciseId, position: context.position, contentJson: context.contentJson };

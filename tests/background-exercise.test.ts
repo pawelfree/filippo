@@ -20,6 +20,7 @@ import { FsrsReviewScheduler } from '../src/review-scheduler/fsrs-review-schedul
 import { GrammarObservationsAdapter } from '../src/profile/grammar-observations.adapter';
 import { makeFsrsService } from './helpers/fsrs-service';
 import { makeStudyService } from './helpers/study-service';
+import { approveExercises } from './helpers/approved-exercises';
 
 const validInput = { prepare: async () => ({ lexical_senses: [] }) };
 async function database(fn: (prisma: PrismaClient) => Promise<void>) {
@@ -49,6 +50,7 @@ test('learning chooses an already prepared meaning ahead of one waiting for gene
   const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'unready', definition: 'x' } });
   const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'ready', definition: 'x' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: second.id, position: 1, contentJson: JSON.stringify(exercise(second.id, 1)) } });
+  await approveExercises(prisma);
   const { service } = services(prisma, {});
   const assignment = await service.create('new');
   assert.equal(assignment.status, 'ready');
@@ -61,6 +63,7 @@ test('invalid saved exercises are excluded from both the counter and selection',
   const valid = await prisma.lexicalSense.create({ data: { lexicalItem: 'valid', definition: 'x' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: invalid.id, position: 1, contentJson: '{}' } });
   await prisma.clozeExercise.create({ data: { lexicalSenseId: valid.id, position: 1, contentJson: JSON.stringify(exercise(valid.id, 1)) } });
+  await approveExercises(prisma);
   const { study, service } = services(prisma, {});
   assert.equal((await study.clozeOverview()).newCount, 1);
   assert.deepEqual(await study.selectForCloze(5, 'new', true), [{ lexicalSenseId: valid.id, kind: 'new' }]);
@@ -80,6 +83,8 @@ test('an on-demand job waits for an existing background batch instead of duplica
   await prisma.backgroundExerciseBatch.update({ where: { id: background.id }, data: { status: 'failed' } });
   await worker.runNext();
   assert.equal(requests, 1);
+  assert.equal((await service.get(assignment.id)).status, 'queued');
+  await approveExercises(prisma);
   assert.equal((await service.get(assignment.id)).status, 'ready');
 }));
 
@@ -121,11 +126,13 @@ test('cloud batch cannot duplicate exercises added while generation was running'
   assert.equal(await prisma.clozeExercise.count({ where: { lexicalSenseId: sense.id } }), 1);
 }));
 
-test('cloud batch releases an old failed assignment when exercises are saved', async () => database(async prisma => {
+test('cloud batch releases an old failed assignment only after verification', async () => database(async prisma => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, kind: 'new', status: 'failed' } });
   const batch = await prisma.backgroundExerciseBatch.create({ data: { lexicalSenseIdsJson: JSON.stringify([sense.id]), total: 1, status: 'queued' } });
   const generator = { generate: async () => ({ results: [{ lexical_sense_id: sense.id, slots: [{ position: 1, exercise: exercise(sense.id, 1) }] }] }) };
   await new CloudExerciseBatchService(prisma as never, generator as never, new PrismaBackgroundBatchStore(prisma as never, new ExerciseContentValidator())).run(batch.id);
-  assert.equal((await prisma.clozeAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).status, 'ready');
+  assert.equal((await prisma.clozeAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).status, 'failed');
+  await approveExercises(prisma);
+  assert.equal((await services(prisma, {}).service.get(assignment.id)).status, 'ready');
 }));

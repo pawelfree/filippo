@@ -5,6 +5,7 @@ export interface ExerciseRecord { id: string; lexicalSenseId: string; batch: num
 export interface ExerciseCatalogPort {
   all(unit?: UnitOfWork): Promise<ExerciseRecord[]>;
   findBySenses(ids: string[], unit?: UnitOfWork): Promise<ExerciseRecord[]>;
+  findVerifiedBySenses(ids: string[], unit?: UnitOfWork): Promise<ExerciseRecord[]>;
   usedForSenses(ids: string[]): Promise<string[]>;
   findById(unit: UnitOfWork, id: string): Promise<ExerciseRecord | null>;
   save(unit: UnitOfWork, senseId: string, batch: number, position: number, exercise: Exercise): Promise<ExerciseRecord>;

@@ -22,15 +22,12 @@ export class PrismaBackgroundBatchStore  {
         const batchNumber = (previous._max.batch ?? 0) + 1;
         const slots = returned.get(senseId)?.slots || [];
         let saved = 0;
-        let firstExerciseId: string | null = null;
         for (const slot of slots) {
           if (slot.exercise && this.validator.valid(slot.exercise, senseId, slot.position)) {
-            const exercise = await tx.clozeExercise.create({ data: { lexicalSenseId: senseId, batch: batchNumber, position: slot.position, contentJson: JSON.stringify(slot.exercise) } });
-            firstExerciseId ??= exercise.id;
+            await tx.clozeExercise.create({ data: { lexicalSenseId: senseId, batch: batchNumber, position: slot.position, contentJson: JSON.stringify(slot.exercise) } });
             saved++;
           } else failures[`${senseId}:${slot.position}`] = slot.failure?.reason || 'Nie udało się wygenerować poprawnego ćwiczenia.';
         }
-        if (firstExerciseId) await tx.clozeAssignment.updateMany({ where: { lexicalSenseId: senseId, status: { in: ['preparing', 'failed'] }, exerciseId: null }, data: { status: 'ready', exerciseId: firstExerciseId } });
         if (!saved) failures[senseId] ??= 'Nie udało się wygenerować ćwiczenia.';
       }
       await tx.backgroundExerciseBatch.update({ where: { id }, data: { status: Object.keys(failures).length ? 'partial' : 'ready', failuresJson: JSON.stringify(failures), processed: ids.length, leaseToken: null, leaseUntil: null } });

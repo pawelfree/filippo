@@ -5,6 +5,7 @@ import { prismaUnitOfWork } from '../transactions/prisma-unit-of-work';
 import { parseJson } from '../shared/json';
 import type { ExerciseJobStore } from '../exercise-generation/exercise-job-store.port';
 import { randomUUID } from 'node:crypto';
+import { exerciseFingerprint } from '../exercise-catalog/verification-eligibility';
 
 @Injectable()
 export class PrismaExerciseJobStore implements ExerciseJobStore {
@@ -37,7 +38,9 @@ export class PrismaExerciseJobStore implements ExerciseJobStore {
       if (!job?.assignment || job.assignment.status !== 'preparing') return false;
       const { exerciseId, failures } = await apply(prismaUnitOfWork(tx));
       await tx.exerciseGenerationJob.update({ where: { id }, data: { status: exerciseId ? 'ready' : 'failed', failuresJson: JSON.stringify(failures), processed: 1, leaseToken: null, leaseUntil: null } });
-      await tx.clozeAssignment.update({ where: { id: job.assignment.id }, data: { status: exerciseId ? 'ready' : 'failed', exerciseId } });
+      const exercise = exerciseId ? await tx.clozeExercise.findUnique({ where: { id: exerciseId }, include: { verification: true, lexicalSense: { select: { lexicalItem: true, definition: true } } } }) : null;
+      const approved = !!exercise && !!exercise.verification && ['ok', 'manual'].includes(exercise.verification.status) && exercise.verification.contentHash === exerciseFingerprint(exercise);
+      await tx.clozeAssignment.update({ where: { id: job.assignment.id }, data: { status: exerciseId ? approved ? 'ready' : 'preparing' : 'failed', exerciseId: approved ? exerciseId : null } });
       return true;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }

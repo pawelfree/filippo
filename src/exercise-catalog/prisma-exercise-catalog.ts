@@ -4,6 +4,7 @@ import { prismaTransaction } from '../transactions/prisma-unit-of-work';
 import type { UnitOfWork } from '../transactions/unit-of-work';
 import type { Exercise } from '../exercise-generation/exercise.types';
 import type { ExerciseCatalogPort } from './exercise-catalog.port';
+import { exerciseFingerprint } from './verification-eligibility';
 
 @Injectable()
 export class PrismaExerciseCatalog implements ExerciseCatalogPort {
@@ -11,6 +12,10 @@ export class PrismaExerciseCatalog implements ExerciseCatalogPort {
   all(unit?: UnitOfWork) { return (unit ? prismaTransaction(unit) : this.db).clozeExercise.findMany(); }
   findBySenses(ids: string[], unit?: UnitOfWork) {
     return (unit ? prismaTransaction(unit) : this.db).clozeExercise.findMany({ where: { lexicalSenseId: { in: ids } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
+  }
+  async findVerifiedBySenses(ids: string[], unit?: UnitOfWork) {
+    const records = await (unit ? prismaTransaction(unit) : this.db).clozeExercise.findMany({ where: { lexicalSenseId: { in: ids }, verification: { status: { in: ['ok', 'manual'] } } }, include: { verification: true, lexicalSense: { select: { lexicalItem: true, definition: true } } }, orderBy: [{ batch: 'asc' }, { position: 'asc' }] });
+    return records.filter((row) => row.verification?.contentHash === exerciseFingerprint(row));
   }
   async usedForSenses(ids: string[]) {
     const rows = await this.db.clozeExerciseUsage.findMany({ where: { exercise: { lexicalSenseId: { in: ids } } }, select: { exerciseId: true } });

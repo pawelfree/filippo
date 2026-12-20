@@ -11,8 +11,8 @@ import { splitMultiwordGaps } from '../exercise-generation/split-multiword-gaps'
 import { BackgroundResponsePending, BackgroundResponseRetryable, BackgroundResponseUnavailable } from '../exercise-generation/exercise-generator.port';
 import { retryAfterMs } from '../background-tasks/retry-after';
 import { verificationCheckpoint } from './verification-checkpoint';
+import { exerciseFingerprint as fingerprint } from '../exercise-catalog/verification-eligibility';
 
-const fingerprint = (record: { contentJson: string; lexicalSenseId: string; position: number; lexicalSense: { lexicalItem: string; definition: string } }) => createHash('sha256').update(JSON.stringify([record.contentJson, record.lexicalSenseId, record.position, record.lexicalSense.lexicalItem, record.lexicalSense.definition])).digest('hex');
 const textOf = (content: Exercise) => {
   if (!content || !Array.isArray(content.prompt) || !content.answer_keys || typeof content.answer_keys !== 'object') return [];
   return Object.values(content.answer_keys).flatMap((answer) => {
@@ -212,6 +212,11 @@ export class ExerciseVerificationService {
     return record;
   }
 
+  private async releaseUnapprovedAssignments(tx: Prisma.TransactionClient, record: NonNullable<Awaited<ReturnType<ExerciseVerificationService['record']>>>, status: 'preparing' | 'failed' = 'preparing') {
+    const approved = record.verification?.contentHash === fingerprint(record) && ['ok', 'manual'].includes(record.verification.status);
+    if (!approved) await tx.clozeAssignment.updateMany({ where: { exerciseId: record.id, status: 'ready', attempt: { is: null } }, data: { exerciseId: null, status } });
+  }
+
   async accept(id: string, hash: unknown) {
     const record = await this.record(id, hash);
     const content = parseJson<Exercise>(record.contentJson, {} as Exercise);
@@ -229,6 +234,7 @@ export class ExerciseVerificationService {
     await this.db.$transaction(async (tx) => {
       const record = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
       if (!record || fingerprint(record) !== hash) throw new ConflictException('Ćwiczenie zmieniło się.');
+      await this.releaseUnapprovedAssignments(tx, record, 'failed');
       if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki. Zakończ je przed usunięciem.');
       await tx.clozeAttempt.updateMany({ where: { exerciseId: id }, data: { deletedExerciseId: id, deletedExerciseContentJson: record.contentJson } });
       await tx.clozeAssignment.updateMany({ where: { exerciseId: id }, data: { exerciseId: null } });
@@ -239,7 +245,6 @@ export class ExerciseVerificationService {
 
   async repair(id: string, hash: unknown, guard?: { id: string; token: string }) {
     const record = await this.record(id, hash);
-    if (await this.db.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki. Zakończ je przed poprawą.');
     const existing = record.verification?.contentHash === hash ? record.verification : null;
     const checkpoint = guard ? verificationCheckpoint((await this.db.verificationJob.findUniqueOrThrow({ where: { id: guard.id } })).checkpointJson) : {};
     if (existing && existing.repairAttempts >= 3 && !checkpoint.repairAttempt) throw new BadRequestException('Wykorzystano trzy próby poprawy. Wybierz decyzję dla ćwiczenia.');
@@ -252,6 +257,7 @@ export class ExerciseVerificationService {
       await this.fence(tx, guard);
       const fresh = await tx.clozeExercise.findUnique({ where: { id }, select: selectRecord });
       if (!fresh || fingerprint(fresh) !== hash || fresh.verification?.updatedAt.getTime() !== record.verification?.updatedAt.getTime()) throw new ConflictException('Ćwiczenie lub wynik zmieniły się.');
+      await this.releaseUnapprovedAssignments(tx, fresh);
       if (await tx.clozeAssignment.count({ where: { exerciseId: id, status: 'ready', attempt: { is: null } } })) throw new ConflictException('Ćwiczenie jest teraz przydzielone do nauki.');
       if (guard && checkpoint.repairAttempt) {
         if (!fresh.verification || fresh.verification.contentHash !== hash || fresh.verification.repairAttempts !== checkpoint.repairAttempt) throw new ConflictException('Próba poprawy zmieniła się.');

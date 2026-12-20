@@ -3,6 +3,8 @@
 Status: active
 Created: 2026-12-09
 
+Updated: 2026-12-21 — układ dwóch ekranów i pojedynczej głównej akcji zastąpiono [wspólnym ekranem nauki](implemented/2026-12-21-wspolny-ekran-nauki.md).
+
 ## Problem
 
 Wejście do Filippo prowadzi do przeglądarki taksonomii, mimo że głównym zadaniem użytkownika jest nauka słów i wyrażeń. Nawigacja rozdziela powiązane funkcje na osobne ekrany.

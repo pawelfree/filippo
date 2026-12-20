@@ -97,7 +97,7 @@ copySentence.addEventListener('click', () => { void copyText(true); });
 
 function setError(message: string) { error.textContent = message; error.hidden = !message; }
 function setStatus(message: string) { status.textContent = message; }
-function setBusy(value: boolean) { busy = value; submit.disabled = value || !!pending; for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = value || !!pending || draft?.stage === 'rating'; for (const button of accents.querySelectorAll<HTMLButtonElement>('button')) button.disabled = value || !!pending || draft?.stage === 'rating'; retry.hidden = !pending || !pending.assignmentId || pending.assignmentId !== assignmentId; retry.disabled = value; discardPending.hidden = !pending || (!pendingRejected && !!pending.assignmentId && pending.assignmentId === assignmentId); discardPending.disabled = value; newButton.disabled = value || !!pending || generationPending || shortcutPending; newButton.textContent = generationPending ? 'Poczekaj' : 'Wróć do wyboru'; generationRetry.disabled = value; reviewStart.disabled = value || !!pending || generationPending || shortcutPending || !availableReview; startSubmit.disabled = value || !!pending || generationPending || shortcutPending || !availableNew; }
+function setBusy(value: boolean) { busy = value; submit.disabled = value || !!pending; for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = value || !!pending || draft?.stage === 'rating'; for (const button of accents.querySelectorAll<HTMLButtonElement>('button')) button.disabled = value || !!pending || draft?.stage === 'rating'; retry.hidden = !pending || !pending.assignmentId || pending.assignmentId !== assignmentId; retry.disabled = value; discardPending.hidden = !pending || (!pendingRejected && !!pending.assignmentId && pending.assignmentId === assignmentId); discardPending.disabled = value; newButton.disabled = value || !!pending || generationPending || shortcutPending; newButton.textContent = generationPending ? 'Poczekaj' : 'Wróć do nauki'; generationRetry.disabled = value; reviewStart.disabled = value || !!pending || generationPending || shortcutPending || !availableReview; startSubmit.disabled = value || !!pending || generationPending || shortcutPending || !availableNew; }
 async function loadOverview() {
   const requestNumber = ++overviewRequest;
   try {
@@ -119,7 +119,7 @@ async function loadOverview() {
       overviewTimer = window.setTimeout(() => { overviewTimer = undefined; void refreshOverview(); }, delay);
     }
     setBusy(busy);
-    overviewNote.textContent = data.blockedCount ? `Część znaczeń (${data.blockedCount}) oczekuje na dostępne ćwiczenia.` : data.nextDueAt ? `${availableReview || availableNew ? '' : 'Na teraz wszystko gotowe. '}Następna powtórka: ${new Date(data.nextDueAt).toLocaleString('pl-PL')}.` : availableReview || availableNew ? '' : 'Na teraz wszystko gotowe.';
+    overviewNote.textContent = data.blockedCount && !availableReview && !availableNew ? 'Brak dostępnych ćwiczeń. Sprawdź raporty w administracji.' : data.nextDueAt ? `${availableReview || availableNew ? '' : 'Na teraz wszystko gotowe. '}Następna powtórka: ${new Date(data.nextDueAt).toLocaleString('pl-PL')}.` : availableReview || availableNew ? '' : 'Na teraz wszystko gotowe.';
     return true;
   } catch (cause: any) {
     if (requestNumber !== overviewRequest) return false;
@@ -240,14 +240,12 @@ function renderExercise(exercise: any) {
   polish.textContent = exercise.sentence_pl;
   lastGap = null; accentsPanel.open = false; accentsPanel.hidden = draft?.stage === 'rating';
   prompt.replaceChildren();
-  const lastGapId = exercise.groups.at(-1)?.id;
   for (const part of exercise.prompt) {
     if (typeof part.text === 'string') { const span = document.createElement('span'); span.textContent = part.text; prompt.append(span); }
     else {
       const input = document.createElement('input'); input.className = 'cloze-gap'; input.type = 'text';
       input.autocomplete = 'off'; input.setAttribute('autocapitalize', 'none'); input.setAttribute('autocorrect', 'off'); input.spellcheck = false; input.dataset.gap = part.gap_id;
       input.setAttribute('aria-label', `Luka ${part.gap_id}`); const wrap = document.createElement('span'); wrap.className = 'cloze-gap-wrap'; if (draft?.stage === 'correction') wrap.classList.add('cloze-gap-wrap-correction'); const typed = document.createElement('span'); typed.className = 'cloze-typed'; typed.setAttribute('aria-hidden', 'true'); wrap.append(input, typed); prompt.append(wrap);
-      if (part.gap_id === lastGapId) prompt.append(copyWord);
       input.value = draft?.responses?.[part.gap_id] || '';
       if (draft?.stage === 'correction') { const key: any = Object.values(exercise.answer_keys || {})[0]; input.dataset.exampleLength = String(Array.from(key?.fragments?.[part.gap_id] || '').length); }
       input.disabled = busy || !!pending || draft?.stage === 'rating';
@@ -304,6 +302,7 @@ function renderExercise(exercise: any) {
     }
   }
   prompt.append(copySentence);
+  prompt.after(copyWord);
   card.hidden = false;
   paint(exercise);
   updateCopyActions();
@@ -327,6 +326,10 @@ function render(data: any) {
   card.hidden = true;
   feedbackPanel.hidden = true; mobileRatings.hidden = true; submit.hidden = false;
   current = data.current;
+  if (!data.finished && assignmentId) {
+    const mode = current?.kind === 'due' ? 'review' : current?.kind === 'new' ? 'new' : (reviewFlow ? 'review' : 'new');
+    localStorage.setItem(`${assignmentKey}.${mode}`, assignmentId);
+  }
   if (data.status === 'ready') void loadOverview();
   if (data.status === 'queued' || data.status === 'running') {
     progress.textContent = 'Przygotowywanie ćwiczeń…';
@@ -375,25 +378,10 @@ function showRating() {
   draft.proposed = result.rating; saveDraft();
   for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = true;
   const answer: any = Object.values(display.answer_keys || {})[0];
-  solution.replaceChildren();
-  let meaningIndex = 0;
-  for (const part of display.prompt) {
-    if (typeof part.text === 'string') solution.append(document.createTextNode(part.text));
-    else {
-      const wrapper = document.createElement('span'); wrapper.className = 'cloze-meaning';
-      const fragment = document.createElement('u');
-      fragment.textContent = answer?.fragments?.[part.gap_id] || '';
-      fragment.tabIndex = 0; fragment.dataset.meaning = '';
-      fragment.addEventListener('keydown', (event) => { if (event.key === 'Escape') wrapper.classList.add('cloze-meaning-dismissed'); });
-      fragment.addEventListener('focus', () => wrapper.classList.remove('cloze-meaning-dismissed'));
-      wrapper.addEventListener('mouseenter', () => wrapper.classList.remove('cloze-meaning-dismissed'));
-      const tooltip = document.createElement('span'); tooltip.className = 'cloze-meaning-tooltip';
-      tooltip.id = `cloze-meaning-${meaningIndex++}`; tooltip.setAttribute('role', 'tooltip');
-      tooltip.textContent = typeof current.meaningPl === 'string' && current.meaningPl.trim() ? current.meaningPl : 'Brak polskiego wyjaśnienia tego znaczenia.';
-      fragment.setAttribute('aria-describedby', tooltip.id);
-      wrapper.append(fragment, tooltip); solution.append(wrapper);
-    }
-  }
+  const expression = display.groups.map((group: any) => answer?.fragments?.[group.id] || '').join(' ');
+  const meaning = typeof current.meaningPl === 'string' && current.meaningPl.trim()
+    ? current.meaningPl.trim() : 'Brak polskiego wyjaśnienia tego znaczenia.';
+  solution.replaceChildren(copyWord, document.createTextNode(`${expression} – ${meaning}`));
   for (const button of [...ratings.querySelectorAll<HTMLButtonElement>('button'), ...mobileRatings.querySelectorAll<HTMLButtonElement>('button')]) {
     const value = Number(button.dataset.rating);
     button.hidden = !!draft.originalIncorrect && value !== 1;
@@ -558,7 +546,7 @@ accents.addEventListener('click', (event) => {
 });
 ratings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
 mobileRatings.addEventListener('click', (event) => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rating]'); if (button) chooseRating(Number(button.dataset.rating)); });
-document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { if (event.target instanceof Element && event.target.closest('[data-meaning], .cloze-copy-icon')) return; event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating], #cloze-mobile-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
+document.addEventListener('keydown', (event) => { if (event.key === 'Enter' && draft?.stage === 'rating' && !pending && !busy) { if (event.target instanceof Element && event.target.closest('.cloze-copy-icon')) return; event.preventDefault(); const focused = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('#cloze-ratings button[data-rating], #cloze-mobile-ratings button[data-rating]') : null; chooseRating(focused ? Number(focused.dataset.rating) : draft.proposed); } });
 retry.addEventListener('click', () => { void sendPending(); });
 discardPending.addEventListener('click', () => {
   if (!pending || busy || !window.confirm('Odrzucić niezapisaną odpowiedź? Tej operacji nie można cofnąć.')) return;
@@ -576,10 +564,7 @@ generationRetry.addEventListener('click', async () => {
 });
 newButton.addEventListener('click', () => {
   if (busy || pending || generationPending) return;
-  waitingForReview = false;
-  assignmentId = null; draft = null; localStorage.removeItem(assignmentKey); localStorage.removeItem(draftKey);
-  if (timer) clearTimeout(timer);
-  exercisePanel.hidden = true; startPanel.hidden = false; setError(''); setStatus('');
+  window.location.href = '/';
 });
 window.setInterval(() => { void refreshOverview(); }, 10 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshOverview(); });
@@ -587,7 +572,6 @@ const startReviewRequested = new URLSearchParams(window.location.search).get('st
 const startNewRequested = new URLSearchParams(window.location.search).get('start') === 'new';
 const resumeRequested = new URLSearchParams(window.location.search).get('resume');
 const optionsRequested = new URLSearchParams(window.location.search).get('view') === 'options';
-if (startReviewRequested) setReviewFlow(true);
 if (startReviewRequested || startNewRequested || resumeRequested) window.history.replaceState(null, '', window.location.pathname);
 if (resumeRequested && assignmentId !== resumeRequested && (!pending || pending.assignmentId === resumeRequested)) {
   assignmentId = resumeRequested; localStorage.setItem(assignmentKey, assignmentId);
@@ -613,35 +597,36 @@ if (optionsRequested) {
     setError('Nie udało się sprawdzić stanu przygotowania ćwiczenia.');
   }).finally(() => setBusy(false));
 }
-if (startNewRequested && !optionsRequested) {
+if ((startNewRequested || startReviewRequested) && !optionsRequested) {
   shortcutPending = true; setBusy(busy);
   void (async () => {
+    const mode = startReviewRequested ? 'review' : 'new';
+    const oldMode = localStorage.getItem(modeKey);
     try {
-    const updated = await loadOverview();
-    if (pending) {
-      if (assignmentId) { await load(); void sendPending(); }
-      return;
-    }
-    if (assignmentId) {
-      startPanel.hidden = true; exercisePanel.hidden = false;
-      const currentAssignment = await load();
-      if (!currentAssignment && assignmentId) return;
-      if (currentAssignment && !currentAssignment.finished) return;
-      assignmentId = null; localStorage.removeItem(assignmentKey);
-    }
-    try {
+      const updated = await loadOverview();
       const today = await request('/api/today');
       if (!today || typeof today !== 'object' || !('activeAssignment' in today)) throw new Error('Niepoprawny stan ćwiczenia.');
       const active = today.activeAssignment;
-      if (active?.id) {
-        assignmentId = active.id; localStorage.setItem(assignmentKey, active.id);
-        startPanel.hidden = true; exercisePanel.hidden = false;
-        await load();
+      const candidates = [...new Set([localStorage.getItem(`${assignmentKey}.${mode}`), assignmentId, active?.id].filter(Boolean))] as string[];
+      for (const id of candidates) {
+        let data: any;
+        try { data = await request(`/api/cloze/assignments/${encodeURIComponent(id)}`); }
+        catch (cause: any) { if (cause.status === 404) continue; throw cause; }
+        if (data.finished) continue;
+        const kind = data.current?.kind || (id === active?.id ? active?.kind : null);
+        const candidateMode = kind === 'due' ? 'review' : kind === 'new' ? 'new' : id === localStorage.getItem(`${assignmentKey}.${mode}`) ? mode : id === assignmentId ? oldMode : null;
+        if (candidateMode !== mode) continue;
+        if (pending && pending.assignmentId !== id) throw new Error('Najpierw ponów zapis oczekującej odpowiedzi z poprzedniego ćwiczenia.');
+        assignmentId = id; localStorage.setItem(assignmentKey, id); setReviewFlow(mode === 'review');
+        render(data); if (pending) void sendPending();
         return;
       }
-      if (updated && availableNew && !pending) { setReviewFlow(false); await startAssignment({ mode: 'new' }); }
-    } catch (cause: any) { setError(`Nie udało się sprawdzić bieżącego ćwiczenia: ${cause.message}`); }
-    } finally { shortcutPending = false; setBusy(busy); }
+      if (pending) throw new Error('Najpierw ponów zapis oczekującej odpowiedzi z poprzedniego ćwiczenia.');
+      assignmentId = null; localStorage.removeItem(assignmentKey); draft = null;
+      setReviewFlow(mode === 'review');
+      if (updated && (mode === 'review' ? availableReview : availableNew)) await startAssignment({ mode });
+    } catch (cause: any) { setError(`Nie udało się rozpocząć nauki: ${cause.message}`); }
+    finally { shortcutPending = false; setBusy(busy); }
   })();
 } else if (assignmentId && !optionsRequested) { startPanel.hidden = true; exercisePanel.hidden = false; void load().then(async (data) => {
   if (pending) void sendPending();
@@ -652,8 +637,5 @@ if (startNewRequested && !optionsRequested) {
   } else if (data?.finished && !pending) { await continueLearning(); }
   else if (resumeRequested) setStatus('Wznowiono ćwiczenie. Niezapisany tekst może nie być dostępny.');
 }); }
-if (!startNewRequested) void loadOverview().then(() => {
-  if (!optionsRequested && startReviewRequested && !assignmentId && !pending && availableReview) void startAssignment({ mode: 'review' });
-  else if (!optionsRequested && startReviewRequested && !assignmentId && !pending && availableNew) void continueLearning();
-});
+if (!startNewRequested && !startReviewRequested) void loadOverview();
 })();

@@ -2,13 +2,10 @@
   const status = document.getElementById('today-status')!;
   const error = document.getElementById('today-error')!;
   const retry = document.getElementById('today-retry') as HTMLButtonElement;
-  const actions = document.getElementById('today-actions')!;
-  const primary = document.getElementById('today-primary') as HTMLAnchorElement;
+  const review = document.getElementById('today-review') as HTMLAnchorElement;
+  const learnNew = document.getElementById('today-new') as HTMLAnchorElement;
   const add = document.getElementById('today-add') as HTMLAnchorElement;
-  const counters = {
-    due: document.getElementById('today-due')!,
-    totalNew: document.getElementById('today-total-new')!,
-  };
+  const blocked = document.getElementById('today-blocked')!;
   let dueTimer: number | undefined;
   let requestNumber = 0;
 
@@ -29,64 +26,56 @@
     const requestId = ++requestNumber;
     if (!background) {
       status.textContent = 'Sprawdzanie stanu nauki…';
-      error.hidden = true; retry.hidden = true; actions.hidden = true;
-      for (const counter of Object.values(counters)) counter.textContent = '—';
+      error.hidden = true; retry.hidden = true; review.hidden = true; learnNew.hidden = true;
+      document.getElementById('today-due')!.textContent = '—';
+      document.getElementById('today-total-new')!.textContent = '—';
     }
     try {
       const overview = await get('/api/today');
       if (![overview.dueCount, overview.newCount].every((n) => Number.isInteger(n) && n >= 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
-      if (overview.totalNewCount !== undefined && (!Number.isInteger(overview.totalNewCount) || overview.totalNewCount < 0)) throw new Error('Otrzymano nieprawidłowe liczniki.');
-      let id = localStorage.getItem('filippo.cloze.assignment');
-      let resumable = false;
-      let staleAssignment = false;
-      if (id) {
-        try {
-          const assignment = await get(`/api/cloze/assignments/${encodeURIComponent(id)}`);
-          resumable = ['queued', 'running', 'failed'].includes(assignment.status) || (assignment.status === 'ready' && !assignment.finished);
-        } catch (cause: any) {
-          if (cause.status === 404) staleAssignment = true; else throw cause;
+      const currentId = localStorage.getItem('filippo.cloze.assignment');
+      const savedMode = localStorage.getItem('filippo.cloze.mode');
+      const saved = { review: localStorage.getItem('filippo.cloze.assignment.review'), new: localStorage.getItem('filippo.cloze.assignment.new') };
+      const ids = [...new Set([saved.review, saved.new, currentId, overview.activeAssignment?.id].filter(Boolean))] as string[];
+      const results = await Promise.all(ids.map(async (id) => {
+        try { return { id, assignment: await get(`/api/cloze/assignments/${encodeURIComponent(id)}`) }; }
+        catch (cause: any) { if (cause.status === 404) return null; throw cause; }
+      }));
+      if (requestId !== requestNumber) return;
+      const resumable = { review: false, new: false };
+      for (const result of results) {
+        if (!result || result.assignment.finished) continue;
+        const { id, assignment } = result;
+        const kind = assignment.current?.kind || (id === overview.activeAssignment?.id ? overview.activeAssignment?.kind : null);
+        const mode = kind === 'due' ? 'review' : kind === 'new' ? 'new' : id === saved.review ? 'review' : id === saved.new ? 'new' : id === currentId ? savedMode : null;
+        if ((mode === 'review' || mode === 'new') && !resumable[mode]) {
+          resumable[mode] = true; localStorage.setItem(`filippo.cloze.assignment.${mode}`, id);
         }
       }
-      if (requestId !== requestNumber) return;
-      const active = overview.activeAssignment;
-      if (active && typeof active.id === 'string') { id = active.id; resumable = true; }
-      const availableReview = overview.dueCount > 0;
-      const availableNew = overview.newCount > 0;
-      let empty = false;
-      if (!resumable && !availableReview && !availableNew && !overview.nextDueAt) {
-        if (!Number.isInteger(overview.vocabularyCount) || overview.vocabularyCount < 0) throw new Error('Otrzymano nieprawidłową liczbę znaczeń.');
-        empty = overview.vocabularyCount === 0;
-      }
-      counters.due.textContent = String(overview.dueCount);
-      counters.totalNew.textContent = overview.totalNewCount === undefined ? '—' : String(overview.totalNewCount);
+      document.getElementById('today-due')!.textContent = String(overview.dueCount);
+      document.getElementById('today-total-new')!.textContent = String(overview.newCount);
+      review.hidden = overview.dueCount === 0 && !resumable.review;
+      learnNew.hidden = overview.newCount === 0 && !resumable.new;
+      const empty = review.hidden && learnNew.hidden && overview.vocabularyCount === 0;
+      add.hidden = !empty;
+      blocked.hidden = !review.hidden || !learnNew.hidden || !overview.blockedCount;
+      status.textContent = empty ? 'Dodaj pierwsze słowa i wyrażenia, aby rozpocząć naukę.' : review.hidden && learnNew.hidden ? (overview.blockedCount ? 'Brak dostępnych ćwiczeń do nauki.' : 'Na teraz wszystko gotowe.') : '';
+      if (overview.nextDueAt) status.textContent += ` Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.`;
       if (overview.daily) {
         const daily = overview.daily;
         document.getElementById('today-daily-progress')!.textContent = `${daily.completed} / ${daily.total}`;
+        const bar = document.getElementById('today-daily-bar') as HTMLProgressElement;
+        bar.max = Math.max(1, daily.total); bar.value = daily.completed;
         document.getElementById('today-streak')!.textContent = `${daily.currentStreak} / ${daily.longestStreak}`;
         document.getElementById('daily-history-note')!.textContent = daily.historyIncomplete ? 'Brakuje danych z części dni, więc serie mogą być niepełne.' : '';
         document.getElementById('daily-plan-note')!.textContent = daily.target > daily.total
           ? `W dzisiejszej paczce jest ${daily.total} z zaplanowanych ${daily.target} nowych znaczeń.${daily.total ? ' Wykonanie całej paczki zalicza dzień do serii.' : ' Dzień bez dostępnych znaczeń nie przerywa serii.'}` : '';
       }
-      primary.hidden = !resumable && !availableReview && !availableNew;
-      primary.textContent = resumable ? 'Kontynuuj naukę' : availableReview ? 'Powtórz teraz' : 'Ucz się nowych';
-      primary.href = resumable && id ? `/cloze.html?resume=${encodeURIComponent(id)}` : availableReview ? '/cloze.html?start=review' : '/cloze.html?start=new';
-      add.hidden = !empty;
-      if (resumable) status.textContent = 'Możesz kontynuować naukę.';
-      else if (availableReview) status.textContent = 'Czekają na Ciebie powtórki.';
-      else if (availableNew) status.textContent = 'Możesz rozpocząć naukę nowych znaczeń.';
-      else if (empty) status.textContent = 'Dodaj pierwsze słowa i wyrażenia, aby rozpocząć naukę.';
-      else status.textContent = 'Na teraz wszystko gotowe.';
-      if (overview.nextDueAt) status.textContent += ` Następna powtórka: ${new Date(overview.nextDueAt).toLocaleString('pl-PL')}.`;
-      if (staleAssignment) status.textContent += ' Poprzednie ćwiczenie nie jest już dostępne.';
       error.hidden = true; retry.hidden = true;
-      actions.hidden = false;
       if (dueTimer !== undefined) window.clearTimeout(dueTimer);
       dueTimer = undefined;
       const dueTime = overview.nextDueAt ? new Date(overview.nextDueAt).getTime() : NaN;
-      if (Number.isFinite(dueTime) && dueTime > Date.now()) {
-        const delay = Math.min(2147483647, Math.max(1000, dueTime - Date.now()));
-        dueTimer = window.setTimeout(() => { dueTimer = undefined; void load(true); }, delay);
-      }
+      if (Number.isFinite(dueTime) && dueTime > Date.now()) dueTimer = window.setTimeout(() => { dueTimer = undefined; void load(true); }, Math.min(2147483647, Math.max(1000, dueTime - Date.now())));
     } catch (cause: any) {
       if (requestId !== requestNumber) return;
       if (!background) status.textContent = 'Nie udało się sprawdzić stanu nauki.';
@@ -94,7 +83,6 @@
       error.hidden = false; retry.hidden = false;
     }
   }
-
   retry.addEventListener('click', () => { void load(); });
   window.setInterval(() => { void load(true); }, 10 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });

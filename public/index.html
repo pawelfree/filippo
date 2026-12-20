@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="/icons/filippo-180.png" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Filippo · Dzisiaj</title>
+    <title>Filippo · Nauka</title>
     <link rel="stylesheet" href="/assets/govuk.css" />
     <link rel="stylesheet" href="/assets/styles.css" />
     <link rel="stylesheet" href="/assets/lexical-senses.css" />
@@ -20,32 +20,33 @@
     <header class="topbar">
       <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ nauka włoskiego</small></span></div>
       <nav class="page-nav" aria-label="Nawigacja główna">
-        <a class="current" href="/" aria-current="page">Dzisiaj</a>
-        <a href="/cloze.html">Nauka</a>
+        <a class="current" href="/" aria-current="page">Nauka</a>
         <details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details>
         <details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details>
       <details class="lexical-menu" name="main-navigation"><summary>Administracja</summary><div class="lexical-menu-items"><a href="/cloze-generation.html?view=reports">Raporty</a><a href="/cloze-generation.html?view=settings">Ustawienia</a></div></details></nav>
     </header>
     <main class="shell lexical-shell today-shell">
-      <section class="intro"><div><p class="eyebrow">Twoja nauka</p><h1>Co robimy <em>dzisiaj?</em></h1><p>Wracaj do słów i wyrażeń, które chcesz zapamiętać.</p></div></section>
+      <section class="intro"><div><h1>Nauka</h1></div></section>
       <div id="today-error" class="error" role="alert" hidden></div>
       <section class="lexical-panel" aria-labelledby="today-heading">
-        <div class="section-heading"><span>Plan na dziś</span><h2 id="today-heading">Twoja nauka</h2></div>
+        <h2 id="today-heading" class="govuk-heading-m">Wybierz naukę</h2>
         <p id="today-status" role="status" aria-live="polite">Sprawdzanie stanu nauki…</p>
-        <div class="today-counts" aria-label="Stan nauki">
-          <div class="today-count"><strong id="today-due">—</strong><span>Do powtórki</span></div>
-          <div class="today-count"><strong id="today-total-new">—</strong><span>Wszystkie dostępne nowe znaczenia</span></div>
-          <div class="today-count"><strong id="today-daily-progress">—</strong><span>Dzisiejsza paczka</span></div>
-          <div class="today-count"><strong id="today-streak">—</strong><span>Seria dni: obecna / najdłuższa</span></div>
+        <div class="today-counts" aria-label="Dostępna nauka">
+          <div class="today-count"><h3>Powtórki</h3><strong id="today-due">—</strong><span>do powtórki</span><a id="today-review" class="govuk-button" href="/cloze.html?start=review" hidden>Powtórz teraz</a></div>
+          <div class="today-count"><h3>Nowe znaczenia</h3><strong id="today-total-new">—</strong><span>dostępnych do nauki</span><a id="today-new" class="govuk-button" href="/cloze.html?start=new" hidden>Ucz się nowych</a></div>
         </div>
+        <p id="today-blocked" class="govuk-body" hidden>Nie ma dostępnych ćwiczeń dla części znaczeń. <a href="/cloze-generation.html?view=reports#exercise-availability">Zobacz raport</a>.</p>
+        <a id="today-add" href="/lexical-senses.html" hidden>Dodaj słowa i wyrażenia</a>
+        <button id="today-retry" class="govuk-button govuk-button--secondary" type="button" hidden>Spróbuj ponownie</button>
+      </section>
+      <section class="lexical-panel" aria-labelledby="daily-heading">
+        <h2 id="daily-heading" class="govuk-heading-m">Dzisiejsza paczka</h2>
+        <p class="govuk-body"><strong id="today-daily-progress">—</strong> nowych znaczeń</p>
+        <progress id="today-daily-bar" value="0" max="1" aria-label="Postęp dzisiejszej paczki"></progress>
+        <p class="govuk-body">Seria dni: <strong id="today-streak">—</strong> (obecna / najdłuższa)</p>
         <p id="daily-plan-note" class="govuk-body" role="status" aria-live="polite"></p>
         <p id="daily-history-note" class="govuk-body" role="status" aria-live="polite"></p>
-        <p class="govuk-hint">Serie liczymy od wprowadzenia dziennych paczek.</p>
-        <div id="today-actions" class="today-actions" hidden>
-          <a id="today-primary" class="govuk-button" href="/cloze.html" hidden></a>
-          <a id="today-add" href="/lexical-senses.html" hidden>Dodaj słowa i wyrażenia</a>
-        </div>
-        <button id="today-retry" class="govuk-button govuk-button--secondary" type="button" hidden>Spróbuj ponownie</button>
+        <p class="govuk-hint">Serie liczymy od wprowadzenia dziennych paczek. Po ukończeniu paczki możesz uczyć się dalej.</p>
       </section>
     </main>
   </body>

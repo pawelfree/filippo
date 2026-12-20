@@ -29,3 +29,5 @@ Brak.
 Powiązany przebieg: [log](../../runs/2026-12-20-kopiowanie-odpowiedzi-cloze.md).
 
 Doprecyzowanie z 2026-12-20: [zastąpiono przyciski tekstowe ikonkami](../../runs/2026-12-20-ikonki-kopiowania-cloze.md).
+
+Doprecyzowanie z 2026-12-21: przed oceną ikona kopiowania wyrażenia jest pod zdaniem, a po odpowiedzi przed wyrażeniem i polskim objaśnieniem; obie ikony zmniejszono. [Przebieg](../../runs/2026-12-21-wyrazenie-i-kopiowanie-cloze.md).

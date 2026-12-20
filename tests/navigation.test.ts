@@ -12,7 +12,7 @@ test('opening another navigation menu closes the previous one; Escape and outsid
     dom.window.eval(script);
     const menus = [...dom.window.document.querySelectorAll<HTMLDetailsElement>('.page-nav details.lexical-menu')];
     assert.equal(menus.length, 3);
-    const learning = dom.window.document.querySelector<HTMLAnchorElement>('.page-nav > a[href="/cloze.html"]')!;
+    const learning = dom.window.document.querySelector<HTMLAnchorElement>('.page-nav > a[href="/"]')!;
     assert.equal(learning.textContent, 'Nauka');
     const summaries = menus.map((menu) => menu.querySelector('summary')!);
     summaries[0].click(); summaries[1].click();
@@ -31,7 +31,7 @@ test('every page with the shared navigation loads its behavior', async () => {
     const html = await readFile(join('public', file), 'utf8');
     if (html.includes('class="page-nav"')) {
       assert.match(html, /src="\/assets\/navigation\.js"/, file);
-      assert.match(html, /<a href="\/cloze\.html"[^>]*>Nauka<\/a>/, file);
+      assert.match(html, /<a [^>]*href="\/"[^>]*>Nauka<\/a>/, file);
       assert.doesNotMatch(html, /<summary[^>]*>Nauka<\/summary>/, file);
     }
   }

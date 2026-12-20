@@ -21,7 +21,7 @@
   <body>
     <header class="topbar">
       <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ nauka cloze</small></span></div>
-      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Dzisiaj</a><a href="/cloze.html" class="current" aria-current="page">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Administracja</summary><div class="lexical-menu-items"><a href="/cloze-generation.html?view=reports">Raporty</a><a href="/cloze-generation.html?view=settings">Ustawienia</a></div></details></nav>
+      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/" class="current" aria-current="page">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Administracja</summary><div class="lexical-menu-items"><a href="/cloze-generation.html?view=reports">Raporty</a><a href="/cloze-generation.html?view=settings">Ustawienia</a></div></details></nav>
     </header>
     <main class="shell lexical-shell">
       <section class="intro"><div><p class="eyebrow">Włoskie słownictwo</p><h1 id="cloze-page-title">Nauka <em>cloze</em></h1><p id="cloze-page-description">Uzupełnij luki na podstawie polskiego zdania. Znaczenia do nauki wybiera kolejka FSRS.</p></div></section>
@@ -29,8 +29,9 @@
       <div id="cloze-error" class="error" role="alert" hidden></div>
       <button id="cloze-discard-pending" class="secondary" type="button" hidden>Odrzuć oczekującą odpowiedź</button>
       <section id="cloze-start" class="lexical-panel">
-        <div class="section-heading"><span>Przegląd</span><h2 id="cloze-start-heading">Dziś do nauki</h2></div>
-        <div class="study-counters" aria-live="polite">
+        <div class="section-heading"><h2 id="cloze-start-heading">Nauka</h2></div>
+        <p><a href="/">Wróć do nauki</a></p>
+        <div hidden><div class="study-counters" aria-live="polite">
           <div class="study-counter"><strong id="cloze-overview-due">—</strong><span>Zaplanowane powtórki FSRS</span></div>
           <div class="study-counter"><strong id="cloze-overview-new">—</strong><span>Nowe znaczenia</span></div>
         </div>
@@ -38,7 +39,7 @@
           <button id="cloze-review-start" type="button" disabled>Powtórz teraz</button>
           <button id="cloze-start-submit" type="submit" disabled>Rozpocznij nowe</button>
         </form>
-        <p id="cloze-overview-note" class="hint"></p>
+        <p id="cloze-overview-note" class="hint"></p></div>
       </section>
       <section id="cloze-exercise-panel" class="lexical-panel" hidden>
         <div class="section-heading"><span>Nauka cloze</span><h2 id="cloze-progress">Przygotowywanie…</h2></div>
@@ -62,7 +63,7 @@
             <button id="cloze-confirm-review-no" class="secondary" type="button">Nie, kontynuuj nowe</button>
           </div>
         </section>
-        <p id="cloze-return" hidden><a href="/">Wróć do Dzisiaj</a></p>
+        <p id="cloze-return" hidden><a href="/">Wróć do nauki</a></p>
         <div id="cloze-failures" class="cloze-failures" hidden></div>
         <article id="cloze-card" class="cloze-card" hidden>
           <div id="cloze-mobile-ratings" class="cloze-mobile-ratings" aria-label="Wybierz ocenę" hidden>
@@ -102,14 +103,14 @@
             <button id="cloze-submit" type="submit">Gotowe</button>
           </form>
           <div id="cloze-feedback" class="cloze-feedback" role="status" aria-live="polite" hidden>
-            <p class="cloze-label">Prawidłowe zdanie</p>
+            <p class="cloze-label">Wyrażenie i znaczenie</p>
             <p id="cloze-solution" class="cloze-solution"></p>
             <div id="cloze-ratings" class="cloze-ratings" aria-label="Wybierz ocenę">
               <button type="button" data-rating="1">Again</button><button type="button" data-rating="2">Hard</button><button type="button" data-rating="3">Good</button><button type="button" data-rating="4">Easy</button>
             </div>
           </div>
         </article>
-        <div class="actions"><button id="cloze-new" class="secondary" type="button">Wróć do wyboru</button><button id="cloze-generation-retry" type="button" hidden>Ponów brakujące ćwiczenia</button><button id="cloze-retry" class="secondary" type="button" hidden>Ponów zapis odpowiedzi</button></div>
+        <div class="actions"><button id="cloze-new" class="secondary" type="button">Wróć do nauki</button><button id="cloze-generation-retry" type="button" hidden>Ponów brakujące ćwiczenia</button><button id="cloze-retry" class="secondary" type="button" hidden>Ponów zapis odpowiedzi</button></div>
       </section>
     </main>
   </body>

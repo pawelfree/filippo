@@ -21,6 +21,8 @@ Updated: 2026-12-15 — poprawna odpowiedź z proponowaną oceną Easy jest auto
 
 Updated: 2026-12-18 — zmniejszono odstępy ramek w mobilnym aktywnym ćwiczeniu; kontrola wizualna pozostaje otwarta. Zobacz [run](../runs/2026-12-18-mobilne-odstepy-cloze.md).
 
+Updated: 2026-12-21 — po odpowiedzi pokazuje się samo poprawne wyrażenie i polskie objaśnienie zamiast całego zdania; ikona kopiowania wyrażenia znajduje się przed nim. [Przebieg](../runs/2026-12-21-wyrazenie-i-kopiowanie-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.

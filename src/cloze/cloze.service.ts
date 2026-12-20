@@ -83,7 +83,7 @@ export class ClozeService implements ClozeAssignmentPort {
       if (this.superseded(row, reviews)) continue;
       const resolved = await this.get(row.id);
       if (resolved.finished) continue;
-      return { id: row.id, status: resolved.status, updatedAt: row.updatedAt };
+      return { id: row.id, status: resolved.status, kind: row.kind, updatedAt: row.updatedAt };
     }
     return null;
   }

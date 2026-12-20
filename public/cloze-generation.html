@@ -29,7 +29,7 @@
   <body>
     <header class="topbar">
       <div class="brand"><span class="brand-mark">F</span><span>filippo <small>/ administracja nauką</small></span></div>
-      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Dzisiaj</a><a href="/cloze.html">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><details class="lexical-menu" name="main-navigation"><summary class="current">Administracja</summary><div class="lexical-menu-items"><a href="/cloze-generation.html?view=reports">Raporty</a><a href="/cloze-generation.html?view=settings">Ustawienia</a></div></details></nav>
+      <nav class="page-nav" aria-label="Nawigacja główna"><a href="/">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><details class="lexical-menu" name="main-navigation"><summary class="current">Administracja</summary><div class="lexical-menu-items"><a href="/cloze-generation.html?view=reports">Raporty</a><a href="/cloze-generation.html?view=settings">Ustawienia</a></div></details></nav>
     </header>
     <main class="shell lexical-shell">
       <section class="intro"><div><p class="eyebrow">Ustawienia</p><h1>Administracja <em>nauką</em></h1><p>Sprawdzaj zadania i zarządzaj nauką w jednym miejscu.</p></div></section>
@@ -43,6 +43,11 @@
           <article class="admin-overview-card"><h3><a href="/cloze-generation.html?view=settings#verification-heading">Weryfikacja ćwiczeń</a></h3><p id="admin-overview-verification" role="status" aria-live="polite">Wczytywanie…</p></article>
         </div>
         <p class="admin-overview-scope">Przegląd obejmuje ostatnie 20 zadań znaczeń i ćwiczeń, do 100 zadań zdjęć oraz ostatnią automatyczną weryfikację.</p>
+      </section>
+      <section data-admin-view="reports" id="exercise-availability" class="lexical-panel" aria-labelledby="exercise-availability-heading">
+        <div class="section-heading"><span>Nauka</span><h2 id="exercise-availability-heading">Dostępność ćwiczeń</h2></div>
+        <p id="exercise-availability-status" class="govuk-body" role="status" aria-live="polite">Wczytywanie…</p>
+        <button id="exercise-availability-refresh" type="button">Odśwież stan</button>
       </section>
       <section data-admin-view="reports" id="lexical-history" class="lexical-panel" aria-labelledby="lexical-history-heading">
         <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>

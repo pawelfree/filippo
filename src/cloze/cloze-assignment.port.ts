@@ -8,7 +8,7 @@ export interface ClozeView {
 export interface ClozeAnswerInput { eventId?: unknown; responses?: unknown; rating?: unknown; mistakeCount?: unknown; advance?: unknown; advanceMode?: unknown }
 export interface ClozeAssignmentPort {
   create(mode?: unknown): Promise<ClozeView>;
-  active(): Promise<{ id: string; status: string; updatedAt: Date } | null>;
+  active(): Promise<{ id: string; status: string; kind?: string; updatedAt: Date } | null>;
   get(id: string): Promise<ClozeView>;
   retry(id: string): Promise<ClozeView>;
   generationJobs(): Promise<unknown[]>;

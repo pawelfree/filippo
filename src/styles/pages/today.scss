@@ -23,11 +23,22 @@
   font-size: map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
   line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
 }
+.today-count h3 {
+  @include govuk.govuk-font($size: 19, $weight: bold);
+  margin: 0 0 govuk.govuk-spacing(3);
+}
+.today-count .govuk-button {
+  margin: govuk.govuk-spacing(4) 0 0;
+}
 .today-count span {
   display: block;
   margin-top: govuk.govuk-spacing(1);
   color: theme.colour("accent");
   font-size: map.get(govuk.$govuk-typography-scale, 16, null, font-size);
+}
+#today-daily-bar {
+  width: 100%;
+  accent-color: theme.colour("link");
 }
 .today-actions {
   display: flex;

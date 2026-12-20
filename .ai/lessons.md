@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Wspólny ekran nauki musi rozróżniać przydziały powtórek i nowych znaczeń: ostatni aktywny przydział może należeć do innego rodzaju niż wybrany. Zachowuj szkice po identyfikatorze i wznawiaj zgodny rodzaj; niezapisanej oceny nie wysyłaj pod innym identyfikatorem. Zobacz [wspólny ekran](runs/2026-12-21-wspolny-ekran-nauki.md).
+
 - Ekran cloze może automatycznie przejść do następnego ćwiczenia po poprawnej odpowiedzi, a tekst rozwiązania zawiera ukryte podpowiedzi. Funkcje kopiowania udostępniaj przed zatwierdzeniem i składaj tekst ze zdania oraz luk zamiast pobierać tekst całego elementu rozwiązania; zobacz [kopiowanie w nauce](runs/2026-12-20-kopiowanie-odpowiedzi-cloze.md).
 
 - Dzienna paczka jest celem, a nie limitem nauki. Licznik i przycisk nauki muszą uwzględniać całą dostępną pulę zweryfikowanych znaczeń; kolejka daje pierwszeństwo paczce, ale pozwala uczyć się dalej. Sprawdzaj również puste pule i serię po wykonaniu dodatkowych znaczeń; zobacz [poprawkę](runs/2026-12-20-nauka-po-dziennym-celu.md).

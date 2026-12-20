@@ -21,114 +21,43 @@ function makeScreen(overview: unknown, options: { session?: unknown; assignmentI
   return dom;
 }
 
-test('today displays the total new meanings, daily progress and combined streak', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 2, totalNewCount: 83, nextDueAt: null, daily: { completed: 3, total: 5, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8, historyIncomplete: true } });
+test('learning home shows independent actions and daily progress', async () => {
+  const dom = makeScreen({ dueCount: 2, newCount: 4, totalNewCount: 4, daily: { completed: 3, total: 5, target: 5, currentStreak: 2, longestStreak: 8 } }, { total: 10 });
   try {
-    await tick();
-    const doc = dom.window.document;
+    await tick(); const doc = dom.window.document;
+    assert.equal(doc.getElementById('today-due')!.textContent, '2');
+    assert.equal(doc.getElementById('today-total-new')!.textContent, '4');
     assert.equal(doc.getElementById('today-daily-progress')!.textContent, '3 / 5');
-    assert.equal(doc.getElementById('today-total-new')!.textContent, '83');
-    assert.equal(doc.getElementById('today-total-new')!.nextElementSibling!.textContent, 'Wszystkie dostępne nowe znaczenia');
+    assert.equal((doc.getElementById('today-daily-bar') as HTMLProgressElement).value, 3);
     assert.equal(doc.getElementById('today-streak')!.textContent, '2 / 8');
-    assert.equal(doc.getElementById('today-daily-target'), null);
-    assert.equal(doc.getElementById('today-new'), null);
-    assert.equal(doc.getElementById('today-longest-streak'), null);
-    assert.equal(doc.querySelectorAll('.today-count').length, 4);
-    assert.match(doc.getElementById('daily-plan-note')!.textContent!, /5 z zaplanowanych 30/);
-    assert.match(doc.getElementById('daily-plan-note')!.textContent!, /zalicza dzień do serii/);
-    assert.match(doc.getElementById('daily-history-note')!.textContent!, /Brakuje danych/);
-    assert.equal(doc.getElementById('daily-plan-form'), null);
+    assert.equal(doc.getElementById('today-review')!.hidden, false);
+    assert.equal(doc.getElementById('today-new')!.hidden, false);
+    assert.equal(doc.getElementById('today-blocked')!.hidden, true);
   } finally { dom.window.close(); }
 });
 
-test('today explains that a day without available meanings does not break the streak', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 0, totalNewCount: 0, nextDueAt: null, daily: { completed: 0, total: 0, target: 30, dailyLimit: 30, currentStreak: 2, longestStreak: 8 } }, { total: 4 });
-  try { await tick(); assert.match(dom.window.document.getElementById('daily-plan-note')!.textContent!, /nie przerywa serii/); assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '0'); assert.equal(dom.window.document.getElementById('today-primary')!.hidden, true); }
-  finally { dom.window.close(); }
+test('learning after a completed daily package remains available', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 4, daily: { completed: 5, total: 5, target: 5, currentStreak: 2, longestStreak: 8 } }, { total: 9 });
+  try { await tick(); assert.equal(dom.window.document.getElementById('today-new')!.hidden, false); } finally { dom.window.close(); }
 });
 
-test('a finished daily package allows learning more available meanings', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 4, totalNewCount: 4, nextDueAt: null, daily: { completed: 5, total: 5, target: 5, currentStreak: 2, longestStreak: 8 } }, { total: 9 });
-  try { await tick(); assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '4'); assert.equal(dom.window.document.getElementById('today-primary')!.hidden, false); assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Ucz się nowych'); }
-  finally { dom.window.close(); }
-});
-
-test('a server without the total count does not present the daily count as the total', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 3, nextDueAt: null }, { total: 10 });
-  try { await tick(); assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '—'); assert.equal(dom.window.document.getElementById('today-primary')!.hidden, false); }
-  finally { dom.window.close(); }
-});
-
-test('today offers continuation before due reviews and new material', async () => {
-  const dom = makeScreen({ dueCount: 2, newCount: 4, totalNewCount: 42, nextDueAt: null }, { assignmentId: 'session', session: { status: 'ready', finished: false } });
-  try {
-    await tick();
-    assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
-    assert.equal(dom.window.document.getElementById('today-due')!.textContent, '2');
-
-    assert.equal(dom.window.document.getElementById('today-total-new')!.textContent, '42');
-    assert.equal(dom.window.document.querySelectorAll('#today-actions a:not([hidden])').length, 1);
-    assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /resume=session/);
-  } finally { dom.window.close(); }
-});
-
-test('today explains an outdated server that returns HTML instead of API data', async () => {
-  const dom = makeScreen({}, { htmlResponse: true });
-  try {
-    await tick();
-    assert.match(dom.window.document.getElementById('today-error')!.textContent!, /uruchom ponownie serwer/i);
-    assert.doesNotMatch(dom.window.document.getElementById('today-error')!.textContent!, /pattern/i);
-    assert.equal(dom.window.document.getElementById('today-due')!.textContent, '—');
-  } finally { dom.window.close(); }
-});
-
-test('today offers a server session after local state is lost', async () => {
-  const dom = makeScreen({ dueCount: 1, newCount: 0 }, { active: { id: 'server-session', status: 'ready' } });
-  try {
-    await tick();
-    assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Kontynuuj naukę');
-    assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /resume=server-session/);
-  } finally { dom.window.close(); }
-});
-
-test('today distinguishes reviews, new material, empty vocabulary and a future review', async () => {
-  for (const [overview, options, expected, addVisible] of [
-    [{ dueCount: 1, newCount: 3, nextDueAt: null }, {}, 'Powtórz teraz', false],
-    [{ dueCount: 0, newCount: 3, nextDueAt: null }, {}, 'Ucz się nowych', false],
-    [{ dueCount: 0, newCount: 0, nextDueAt: null }, { total: 0 }, '', true],
-    [{ dueCount: 0, newCount: 0, nextDueAt: '2026-12-10T12:00:00.000Z' }, {}, '', false],
-  ] as const) {
-    const dom = makeScreen(overview, options);
-    try {
-      await tick();
-      assert.equal(dom.window.document.getElementById('today-primary')!.hidden, !expected);
-      if (expected) assert.equal(dom.window.document.getElementById('today-primary')!.textContent, expected);
-      if (expected === 'Powtórz teraz') assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /start=review/);
-      if (expected === 'Ucz się nowych') assert.match((dom.window.document.getElementById('today-primary') as HTMLAnchorElement).href, /start=new/);
-      assert.equal(dom.window.document.getElementById('today-add')!.hidden, !addVisible);
-      if (overview.nextDueAt) assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Następna powtórka/);
-    } finally { dom.window.close(); }
+test('blocked exercises are explained only when neither mode is available', async () => {
+  for (const available of [0, 1]) {
+    const dom = makeScreen({ dueCount: available, newCount: 0, blockedCount: 6 }, { total: 6 });
+    try { await tick(); assert.equal(dom.window.document.getElementById('today-blocked')!.hidden, !!available); } finally { dom.window.close(); }
   }
 });
 
-test('today displays an error instead of empty counters and supports retry', async () => {
-  const dom = makeScreen({}, { failOverview: true });
-  try {
-    await tick();
-    assert.equal(dom.window.document.getElementById('today-error')!.hidden, false);
-    assert.equal(dom.window.document.getElementById('today-retry')!.hidden, false);
-    assert.equal(dom.window.document.getElementById('today-due')!.textContent, '—');
-  } finally { dom.window.close(); }
+test('active exercise keeps its own action available even when its counter is zero', async () => {
+  const dom = makeScreen({ dueCount: 0, newCount: 1 }, { assignmentId: 'old', session: { status: 'ready', finished: false, current: { kind: 'due' } }, total: 2 });
+  try { await tick(); assert.equal(dom.window.document.getElementById('today-review')!.hidden, false); assert.equal(dom.window.document.getElementById('today-new')!.hidden, false); assert.equal(dom.window.localStorage.getItem('filippo.cloze.assignment.review'), 'old'); } finally { dom.window.close(); }
 });
 
-test('today shows the next review time even when new meanings are available', async () => {
-  const dom = makeScreen({ dueCount: 0, newCount: 13, nextDueAt: '2026-12-10T12:42:00.000Z' }, { total: 63 });
-  try {
-    await tick();
-    assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Możesz rozpocząć naukę nowych znaczeń/);
-    assert.match(dom.window.document.getElementById('today-status')!.textContent!, /Następna powtórka/);
-    assert.equal(dom.window.document.getElementById('today-primary')!.textContent, 'Ucz się nowych');
-  } finally { dom.window.close(); }
+test('empty vocabulary and server errors are distinct', async () => {
+  const empty = makeScreen({ dueCount: 0, newCount: 0 }, { total: 0 });
+  const error = makeScreen({}, { failOverview: true });
+  const old = makeScreen({}, { htmlResponse: true });
+  try { await tick(); assert.equal(empty.window.document.getElementById('today-add')!.hidden, false); assert.equal(error.window.document.getElementById('today-error')!.hidden, false); assert.match(old.window.document.getElementById('today-error')!.textContent!, /uruchom ponownie serwer/i); } finally { empty.window.close(); error.window.close(); old.window.close(); }
 });
 
 test('today refreshes at the due time, every ten minutes and when the tab becomes visible', async () => {
@@ -147,7 +76,7 @@ test('today refreshes at the due time, every ten minutes and when the tab become
     assert.ok(scheduled);
     due = true; scheduled!(); await tick();
     assert.equal(window.document.getElementById('today-due')!.textContent, '1');
-    assert.equal(window.document.getElementById('today-primary')!.textContent, 'Powtórz teraz');
+    assert.equal(window.document.getElementById('today-review')!.hidden, false);
     const previous = calls; periodic!(); await tick();
     assert.equal(calls, previous + 1);
     Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'visible' });

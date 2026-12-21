@@ -104,6 +104,8 @@ test('generation call validates a four-slot batch with Polish sentences', async 
     const result = await service.generate([id]);
     assert.equal(result.results[0].slots.length, 4);
     assert.match(request.instructions, /sentence_pl/);
+    assert.match(request.instructions, /different tenses or moods of the practiced verb itself across its four exercises/);
+    assert.match(request.instructions, /Repeating a tense or mood is allowed when alternatives are unsuitable/);
     assert.equal(request.text.format.type, 'json_schema');
     assert.equal(request.text.format.strict, true);
     assert.equal(request.text.format.schema.additionalProperties, false);

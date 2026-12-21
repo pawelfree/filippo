@@ -271,7 +271,7 @@
   }
   .cloze-mobile-ratings:not([hidden]) {
     position:sticky;
-    top:0;
+    top:var(--topbar-height, #{govuk.govuk-spacing(9)});
     z-index:3;
     display:flex;
     flex-wrap:wrap;

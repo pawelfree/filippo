@@ -1,4 +1,11 @@
 (() => {
+  const topbar = document.querySelector<HTMLElement>('.topbar');
+  if (topbar) {
+    const updateTopbarHeight = () => document.documentElement.style.setProperty('--topbar-height', `${topbar.getBoundingClientRect().height}px`);
+    updateTopbarHeight();
+    window.addEventListener('resize', updateTopbarHeight);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateTopbarHeight).observe(topbar);
+  }
   for (const nav of document.querySelectorAll<HTMLElement>('.page-nav')) {
     const menus = Array.from(nav.querySelectorAll<HTMLDetailsElement>('details.lexical-menu'));
     const toggle = document.createElement('button');

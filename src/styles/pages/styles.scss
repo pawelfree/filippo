@@ -23,6 +23,9 @@ button {
   cursor:pointer
 }
 .topbar {
+  position:sticky;
+  top:0;
+  z-index:10;
   height:govuk.govuk-spacing(9);
   border-bottom:govuk.$govuk-border-width-form-element solid theme.colour("border");
   background:theme.colour("surface");
@@ -599,6 +602,17 @@ h1 em {
     display:flex;
     flex-direction:column;
     align-items:stretch;
+  }
+  .page-nav.mobile-nav-ready {
+    position:absolute;
+    top:100%;
+    left:0;
+    right:0;
+    max-height:calc(100dvh - var(--topbar-height, #{govuk.govuk-spacing(9)}));
+    overflow-y:auto;
+    background:theme.colour("surface");
+    border-bottom:govuk.$govuk-border-width-form-element solid theme.colour("border");
+    padding:govuk.govuk-spacing(2);
   }
   .page-nav.mobile-nav-ready > a,
   .page-nav.mobile-nav-ready > .lexical-menu > summary {

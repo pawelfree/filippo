@@ -4,6 +4,7 @@ Status: active
 Created: 2026-12-09
 
 Updated: 2026-12-21 — układ dwóch ekranów i pojedynczej głównej akcji zastąpiono [wspólnym ekranem nauki](implemented/2026-12-21-wspolny-ekran-nauki.md).
+Updated: 2026-12-21 — pasek pozostaje widoczny przy przewijaniu, a menu rozwija się nad treścią; podgląd w przeglądarce oczekuje na dostępność hosta. Zobacz [przebieg](../runs/2026-12-21-staly-pasek-menu.md).
 
 ## Problem
 

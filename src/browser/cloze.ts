@@ -21,13 +21,6 @@ const newButton = document.getElementById('cloze-new') as HTMLButtonElement;
 const generationRetry = document.getElementById('cloze-generation-retry') as HTMLButtonElement;
 const retry = document.getElementById('cloze-retry') as HTMLButtonElement;
 const completion = document.getElementById('cloze-completion')!;
-const confirmNew = document.getElementById('cloze-confirm-new')!;
-const confirmNewYes = document.getElementById('cloze-confirm-new-yes') as HTMLButtonElement;
-const confirmNewNo = document.getElementById('cloze-confirm-new-no') as HTMLButtonElement;
-const confirmReview = document.getElementById('cloze-confirm-review')!;
-const confirmReviewYes = document.getElementById('cloze-confirm-review-yes') as HTMLButtonElement;
-const confirmReviewNo = document.getElementById('cloze-confirm-review-no') as HTMLButtonElement;
-const returnHome = document.getElementById('cloze-return')!;
 const discardPending = document.getElementById('cloze-discard-pending') as HTMLButtonElement;
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
@@ -39,11 +32,8 @@ const mobileRatings = document.getElementById('cloze-mobile-ratings')!;
 const assignmentKey = 'filippo.cloze.assignment';
 const reviewFlowKey = 'filippo.cloze.review-flow';
 const modeKey = 'filippo.cloze.mode';
-const declinedReviewKey = 'filippo.cloze.declined-review';
 let reviewFlow = (localStorage.getItem(modeKey) || (localStorage.getItem(reviewFlowKey) === 'true' ? 'review' : 'new')) === 'review';
-let declinedReview = localStorage.getItem(declinedReviewKey) === 'true';
 function setReviewFlow(value: boolean) { reviewFlow = value; localStorage.setItem(modeKey, value ? 'review' : 'new'); localStorage.removeItem(reviewFlowKey); }
-function setDeclinedReview(value: boolean) { declinedReview = value; if (value) localStorage.setItem(declinedReviewKey, 'true'); else localStorage.removeItem(declinedReviewKey); }
 const pendingKey = 'filippo.cloze.pending';
 const draftKey = 'filippo.cloze.draft';
 let draft: any = null;
@@ -59,7 +49,6 @@ let shortcutPending = false;
 let timer: number | undefined;
 let overviewTimer: number | undefined;
 let refreshingOverview = false;
-let waitingForReview = false;
 let current: any = null;
 let lastGap: HTMLInputElement | null = null;
 let overviewRequest = 0;
@@ -71,8 +60,7 @@ let copyVersion = 0;
 function updateCopyActions() {
   copyVersion++;
   copyStatus.textContent = '';
-  const inputs = [...prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')];
-  copyWord.hidden = copySentence.hidden = !inputs.length || (draft?.stage !== 'rating' && inputs.some((input) => !input.value.trim()));
+  copyWord.hidden = copySentence.hidden = draft?.stage !== 'rating' || feedbackPanel.hidden;
 }
 async function copyText(sentence: boolean) {
   if (!current || !draft || copyWord.hidden) return;
@@ -105,10 +93,7 @@ async function loadOverview() {
     if (requestNumber !== overviewRequest) return false;
     document.getElementById('cloze-overview-due')!.textContent = String(data.dueCount);
     document.getElementById('cloze-overview-new')!.textContent = String(data.newCount);
-    document.getElementById('cloze-current-due')!.textContent = String(data.dueCount);
-    document.getElementById('cloze-current-new')!.textContent = String(data.newCount);
     availableReview = data.dueCount > 0;
-    if (!availableReview && declinedReview) setDeclinedReview(false);
     availableNew = data.newCount > 0;
     nextDueAt = data.nextDueAt || null;
     if (overviewTimer !== undefined) window.clearTimeout(overviewTimer);
@@ -123,7 +108,7 @@ async function loadOverview() {
     return true;
   } catch (cause: any) {
     if (requestNumber !== overviewRequest) return false;
-    for (const id of ['cloze-overview-due', 'cloze-overview-new', 'cloze-current-due', 'cloze-current-new']) document.getElementById(id)!.textContent = 'Błąd';
+    for (const id of ['cloze-overview-due', 'cloze-overview-new']) document.getElementById(id)!.textContent = 'Błąd';
     availableReview = false; availableNew = false; setBusy(busy);
     overviewNote.textContent = 'Nie udało się pobrać liczników.';
     setError(`Nie udało się pobrać liczników: ${cause.message}`);
@@ -135,10 +120,7 @@ async function refreshOverview() {
   refreshingOverview = true;
   try {
     const updated = await loadOverview();
-    if (updated && waitingForReview && availableReview && !busy && !pending && !generationPending && !shortcutPending && confirmNew.hidden) {
-      waitingForReview = false;
-      await continueLearning();
-    }
+
   } finally { refreshingOverview = false; }
 }
 async function request(url: string, options?: RequestInit) {
@@ -252,7 +234,10 @@ function renderExercise(exercise: any) {
       resizeAnswer(input);
       let composing = false;
       let lastAppend: { before: string; mistakes: number; redCounted: boolean } | null = null;
-      input.addEventListener('focus', () => { lastGap = input; input.setSelectionRange(input.value.length, input.value.length); });
+      const syncOverlayScroll = () => { typed.scrollLeft = input.scrollLeft; };
+      input.addEventListener('scroll', syncOverlayScroll);
+      input.addEventListener('input', () => { window.setTimeout(syncOverlayScroll, 0); });
+      input.addEventListener('focus', () => { lastGap = input; input.setSelectionRange(input.value.length, input.value.length); window.setTimeout(syncOverlayScroll, 0); });
       input.addEventListener('click', () => input.setSelectionRange(input.value.length, input.value.length));
       input.addEventListener('beforeinput', (event: InputEvent) => {
         const ids = gapIds(exercise), id = input.dataset.gap!, later = ids.slice(ids.indexOf(id) + 1).some((key) => !!draft.responses[key]);
@@ -314,20 +299,23 @@ function render(data: any) {
     document.title = 'Filippo · Nauka cloze';
     const emphasis = document.createElement('em'); emphasis.textContent = 'cloze';
     document.getElementById('cloze-page-title')!.replaceChildren(document.createTextNode('Nauka '), emphasis);
-    document.getElementById('cloze-page-description')!.textContent = 'Uzupełnij luki na podstawie polskiego zdania. Znaczenia do nauki wybiera kolejka FSRS.';
+    document.getElementById('cloze-page-description')!.textContent = 'Uzupełnij luki na podstawie polskiego zdania.';
   }
+  document.getElementById('cloze-page-title')!.textContent = reviewFlow ? 'Powtórki' : 'Nauka nowych znaczeń';
   startPanel.hidden = true; exercisePanel.hidden = false;
   generationPending = data.status === 'queued' || data.status === 'running';
   generationRetry.hidden = data.status !== 'failed';
   setBusy(busy);
   progress.textContent = '';
-  completion.hidden = true; returnHome.hidden = true; confirmNew.hidden = true; confirmReview.hidden = true;
+  completion.hidden = true;
   showFailures(data.failures || {}, data.failureLabels || {});
   card.hidden = true;
   feedbackPanel.hidden = true; mobileRatings.hidden = true; submit.hidden = false;
   current = data.current;
   if (!data.finished && assignmentId) {
     const mode = current?.kind === 'due' ? 'review' : current?.kind === 'new' ? 'new' : (reviewFlow ? 'review' : 'new');
+    setReviewFlow(mode === 'review');
+    document.getElementById('cloze-page-title')!.textContent = reviewFlow ? 'Powtórki' : 'Nauka nowych znaczeń';
     localStorage.setItem(`${assignmentKey}.${mode}`, assignmentId);
   }
   if (data.status === 'ready') void loadOverview();
@@ -340,16 +328,14 @@ function render(data: any) {
   if (data.status === 'failed') {
     progress.textContent = 'Przygotowywanie przerwane';
     generation.textContent = Object.keys(data.failures || {}).length ? '' : 'Nie udało się przygotować ćwiczeń.';
-    returnHome.hidden = false;
     return;
   }
   generation.textContent = '';
   if (data.finished || !current) {
-    waitingForReview = true;
-    progress.textContent = 'Na teraz wszystko gotowe';
-    setStatus('Na teraz wszystko gotowe.');
+    progress.textContent = reviewFlow ? 'Powtórki zakończone' : 'Nauka zakończona';
+    setStatus('');
     completion.textContent = '';
-    completion.hidden = false; returnHome.hidden = false;
+    completion.hidden = false;
     return;
   }
   progress.textContent = 'Ćwiczenie';
@@ -439,68 +425,32 @@ async function sendPending() {
   finally { setBusy(false); }
   if (advance) await continueLearning();
 }
-function askToSwitch(panel: HTMLElement, yesButton: HTMLButtonElement, noButton: HTMLButtonElement): Promise<boolean> {
-  panel.hidden = false;
-  setBusy(true);
-  yesButton.focus();
-  return new Promise((resolve) => {
-    const finish = (accepted: boolean) => {
-      yesButton.removeEventListener('click', yes);
-      noButton.removeEventListener('click', no);
-      panel.hidden = true;
-      setBusy(false);
-      resolve(accepted);
-    };
-    const yes = () => finish(true);
-    const no = () => finish(false);
-    yesButton.addEventListener('click', yes);
-    noButton.addEventListener('click', no);
-  });
-}
 async function continueLearning() {
-  waitingForReview = false;
   if (!await loadOverview()) return;
-  if (availableReview || availableNew) {
-    if (!availableReview && availableNew && reviewFlow) {
-      startPanel.hidden = true; exercisePanel.hidden = false;
-      progress.textContent = 'Powtórki zakończone';
-      const accepted = await askToSwitch(confirmNew, confirmNewYes, confirmNewNo);
-      if (!accepted) {
-        exercisePanel.hidden = true; startPanel.hidden = false;
-        setStatus('Powtórki zakończone.');
-        startSubmit.focus();
-        return;
-      }
-      setReviewFlow(false); setDeclinedReview(false);
-    } else if (!reviewFlow && availableReview && (!declinedReview || !availableNew)) {
-      confirmReviewNo.textContent = availableNew ? 'Nie, kontynuuj nowe' : 'Nie, zakończ';
-      const accepted = await askToSwitch(confirmReview, confirmReviewYes, confirmReviewNo);
-      if (accepted) { setReviewFlow(true); setDeclinedReview(false); }
-      else if (availableNew) setDeclinedReview(true);
-      else { exercisePanel.hidden = true; startPanel.hidden = false; setStatus('Na teraz wszystko gotowe.'); return; }
-    }
+  if (reviewFlow ? availableReview : availableNew) {
     await startAssignment({ mode: reviewFlow ? 'review' : 'new' });
   } else {
-    progress.textContent = 'Na teraz wszystko gotowe'; completion.textContent = overviewNote.textContent;
-    waitingForReview = true;
+    startPanel.hidden = true; exercisePanel.hidden = false; card.hidden = true;
+    progress.textContent = reviewFlow ? 'Powtórki zakończone' : 'Nauka zakończona';
+    completion.textContent = ''; completion.hidden = false;
+    setStatus('');
   }
 }
 async function startAssignment(body: { mode: 'new' | 'review' | 'all' }) {
   if (busy || pending || generationPending) return;
-  waitingForReview = false;
   let unavailable = false;
   try {
     setBusy(true); setError(''); setStatus('Przygotowywanie ćwiczenia…');
     const data = await request('/api/cloze/assignments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     assignmentId = data.id; localStorage.setItem(assignmentKey, assignmentId!); render(data);
-  } catch (cause: any) { setError(cause.message); unavailable = cause.status === 400 && body.mode === 'review'; }
+  } catch (cause: any) { setError(cause.message); unavailable = cause.status === 400; }
   finally { setBusy(false); }
-  if (unavailable && await loadOverview() && !availableReview && availableNew) await continueLearning();
+  if (unavailable && await loadOverview() && !(body.mode === 'review' ? availableReview : availableNew)) { setError(''); await continueLearning(); }
 }
 startForm.addEventListener('submit', (event) => {
-  event.preventDefault(); setReviewFlow(false); setDeclinedReview(false); void startAssignment({ mode: 'new' });
+  event.preventDefault(); setReviewFlow(false); void startAssignment({ mode: 'new' });
 });
-reviewStart.addEventListener('click', () => { setReviewFlow(true); setDeclinedReview(false); void startAssignment({ mode: 'review' }); });
+reviewStart.addEventListener('click', () => { setReviewFlow(true); void startAssignment({ mode: 'review' }); });
 answerForm.addEventListener('submit', (event) => {
   event.preventDefault(); if (!current || busy || pending || !draft) return;
   const responses: Record<string, string> = {};
@@ -625,6 +575,7 @@ if ((startNewRequested || startReviewRequested) && !optionsRequested) {
       assignmentId = null; localStorage.removeItem(assignmentKey); draft = null;
       setReviewFlow(mode === 'review');
       if (updated && (mode === 'review' ? availableReview : availableNew)) await startAssignment({ mode });
+      else if (updated) await continueLearning();
     } catch (cause: any) { setError(`Nie udało się rozpocząć nauki: ${cause.message}`); }
     finally { shortcutPending = false; setBusy(busy); }
   })();

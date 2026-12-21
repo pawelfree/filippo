@@ -145,6 +145,7 @@
   display:inline-block;
   position:relative;
   vertical-align:middle;
+  max-width:calc(100% - #{govuk.govuk-spacing(2) * 2});
   margin:govuk.govuk-spacing(2)
 }
 .lexical-panel input[type="text"].cloze-gap {
@@ -164,6 +165,7 @@
   white-space:pre;
   font:inherit
 }
+.cloze-typed > span { flex-shrink:0; }
 .cloze-gap-wrap-correction .cloze-gap {
   text-align:left;
 }

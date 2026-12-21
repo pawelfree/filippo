@@ -24,7 +24,7 @@
       <nav class="page-nav" aria-label="Nawigacja główna"><a href="/" class="current" aria-current="page">Nauka</a><details class="lexical-menu" name="main-navigation"><summary>Słownictwo</summary><div class="lexical-menu-items"><a href="/lexical-senses.html">Dodaj znaczenia</a><a href="/generation-proposals.html">Propozycje do przetworzenia</a><a href="/study.html">Znaczenia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Postępy</summary><div class="lexical-menu-items"><a href="/study-statistics.html">Statystyki nauki</a><a href="/profile.html">Profil gramatyczny</a><a href="/study-simulation.html">Symulacja powtórek</a><a href="/taxonomy.html">Taksonomia</a></div></details><details class="lexical-menu" name="main-navigation"><summary>Administracja</summary><div class="lexical-menu-items"><a href="/cloze-generation.html?view=reports">Raporty</a><a href="/cloze-generation.html?view=settings">Ustawienia</a></div></details></nav>
     </header>
     <main class="shell lexical-shell">
-      <section class="intro"><div><p class="eyebrow">Włoskie słownictwo</p><h1 id="cloze-page-title">Nauka <em>cloze</em></h1><p id="cloze-page-description">Uzupełnij luki na podstawie polskiego zdania. Znaczenia do nauki wybiera kolejka FSRS.</p></div></section>
+      <section class="intro"><div><p class="eyebrow">Włoskie słownictwo</p><h1 id="cloze-page-title">Nauka <em>cloze</em></h1><p id="cloze-page-description">Uzupełnij luki na podstawie polskiego zdania.</p></div></section>
       <div id="cloze-status" class="status" role="status" aria-live="polite"></div>
       <div id="cloze-error" class="error" role="alert" hidden></div>
       <button id="cloze-discard-pending" class="secondary" type="button" hidden>Odrzuć oczekującą odpowiedź</button>
@@ -42,28 +42,9 @@
         <p id="cloze-overview-note" class="hint"></p></div>
       </section>
       <section id="cloze-exercise-panel" class="lexical-panel" hidden>
-        <div class="section-heading"><span>Nauka cloze</span><h2 id="cloze-progress">Przygotowywanie…</h2></div>
-        <div class="study-counters study-counters-current" aria-live="polite">
-          <div class="study-counter"><strong id="cloze-current-due">—</strong><span>Do powtórki</span></div>
-          <div class="study-counter"><strong id="cloze-current-new">—</strong><span>Nowe znaczenia</span></div>
-        </div>
+        <div class="section-heading"><h2 id="cloze-progress">Przygotowywanie…</h2></div>
         <p id="cloze-generation" class="hint"></p>
         <p id="cloze-completion" class="hint" hidden></p>
-        <section id="cloze-confirm-new" class="cloze-feedback" aria-labelledby="cloze-confirm-new-title" hidden>
-          <p id="cloze-confirm-new-title">Powtórki zostały zakończone. Czy chcesz rozpocząć naukę nowych znaczeń?</p>
-          <div class="actions">
-            <button id="cloze-confirm-new-yes" type="button">Tak, rozpocznij nowe</button>
-            <button id="cloze-confirm-new-no" class="secondary" type="button">Nie, zakończ</button>
-          </div>
-        </section>
-        <section id="cloze-confirm-review" class="cloze-feedback" aria-labelledby="cloze-confirm-review-title" hidden>
-          <p id="cloze-confirm-review-title">Dostępne są powtórki. Czy chcesz teraz przejść do powtórek?</p>
-          <div class="actions">
-            <button id="cloze-confirm-review-yes" type="button">Tak, rozpocznij powtórki</button>
-            <button id="cloze-confirm-review-no" class="secondary" type="button">Nie, kontynuuj nowe</button>
-          </div>
-        </section>
-        <p id="cloze-return" hidden><a href="/">Wróć do nauki</a></p>
         <div id="cloze-failures" class="cloze-failures" hidden></div>
         <article id="cloze-card" class="cloze-card" hidden>
           <div id="cloze-mobile-ratings" class="cloze-mobile-ratings" aria-label="Wybierz ocenę" hidden>

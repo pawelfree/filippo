@@ -4,6 +4,8 @@ Status: implemented
 Created: 2026-12-13
 Implemented: 2026-12-13 — tryby są rozdzielone, zmiana wymaga zgody, a przejścia i wznowienie sprawdzono testami.
 
+Updated: 2026-12-21 — pytania o zmianę trybu zastąpiono zakończeniem wybranego trybu i powrotem do nauki; zobacz [nową specyfikację](2026-12-21-tryb-sesji-cwiczen.md).
+
 ## Problem
 Kolejka automatycznie miesza nowe znaczenia i powtórki, a rozpoczęcie powtórek może przydzielić nowe znaczenie bez zgody.
 

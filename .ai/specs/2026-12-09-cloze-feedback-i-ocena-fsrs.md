@@ -27,6 +27,8 @@ Updated: 2026-12-21 — zmniejszono wewnętrzne i zewnętrzne odstępy pola odpo
 
 Updated: 2026-12-21 — usunięto komunikat „Naciśnij Again lub Enter, aby przejść dalej”; przycisk i Enter nadal zatwierdzają ocenę. Zobacz [przebieg](../runs/2026-12-21-usuniecie-komunikatu-again.md).
 
+Updated: 2026-12-21 — przy polskim znaczeniu wyświetla się forma podstawowa ze słownika zamiast odmienionej formy z luk. Zobacz [przebieg](../runs/2026-12-21-forma-podstawowa-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.

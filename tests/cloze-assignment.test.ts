@@ -107,6 +107,8 @@ test('answer and next assignment can be retried without duplicate progress or as
   await approveFixtures(prisma);
   const { service } = services(prisma, {});
   const first = await service.create('new');
+  assert.ok(['uno', 'due'].includes(first.current!.lexicalItem));
+  assert.equal((await service.get(first.id)).current?.lexicalItem, first.current!.lexicalItem);
   const payload = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0, advance: true, advanceMode: 'all' };
   const simultaneous = await Promise.allSettled([service.answer(first.id, payload), service.answer(first.id, payload)]);
   const completed = simultaneous.filter((item): item is PromiseFulfilledResult<Awaited<ReturnType<typeof service.answer>>> => item.status === 'fulfilled');
@@ -249,6 +251,7 @@ test('assignment returns the Polish definition belonging to its exact meaning', 
   await approveFixtures(prisma);
   const { service } = services(prisma, {});
   assert.equal((await service.get(assignment.id)).current?.meaningPl, 'chwila wytchnienia');
+  assert.equal((await service.get(assignment.id)).current?.lexicalItem, 'tregua');
   await prisma.lexicalSense.update({ where: { id: second.id }, data: { detailsJson: '{}' } });
   assert.equal((await service.get(assignment.id)).current?.meaningPl, null);
   assert.notEqual(first.id, second.id);

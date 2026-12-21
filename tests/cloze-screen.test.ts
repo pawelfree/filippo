@@ -17,7 +17,7 @@ test('copy buttons are available only when the solution is displayed', async () 
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
-    const card = { position: 0, meaningPl: 'ukryta podpowiedź', exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ text: 'È ' }, { gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' per ' }, { gap_id: 'g3' }, { text: '.' }] } };
+    const card = { position: 0, lexicalItem: 'dare una mano', meaningPl: 'ukryta podpowiedź', exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ text: 'È ' }, { gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' per ' }, { gap_id: 'g3' }, { text: '.' }] } };
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', failures: {}, current: card, finished: false } });
     const copied: string[] = [];
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
@@ -42,7 +42,9 @@ test('copy buttons are available only when the solution is displayed', async () 
     submit();
     assert.equal(word.hidden, false);
     assert.equal(word.parentElement?.id, 'cloze-solution');
-    assert.equal(word.nextSibling?.textContent, 'una mano mia – ukryta podpowiedź');
+    assert.equal(word.nextSibling?.textContent, 'dare una mano – ukryta podpowiedź');
+    word.click(); await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(copied.at(-1), 'dare una mano');
     word.focus();
     const enter = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     word.dispatchEvent(enter);

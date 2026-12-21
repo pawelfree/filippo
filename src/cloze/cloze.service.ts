@@ -52,7 +52,7 @@ export class ClozeService implements ClozeAssignmentPort {
     const selected = await this.study.nextClozeCandidate(mode, at, assignmentId);
     if (assignmentId && selected.existing) return this.get(assignmentId);
     if (!selected.candidate) return null;
-    const { lexicalSenseId: id, kind, exercises: rows, used, last, reviewSnapshot, detailsJson } = selected.candidate;
+    const { lexicalSenseId: id, lexicalItem, kind, exercises: rows, used, last, reviewSnapshot, detailsJson } = selected.candidate;
     if (rows.some((row) => Object.keys(parseJson<any>(row.contentJson, {}).answer_keys || {}).length > 1)) throw new ConflictException('Zapisane ćwiczenie ma wiele odpowiedzi i wymaga ręcznego rozstrzygnięcia.');
     const valid = rows.filter((row) => this.validator.valid(parseJson<Exercise>(row.contentJson, {} as Exercise), id, row.position));
     const current = pickExercise(valid, used, last, kind, at);
@@ -68,7 +68,7 @@ export class ClozeService implements ClozeAssignmentPort {
     }
     const exercise = parseJson<Exercise>(current.contentJson, {} as Exercise);
     return { id: assignment.id, status: 'ready', generation: { processed: 0, total: 1 }, failures: {}, failureLabels: {}, finished: false,
-      current: { kind, exerciseId: current.id, meaningPl: polishMeaning(detailsJson), exercise: publicExercise(exercise) } };
+      current: { kind, exerciseId: current.id, lexicalItem, meaningPl: polishMeaning(detailsJson), exercise: publicExercise(exercise) } };
   }
   private superseded(row: { lexicalSenseId: string; reviewSnapshotJson: string }, reviews: Array<{ lexicalSenseId: string; reviewEventId: string }>) {
     const known = new Set(parseJson<string[]>(row.reviewSnapshotJson, []));
@@ -120,7 +120,7 @@ export class ClozeService implements ClozeAssignmentPort {
     if (!this.validator.valid(exercise, row.lexicalSenseId, exerciseRow.position)) throw new ConflictException('Przydzielone ćwiczenie jest niepoprawne.');
     const [meaning] = await this.meanings.studyMeanings([row.lexicalSenseId]);
     const meaningPl = polishMeaning(meaning?.detailsJson);
-    return { ...base, current: { kind: row.kind, exerciseId: row.exerciseId, meaningPl, exercise: publicExercise(exercise) } };
+    return { ...base, current: { kind: row.kind, exerciseId: row.exerciseId, lexicalItem: meaning?.lexicalItem ?? '', meaningPl, exercise: publicExercise(exercise) } };
   }
   async retry(id: string) {
     const current = await this.get(id);

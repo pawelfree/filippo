@@ -77,7 +77,7 @@ async function copyText(sentence: boolean) {
     : Object.fromEntries([...prompt.querySelectorAll<HTMLInputElement>('input[data-gap]')].map((input) => [input.dataset.gap!, input.value.trim()]));
   const text = sentence
     ? display.prompt.map((part: any) => part.text ?? values[part.gap_id] ?? '').join('')
-    : display.groups.map((group: any) => values[group.id] || '').join(' ');
+    : (typeof current.lexicalItem === 'string' && current.lexicalItem.trim()) || display.groups.map((group: any) => values[group.id] || '').join(' ');
   const version = ++copyVersion;
   try {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
@@ -377,7 +377,7 @@ function showRating() {
   draft.proposed = result.rating; saveDraft();
   for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = true;
   const answer: any = Object.values(display.answer_keys || {})[0];
-  const expression = display.groups.map((group: any) => answer?.fragments?.[group.id] || '').join(' ');
+  const expression = (typeof current.lexicalItem === 'string' && current.lexicalItem.trim()) || display.groups.map((group: any) => answer?.fragments?.[group.id] || '').join(' ');
   const meaning = typeof current.meaningPl === 'string' && current.meaningPl.trim()
     ? current.meaningPl.trim() : 'Brak polskiego wyjaśnienia tego znaczenia.';
   solution.replaceChildren(copyWord, document.createTextNode(`${expression} – ${meaning}`));

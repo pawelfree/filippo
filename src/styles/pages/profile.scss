@@ -313,6 +313,20 @@
   }
 }
 @include govuk.govuk-media-query($until: tablet) {
+  .profile-browser .categories nav {
+    flex-direction: column;
+    max-height: map.get(govuk.$govuk-breakpoints, mobile);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .profile-browser .category-button {
+    flex: none;
+    min-width: 0;
+    max-width: none;
+  }
+  .model-note summary {
+    width: auto;
+  }
   .profile-summary {
     gap:govuk.govuk-spacing(1)
   }

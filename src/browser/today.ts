@@ -69,7 +69,7 @@
         document.getElementById('today-streak')!.textContent = `${daily.currentStreak} / ${daily.longestStreak}`;
         document.getElementById('daily-history-note')!.textContent = daily.historyIncomplete ? 'Brakuje danych z części dni, więc serie mogą być niepełne.' : '';
         document.getElementById('daily-plan-note')!.textContent = daily.target > daily.total
-          ? `W dzisiejszej paczce jest ${daily.total} z zaplanowanych ${daily.target} nowych znaczeń.${daily.total ? ' Wykonanie całej paczki zalicza dzień do serii.' : ' Dzień bez dostępnych znaczeń nie przerywa serii.'}` : '';
+          ? `W dzisiejszej paczce jest ${daily.total} z zaplanowanych ${daily.target} nowych znaczeń.` : '';
       }
       error.hidden = true; retry.hidden = true;
       if (dueTimer !== undefined) window.clearTimeout(dueTimer);

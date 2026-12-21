@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Mobilne poziome listy kategorii nie mogą kurczyć przycisków do szerokości mniejszej niż ich tekst: dla profilu zastosuj pionową, przewijaną listę i sprawdź wybór kategorii w rzeczywistej przeglądarce. Zobacz [poprawkę widoku](runs/2026-12-21-kontekst-gramatyczny-i-widoki.md).
+
 - W polach cloze o szerokości zależnej od treści ogranicz również otoczkę inline-block z uwzględnieniem jej marginesów: `max-width` samego inputu może odnosić się do zbyt szerokiej otoczki. Przy poziomym przewijaniu utrzymuj nakładkę odpowiedzi w tej samej pozycji. Zobacz [mobilne pole cloze](runs/2026-12-21-mobilne-pole-cloze.md).
 
 - Wybór trybu na ekranie nauki musi sterować wszystkimi kolejnymi przydziałami aż do zakończenia sesji; pojawienie się zadań innego rodzaju nie powinno przerywać przepływu. Przy wznowieniu odczytuj rodzaj przydziału, a nie tylko ostatnio zapisany tryb. Zobacz [poprawkę](runs/2026-12-21-tryb-sesji-cwiczen.md).

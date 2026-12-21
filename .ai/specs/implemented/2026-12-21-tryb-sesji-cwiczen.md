@@ -3,6 +3,7 @@
 Status: implemented
 Implemented: 2026-12-21 — rozdzielono kontynuację trybów i uproszczono ekran; sprawdzono build oraz testy interfejsu i design systemu.
 Created: 2026-12-21
+Updated: 2026-12-21 — zakończenie pojedynczego przydziału nie pokazuje końca nauki przed sprawdzeniem kolejki; zobacz [poprawkę](../../runs/2026-12-21-przedwczesny-koniec-nauki.md).
 
 ## Problem
 Ekran ćwiczeń ponownie proponuje wybór pomiędzy nowymi znaczeniami i powtórkami, mimo że użytkownik wybrał tryb na ekranie nauki. Pokazuje również liczniki obu trybów i przedwcześnie udostępnia kopiowanie.

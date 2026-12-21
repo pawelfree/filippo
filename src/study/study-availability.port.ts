@@ -3,6 +3,7 @@ import type { ClozeCandidate } from './study-selection.port';
 export const STUDY_AVAILABILITY = Symbol('STUDY_AVAILABILITY');
 
 export interface StudyAvailabilityPort {
+  claimDailyGoal(eventId: unknown): Promise<{ achieved: boolean; dayKey?: string }>;
   readySenses(): Promise<Set<string>>;
   dailySettings(): Promise<{ dailyLimit: number }>;
   setDailyLimit(value: unknown): Promise<{ dailyLimit: number }>;

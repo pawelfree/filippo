@@ -48,9 +48,9 @@
   color:theme.colour("accent")
 }
 .cloze-prompt {
-  margin:0 0 govuk.govuk-spacing(5);
+  margin:0 0 govuk.govuk-spacing(2);
   font-size:map.get(govuk.$govuk-typography-scale, 19, null, font-size) * 1.5;
-  line-height:math.div(map.get(govuk.$govuk-typography-scale, 36, tablet, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
+  line-height:math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
   color:theme.colour("accent");
   white-space:pre-wrap
 }
@@ -74,6 +74,11 @@
   stroke:currentColor;
   stroke-width:govuk.$govuk-border-width-form-element;
 }
+.lexical-panel .cloze-solution button.cloze-copy-icon:not(.govuk-button) {
+  margin-left:0;
+  padding-left:0;
+}
+#cloze-copy-status:empty { display:none }
 .cloze-accents-panel {
   margin-bottom:govuk.govuk-spacing(4);
 }
@@ -104,7 +109,7 @@
 }
 .cloze-gap {
   width:govuk.govuk-spacing(9);
-  min-width:govuk.govuk-spacing(9);
+  min-width:govuk.govuk-spacing(7);
   max-width:100%;
   padding:govuk.govuk-spacing(1) govuk.govuk-spacing(1);
   border:govuk.$govuk-border-width-form-element solid theme.colour("border");
@@ -145,10 +150,11 @@
   display:inline-block;
   position:relative;
   vertical-align:middle;
-  max-width:calc(100% - #{govuk.govuk-spacing(2) * 2});
-  margin:govuk.govuk-spacing(2)
+  max-width:100%;
+  margin:0
 }
 .lexical-panel input[type="text"].cloze-gap {
+  padding:govuk.govuk-spacing(1);
   background:theme.colour("answer-surface");
   color:transparent;
   -webkit-text-fill-color:transparent;

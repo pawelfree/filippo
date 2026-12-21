@@ -6,6 +6,7 @@ export class StudyController {
   constructor(@Inject(STUDY_QUEUE) private readonly study: StudyQueuePort) {}
 
   @Get('overview') overview() { return this.study.clozeOverview(); }
+  @Post('daily-goal/claim') claimDailyGoal(@Body() body: { eventId?: unknown }) { return this.study.claimDailyGoal(body?.eventId); }
   @Get('daily-settings') dailySettings() { return this.study.dailySettings(); }
   @Put('daily-settings') setDailySettings(@Body() body: { dailyLimit?: unknown }) { return this.study.setDailyLimit(body?.dailyLimit); }
   @Get('next') next() { return this.study.next(); }

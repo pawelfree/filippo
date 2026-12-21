@@ -21,6 +21,7 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
   }
 
   dailySettings() { return this.daily.setting(); }
+  claimDailyGoal(eventId: unknown) { return this.daily.claimGoal(eventId); }
   setDailyLimit(value: unknown) { return this.daily.setLimit(value); }
   ensureDailyPlan(now = new Date()) { return this.daily.ensure(now); }
 

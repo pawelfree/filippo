@@ -12,6 +12,28 @@ export class DailyStudyPlan {
 
   async setting() { return { dailyLimit: (await this.db.dailyStudySettings.findUnique({ where: { id: 'local' } }))?.dailyLimit ?? 30 }; }
 
+  async claimGoal(eventId: unknown, now = new Date()): Promise<{ achieved: boolean; dayKey?: string }> {
+    if (typeof eventId !== 'string' || !eventId.trim()) throw new BadRequestException('Brak identyfikatora odpowiedzi.');
+    const day = dayKey(now);
+    const plan = await this.db.dailyStudyPlan.findUnique({ where: { dayKey: day } });
+    if (!plan) return { achieved: false };
+    if (plan.goalNotificationEventId) return plan.goalNotificationEventId === eventId ? { achieved: true, dayKey: day } : { achieved: false };
+    const ids = idsOf(plan.senseIdsJson);
+    if (!ids.length) return { achieved: false };
+    const attempts = await this.db.studyAttempt.findMany({ where: { dayKey: day, kind: 'new', lexicalSenseId: { in: ids } }, select: { eventId: true, lexicalSenseId: true }, orderBy: [{ reviewedAt: 'asc' }, { eventId: 'asc' }] });
+    const seen = new Set<string>();
+    let completingEvent: string | undefined;
+    for (const attempt of attempts) {
+      seen.add(attempt.lexicalSenseId);
+      if (seen.size === ids.length) { completingEvent = attempt.eventId; break; }
+    }
+    if (completingEvent !== eventId) return { achieved: false };
+    const updated = await this.db.dailyStudyPlan.updateMany({ where: { dayKey: day, senseIdsJson: plan.senseIdsJson, goalNotificationEventId: null }, data: { goalNotificationEventId: eventId } });
+    if (updated.count) return { achieved: true, dayKey: day };
+    const current = await this.db.dailyStudyPlan.findUnique({ where: { dayKey: day } });
+    return current?.goalNotificationEventId === eventId ? { achieved: true, dayKey: day } : { achieved: false };
+  }
+
   async setLimit(value: unknown, now = new Date()) {
     if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 50) throw new BadRequestException('Podaj liczbę od 1 do 50.');
     await this.ensure(now);

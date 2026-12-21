@@ -1,6 +1,8 @@
 (() => {
 const startPanel = document.getElementById('cloze-start')!;
 const exercisePanel = document.getElementById('cloze-exercise-panel')!;
+const goalPanel = document.getElementById('cloze-daily-goal')!;
+const goalHome = document.getElementById('cloze-daily-goal-home') as HTMLAnchorElement;
 const startForm = document.getElementById('cloze-start-form') as HTMLFormElement;
 const startSubmit = document.getElementById('cloze-start-submit') as HTMLButtonElement;
 const reviewStart = document.getElementById('cloze-review-start') as HTMLButtonElement;
@@ -36,6 +38,11 @@ let reviewFlow = (localStorage.getItem(modeKey) || (localStorage.getItem(reviewF
 function setReviewFlow(value: boolean) { reviewFlow = value; localStorage.setItem(modeKey, value ? 'review' : 'new'); localStorage.removeItem(reviewFlowKey); }
 const pendingKey = 'filippo.cloze.pending';
 const draftKey = 'filippo.cloze.draft';
+const goalKey = 'filippo.cloze.daily-goal-pending';
+const todayInWarsaw = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+let goalPending = false;
+try { goalPending = JSON.parse(localStorage.getItem(goalKey) || 'null')?.dayKey === todayInWarsaw; } catch { /* discard a malformed marker */ }
+if (!goalPending) localStorage.removeItem(goalKey);
 let draft: any = null;
 try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { localStorage.removeItem(draftKey); }
 if (typeof draft?.assignmentId === 'string' && !localStorage.getItem(`${draftKey}.${draft.assignmentId}`)) localStorage.setItem(`${draftKey}.${draft.assignmentId}`, JSON.stringify(draft));
@@ -85,6 +92,12 @@ copySentence.addEventListener('click', () => { void copyText(true); });
 
 function setError(message: string) { error.textContent = message; error.hidden = !message; }
 function setStatus(message: string) { status.textContent = message; }
+function showDailyGoal() {
+  startPanel.hidden = true; exercisePanel.hidden = true; goalPanel.hidden = false;
+  setError(''); setStatus('');
+  document.getElementById('cloze-daily-goal-heading')!.focus();
+}
+goalHome.addEventListener('click', () => { localStorage.removeItem(goalKey); });
 function setBusy(value: boolean) { busy = value; submit.disabled = value || !!pending; for (const input of prompt.querySelectorAll<HTMLInputElement>('input')) input.disabled = value || !!pending || draft?.stage === 'rating'; for (const button of accents.querySelectorAll<HTMLButtonElement>('button')) button.disabled = value || !!pending || draft?.stage === 'rating'; retry.hidden = !pending || !pending.assignmentId || pending.assignmentId !== assignmentId; retry.disabled = value; discardPending.hidden = !pending || (!pendingRejected && !!pending.assignmentId && pending.assignmentId === assignmentId); discardPending.disabled = value; newButton.disabled = value || !!pending || generationPending || shortcutPending; newButton.textContent = generationPending ? 'Poczekaj' : 'Wróć do nauki'; generationRetry.disabled = value; reviewStart.disabled = value || !!pending || generationPending || shortcutPending || !availableReview; startSubmit.disabled = value || !!pending || generationPending || shortcutPending || !availableNew; }
 async function loadOverview() {
   const requestNumber = ++overviewRequest;
@@ -383,9 +396,17 @@ function chooseRating(value: number) {
   pending = { assignmentId, eventId: crypto.randomUUID(), responses: originalResponses(current.exercise, displayExercise(current.exercise), draft.responses), rating: value, mistakeCount: draft.mistakes, advance: reviewFlow, ...(reviewFlow ? { advanceMode: 'review' } : {}) };
   localStorage.setItem(pendingKey, JSON.stringify(pending)); void sendPending();
 }
-async function load(preserveError = false) {
+function showNextExercisePending() {
+  current = null;
+  card.hidden = true;
+  completion.hidden = true;
+  progress.textContent = 'Przygotowywanie ćwiczenia…';
+  generation.textContent = '';
+  setStatus('');
+}
+async function load(preserveError = false, continueFinished = false) {
   if (!assignmentId || busy) return;
-  try { const data = await request(`/api/cloze/assignments/${encodeURIComponent(assignmentId)}`); if (!preserveError) setError(''); render(data); return data; }
+  try { const data = await request(`/api/cloze/assignments/${encodeURIComponent(assignmentId)}`); if (!preserveError) setError(''); if (continueFinished && data.finished && !pending) showNextExercisePending(); else render(data); return data; }
   catch (cause: any) {
     if (cause.status === 404) {
       assignmentId = null;
@@ -406,13 +427,21 @@ async function sendPending() {
     setStatus('Zapisywanie odpowiedzi…');
     const safePending = pending.advance && pending.advanceMode !== 'review' ? { ...pending, advance: false } : pending;
     const data = await request(`/api/cloze/assignments/${encodeURIComponent(assignmentId)}/answers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(safePending) });
+    const goal = !reviewFlow && data.finished
+      ? await request('/api/study/daily-goal/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventId: pending.eventId }) })
+      : null;
+    if (goal?.achieved) localStorage.setItem(goalKey, JSON.stringify({ eventId: pending.eventId, dayKey: goal.dayKey }));
     pending = null; localStorage.removeItem(pendingKey); setError('');
     draft = null; localStorage.removeItem(draftKey); localStorage.removeItem(`${draftKey}.${assignmentId}`);
-    if (data.next?.id && data.next.current) {
+    if (goal?.achieved) {
+      showDailyGoal();
+    } else if (data.next?.id && data.next.current) {
       assignmentId = data.next.id; localStorage.setItem(assignmentKey, assignmentId!); render(data.next);
+    } else if (data.finished) {
+      showNextExercisePending();
+      advance = true;
     } else {
       render(data);
-      advance = data.finished;
     }
   } catch (cause: any) {
     if (cause.status === 409 || cause.status === 400 || cause.status === 404) {
@@ -547,7 +576,8 @@ if (optionsRequested) {
     setError('Nie udało się sprawdzić stanu przygotowania ćwiczenia.');
   }).finally(() => setBusy(false));
 }
-if ((startNewRequested || startReviewRequested) && !optionsRequested) {
+if (goalPending) showDailyGoal();
+if ((startNewRequested || startReviewRequested) && !optionsRequested && !goalPending) {
   shortcutPending = true; setBusy(busy);
   void (async () => {
     const mode = startReviewRequested ? 'review' : 'new';
@@ -579,7 +609,7 @@ if ((startNewRequested || startReviewRequested) && !optionsRequested) {
     } catch (cause: any) { setError(`Nie udało się rozpocząć nauki: ${cause.message}`); }
     finally { shortcutPending = false; setBusy(busy); }
   })();
-} else if (assignmentId && !optionsRequested) { startPanel.hidden = true; exercisePanel.hidden = false; void load().then(async (data) => {
+} else if (assignmentId && !optionsRequested && !goalPending) { startPanel.hidden = true; exercisePanel.hidden = false; void load(false, true).then(async (data) => {
   if (pending) void sendPending();
   else if (startReviewRequested && data?.status === 'ready' && data.finished) {
     await loadOverview();

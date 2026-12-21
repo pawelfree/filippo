@@ -23,6 +23,8 @@ Updated: 2026-12-18 — zmniejszono odstępy ramek w mobilnym aktywnym ćwiczeni
 
 Updated: 2026-12-21 — po odpowiedzi pokazuje się samo poprawne wyrażenie i polskie objaśnienie zamiast całego zdania; ikona kopiowania wyrażenia znajduje się przed nim. [Przebieg](../runs/2026-12-21-wyrazenie-i-kopiowanie-cloze.md).
 
+Updated: 2026-12-21 — zmniejszono wewnętrzne i zewnętrzne odstępy pola odpowiedzi oraz usunięto początkowy odstęp ikony kopiowania wyrażenia; zobacz [przebieg](../runs/2026-12-21-odstepy-pola-cloze.md).
+
 ## Cel i problem
 
 Uczeń rozwiązuje ćwiczenie cloze, widząc na bieżąco poprawność wpisywanych liter, a następnie potwierdza lub zmienia proponowaną ocenę FSRS. Obecnie aplikacja sprawdza odpowiedź dopiero po wysłaniu i automatycznie zapisuje Easy albo Again. Nowy przepływ ma uwzględniać pomyłki podczas pisania oraz świadomy wybór ucznia.

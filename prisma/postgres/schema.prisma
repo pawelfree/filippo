@@ -197,6 +197,7 @@ model DailyStudyPlan {
   dayKey       String   @id
   target       Int
   senseIdsJson String
+  goalNotificationEventId String?
   createdAt    DateTime @default(now())
 }
 

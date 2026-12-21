@@ -1,5 +1,11 @@
 # Lessons learned
 
+- Jednorazowy ekran celu dziennego wiąż z rzeczywistą odpowiedzią kończącą niepustą paczkę i zapisuj rozliczenie po stronie serwera. Ponowienie tego samego identyfikatora musi odzyskać ekran po błędzie sieci, a kolejne znaczenia nie mogą go wywołać; zobacz [ekran celu](runs/2026-12-21-ekran-dziennego-celu.md).
+
+- Zakończenie pojedynczego przydziału nie oznacza końca nauki: przed sprawdzeniem kolejki pokazuj stan przejściowy. Testuj także chwilowe zmiany DOM, oba tryby i wznowienie po odświeżeniu; zobacz [poprawkę przejścia](runs/2026-12-21-przedwczesny-koniec-nauki.md).
+
+- Pole cloze dziedziczy wysokość wiersza zdania, a wspólne style formularza mogą nadpisać jego padding. Przy zmniejszaniu pola sprawdzaj obliczone style, odstępy otoczki oraz wyrównanie kursora i nakładki podczas wpisywania i przepisywania. Zobacz [odstępy pola](runs/2026-12-21-odstepy-pola-cloze.md).
+
 - Mobilne poziome listy kategorii nie mogą kurczyć przycisków do szerokości mniejszej niż ich tekst: dla profilu zastosuj pionową, przewijaną listę i sprawdź wybór kategorii w rzeczywistej przeglądarce. Zobacz [poprawkę widoku](runs/2026-12-21-kontekst-gramatyczny-i-widoki.md).
 
 - W polach cloze o szerokości zależnej od treści ogranicz również otoczkę inline-block z uwzględnieniem jej marginesów: `max-width` samego inputu może odnosić się do zbyt szerokiej otoczki. Przy poziomym przewijaniu utrzymuj nakładkę odpowiedzi w tej samej pozycji. Zobacz [mobilne pole cloze](runs/2026-12-21-mobilne-pole-cloze.md).

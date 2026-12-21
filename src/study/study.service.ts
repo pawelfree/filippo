@@ -44,6 +44,7 @@ export class StudyService implements StudyQueuePort {
     return this.availability.overview(new Date());
   }
   dailySettings() { return this.availability.dailySettings(); }
+  claimDailyGoal(eventId: unknown) { return this.availability.claimDailyGoal(eventId); }
   setDailyLimit(value: unknown) { return this.availability.setDailyLimit(value); }
   ensureDailyPlan(now?: Date) { return this.availability.ensureDailyPlan(now); }
 

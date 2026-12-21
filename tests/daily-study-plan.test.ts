@@ -214,3 +214,21 @@ test('a late completion is replaced by another available meaning when possible',
     assert.deepEqual((await daily.summary(at(2))).remainingIds, [ids[1], ids[2]]);
   } finally { await db.$disconnect(); await cleanupTestDatabase(); }
 });
+
+test('daily goal notification is claimed once for the answer completing the package', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  try {
+    const ids = await createSenses(db, 3);
+    await db.dailyStudySettings.update({ where: { id: 'local' }, data: { dailyLimit: 2 } });
+    const daily = new DailyStudyPlan(db as never, async () => new Set(ids));
+    await daily.ensure(at(21));
+    const eventIds = [randomUUID(), randomUUID(), randomUUID()];
+    for (let i = 0; i < 2; i++) await db.studyAttempt.create({ data: { eventId: eventIds[i], lexicalSenseId: ids[i], presentationToken: randomUUID(), kind: 'new', rating: 3, reviewedAt: new Date(at(21).getTime() + i * 1000), dayKey: '2026-12-21' } });
+    assert.deepEqual(await daily.claimGoal(eventIds[0], at(21)), { achieved: false });
+    const [first, retry] = await Promise.all([daily.claimGoal(eventIds[1], at(21)), daily.claimGoal(eventIds[1], at(21))]);
+    assert.equal(first.achieved, true); assert.equal(retry.achieved, true);
+    await db.studyAttempt.create({ data: { eventId: eventIds[2], lexicalSenseId: ids[2], presentationToken: randomUUID(), kind: 'new', rating: 3, reviewedAt: new Date(at(21).getTime() + 2000), dayKey: '2026-12-21' } });
+    assert.deepEqual(await daily.claimGoal(eventIds[2], at(21)), { achieved: false });
+    assert.equal((await db.dailyStudyPlan.findUniqueOrThrow({ where: { dayKey: '2026-12-21' } })).goalNotificationEventId, eventIds[1]);
+  } finally { await db.$disconnect(); await cleanupTestDatabase(); }
+});

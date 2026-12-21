@@ -23,7 +23,7 @@
   font-size: map.get(govuk.$govuk-typography-scale, 27, tablet, font-size);
   line-height: math.div(map.get(govuk.$govuk-typography-scale, 19, null, line-height), map.get(govuk.$govuk-typography-scale, 19, null, font-size));
 }
-.today-count h3 {
+.today-count h2 {
   @include govuk.govuk-font($size: 19, $weight: bold);
   margin: 0 0 govuk.govuk-spacing(3);
 }

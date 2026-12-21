@@ -389,7 +389,7 @@ function showRating() {
   }
   feedbackPanel.hidden = false; mobileRatings.hidden = false; submit.hidden = true;
   updateCopyActions();
-  setStatus(draft.originalIncorrect ? 'Naciśnij Again lub Enter, aby przejść dalej.' : '');
+  setStatus('');
 }
 function chooseRating(value: number) {
   if (!current || !draft || busy || pending || draft.stage !== 'rating' || (draft.originalIncorrect && value !== 1)) return;

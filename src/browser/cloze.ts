@@ -276,7 +276,7 @@ function renderExercise(exercise: any) {
         if (draft.stage === 'typing' && accentReplacement && redAt(exercise, draft.responses) < 0 && redAt(exercise, { ...draft.responses, [id]: after }) >= 0 && !draft.redCounted) {
           draft.mistakes++; draft.redCounted = true;
         }
-        if (after !== before && draft.incompleteWarning) { draft.incompleteWarning = false; setStatus('Wpisz osobno każde brakujące słowo.'); }
+        if (after !== before && draft.incompleteWarning) { draft.incompleteWarning = false; setStatus(''); }
         if (after.length > before.length) {
           const added = Array.from(after.slice(before.length));
           lastAppend = added.length === 1 && /^\p{L}$/u.test(added[0]) ? { before, mistakes: draft.mistakes, redCounted: !!draft.redCounted } : null;
@@ -365,7 +365,7 @@ function render(data: any) {
   }
   saveDraft(); renderExercise(display);
   if (draft.stage === 'rating') showRating();
-  else setStatus(draft.stage === 'correction' ? '' : draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : 'Wpisz osobno każde brakujące słowo.');
+  else setStatus(draft.stage !== 'correction' && draft.incompleteWarning ? 'Odpowiedź jest niepełna. Uzupełnij ją lub zatwierdź ponownie.' : '');
   setBusy(false);
   if ((draft.stage === 'typing' || draft.stage === 'correction') && !pending) prompt.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
 }
@@ -389,7 +389,7 @@ function showRating() {
   }
   feedbackPanel.hidden = false; mobileRatings.hidden = false; submit.hidden = true;
   updateCopyActions();
-  setStatus(draft.originalIncorrect ? 'Naciśnij Again lub Enter, aby przejść dalej.' : 'Wybierz ocenę lub naciśnij Enter, aby potwierdzić propozycję.');
+  setStatus(draft.originalIncorrect ? 'Naciśnij Again lub Enter, aby przejść dalej.' : '');
 }
 function chooseRating(value: number) {
   if (!current || !draft || busy || pending || draft.stage !== 'rating' || (draft.originalIncorrect && value !== 1)) return;
@@ -458,6 +458,8 @@ async function continueLearning() {
   if (!await loadOverview()) return;
   if (reviewFlow ? availableReview : availableNew) {
     await startAssignment({ mode: reviewFlow ? 'review' : 'new' });
+  } else if (reviewFlow) {
+    window.location.href = '/';
   } else {
     startPanel.hidden = true; exercisePanel.hidden = false; card.hidden = true;
     progress.textContent = reviewFlow ? 'Powtórki zakończone' : 'Nauka zakończona';

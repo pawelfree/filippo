@@ -409,7 +409,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
 
 test('cloze start separates reviews from new meanings', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const script = ((await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'))).replaceAll("window.location.href = '/'", "window.__navigationTarget = '/'");
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const posts: any[] = [];
@@ -778,7 +778,7 @@ for (const mode of ['new', 'review'] as const) {
   for (const remaining of [true, false]) {
     test(`${mode} session continues only its chosen mode, remaining: ${remaining}`, async () => {
       const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-      const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+      const script = ((await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'))).replaceAll("window.location.href = '/'", "window.__navigationTarget = '/'");
       const dom = new JSDOM(html, { url: `http://localhost/cloze.html?start=${mode}`, runScripts: 'outside-only' });
       try {
         const { window } = dom;
@@ -805,7 +805,9 @@ for (const mode of ['new', 'review'] as const) {
         assert.equal(window.document.getElementById('cloze-confirm-review'), null);
         assert.equal(window.document.getElementById('cloze-confirm-new'), null);
         if (remaining) assert.ok(!progressStates.some((state) => /zakończon/.test(state)), `premature completion: ${progressStates.join(', ')}`);
-        if (!remaining) assert.match(window.document.getElementById('cloze-progress')!.textContent!, /zakończon/);
+        if (!remaining && mode === 'new') assert.match(window.document.getElementById('cloze-progress')!.textContent!, /zakończon/);
+        if (!remaining && mode === 'review') assert.equal((window as any).__navigationTarget, '/');
+        if (remaining) assert.equal((window as any).__navigationTarget, undefined);
         observer.disconnect();
         assert.equal(window.localStorage.getItem('filippo.cloze.mode'), mode);
       } finally { dom.window.close(); }
@@ -1208,7 +1210,7 @@ test('resuming a review restores its mode even when the last saved mode was new'
 
 test('a review that disappears at assignment ends without starting new learning', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
-  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const script = ((await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'))).replaceAll("window.location.href = '/'", "window.__navigationTarget = '/'");
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html?start=review', runScripts: 'outside-only' });
   try {
     let available = true; const modes: string[] = [];
@@ -1220,9 +1222,33 @@ test('a review that disappears at assignment ends without starting new learning'
     };
     dom.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(modes, ['review']);
-    assert.equal(dom.window.document.getElementById('cloze-progress')!.textContent, 'Powtórki zakończone');
+    assert.equal((dom.window as any).__navigationTarget, '/');
     assert.equal(dom.window.document.getElementById('cloze-error')!.hidden, true);
   } finally { dom.window.close(); }
+});
+
+test('resuming a finished review returns home only after availability is checked', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = ((await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'))).replaceAll("window.location.href = '/'", "window.__navigationTarget = '/'");
+  for (const failOverview of [false, true]) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      window.localStorage.setItem('filippo.cloze.assignment', 'finished');
+      window.localStorage.setItem('filippo.cloze.mode', 'review');
+      (window as any).fetch = async (path: string) => {
+        if (path === '/api/study/overview') {
+          if (failOverview) throw new Error('offline');
+          return { ok: true, json: async () => ({ dueCount: 0, newCount: 1 }) };
+        }
+        return { ok: true, json: async () => ({ id: 'finished', status: 'ready', failures: {}, current: null, finished: true }) };
+      };
+      window.eval(script);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal((window as any).__navigationTarget, failOverview ? undefined : '/');
+      if (failOverview) assert.match(window.document.getElementById('cloze-error')!.textContent!, /Nie udało się pobrać liczników/);
+    } finally { dom.window.close(); }
+  }
 });
 
 test('scrolling a long correction keeps the answer overlay aligned', async () => {

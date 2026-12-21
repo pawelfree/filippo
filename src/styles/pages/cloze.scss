@@ -2,6 +2,8 @@
 @use "../theme" as theme;
 @use "sass:map";
 @use "sass:math";
+
+#cloze-status:empty { display:none }
 #cloze-start > .study-counters {
   grid-template-columns:repeat(2,minmax(0,1fr));
   max-width:none

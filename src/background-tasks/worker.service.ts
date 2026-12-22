@@ -100,20 +100,21 @@ export class BackgroundTaskWorker {
         return;
       }
       const job = entry.kind === 'meaning'
-        ? await tx.lexicalSenseGenerationJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, createdAt: true } })
+        ? await tx.lexicalSenseGenerationJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, leaseToken: true, createdAt: true } })
         : entry.kind === 'photo'
-          ? await tx.photoRecognitionJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, createdAt: true } })
+          ? await tx.photoRecognitionJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, leaseToken: true, createdAt: true } })
           : entry.kind === 'exercise'
-            ? await tx.exerciseGenerationJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, createdAt: true } })
-            : await tx.backgroundExerciseBatch.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, createdAt: true } });
+            ? await tx.exerciseGenerationJob.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, leaseToken: true, createdAt: true } })
+            : await tx.backgroundExerciseBatch.findUnique({ where: { id: entry.jobId }, select: { status: true, leaseUntil: true, leaseToken: true, createdAt: true } });
       if (!job || !['queued', 'running', 'waiting'].includes(job.status)) {
         if (entry.kind === 'exercise' || entry.kind === 'exercise-batch') await this.scheduleVerificationWhenIdle(tx, id);
         return;
       }
-      const activeLease = job.status === 'running' && !!job.leaseUntil && job.leaseUntil.getTime() > Date.now();
+      // Meaning jobs also use leaseUntil to delay polling, without an owner token.
+      const activeLease = job.status === 'running' && !!job.leaseUntil && job.leaseUntil.getTime() > Date.now() && (entry.kind !== 'meaning' || !!job.leaseToken);
       const firstAttempt = await tx.taskOutbox.findFirst({ where: { kind: entry.kind, jobId: entry.jobId, stage: entry.stage }, orderBy: { generation: 'asc' }, select: { createdAt: true } });
       if (!activeLease && (entry.generation >= 90 || Date.now() - (firstAttempt?.createdAt.getTime() ?? entry.createdAt.getTime()) >= 30 * 60_000)) {
-        if (entry.kind === 'meaning') await tx.lexicalSenseGenerationJob.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running'] } }, data: { status: 'failed', errorCode: 'retry_exhausted', errorMessage: 'Nie udało się zakończyć generowania.', leaseToken: null, leaseUntil: null, completedAt: new Date() } });
+        if (entry.kind === 'meaning') await tx.lexicalSenseGenerationJob.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running'] }, OR: [{ leaseToken: null }, { leaseUntil: { lte: new Date() } }] }, data: { status: 'failed', errorCode: 'retry_exhausted', errorMessage: 'Generowanie trwało ponad 30 minut. Możesz ponowić zadanie.', leaseToken: null, leaseUntil: null, completedAt: new Date() } });
         else if (entry.kind === 'photo') await tx.photoRecognitionJob.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running'] } }, data: { status: 'failed', errorMessage: 'Nie udało się przetworzyć zdjęcia.', leaseToken: null, leaseUntil: null, completedAt: new Date() } });
         else if (entry.kind === 'exercise') {
           const current = await tx.exerciseGenerationJob.findUnique({ where: { id: entry.jobId }, select: { assignmentId: true } });

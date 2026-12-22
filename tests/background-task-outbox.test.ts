@@ -107,6 +107,43 @@ test('worker schedules another delivery for an unfinished meaning and completes 
   }
 });
 
+test('a meaning waiting longer than 30 minutes fails and can be retried', async () => {
+  await createTestDatabase();
+  const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { PrismaMeaningJobStore } = await import('../src/meaning-generation/prisma-meaning-job-store');
+    const { MeaningGenerationWorker } = await import('../src/meaning-generation/meaning-generation.worker');
+    const { MeaningResponsePending } = await import('../src/meaning-generation/meaning-generator.port');
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const store = new PrismaMeaningJobStore(db as any);
+    const job = await store.create(['casa']);
+    const entry = await db.taskOutbox.findFirstOrThrow({ where: { jobId: job.id } });
+    await db.taskOutbox.update({ where: { id: entry.id }, data: { createdAt: new Date(Date.now() - 31 * 60_000) } });
+    await db.lexicalSenseGenerationJob.update({ where: { id: job.id }, data: { status: 'running', responseId: 'resp-pending', leaseUntil: new Date(0) } });
+    const meanings = new MeaningGenerationWorker(store, { generate: async () => { throw new MeaningResponsePending(); } });
+    const worker = new BackgroundTaskWorker(db as any, meanings, {} as any, {} as any, {} as any, {} as any, {} as any);
+    await worker.execute(entry.id);
+    const expired = await db.lexicalSenseGenerationJob.findUniqueOrThrow({ where: { id: job.id } });
+    assert.equal(expired.status, 'failed');
+    assert.equal(expired.errorCode, 'retry_exhausted');
+    assert.equal(await db.taskOutbox.count({ where: { jobId: job.id } }), 1);
+    const retry = await store.retry(job.id);
+    const newJob = await db.lexicalSenseGenerationJob.findUniqueOrThrow({ where: { id: retry.id } });
+    assert.equal(newJob.retryOfId, job.id);
+    assert.equal(newJob.itemsJson, expired.itemsJson);
+    assert.equal(newJob.status, 'queued');
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});
+
 test('exercise batches save the response id and resume without starting another generation', async () => {
   await createTestDatabase();
   const db = new PrismaClient();

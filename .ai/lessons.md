@@ -1,5 +1,7 @@
 # Lessons learned
 
+- `leaseUntil` zadania znaczeń oznacza zarówno koniec aktywnej dzierżawy, jak i termin odroczonego odczytu. Przy limicie czasu sprawdzaj również `leaseToken`: odroczenie bez właściciela nie może chronić zadania przed zakończeniem. Testuj pełną ścieżkę oczekiwania i ponowienia; zobacz [naprawę](runs/2026-12-22-ponawianie-zawieszonych-znaczen.md).
+
 - Jednorazowy ekran celu dziennego wiąż z rzeczywistą odpowiedzią kończącą niepustą paczkę i zapisuj rozliczenie po stronie serwera. Ponowienie tego samego identyfikatora musi odzyskać ekran po błędzie sieci, a kolejne znaczenia nie mogą go wywołać; zobacz [ekran celu](runs/2026-12-21-ekran-dziennego-celu.md).
 
 - Zakończenie pojedynczego przydziału nie oznacza końca nauki: przed sprawdzeniem kolejki pokazuj stan przejściowy. Testuj także chwilowe zmiany DOM, oba tryby i wznowienie po odświeżeniu; zobacz [poprawkę przejścia](runs/2026-12-21-przedwczesny-koniec-nauki.md).

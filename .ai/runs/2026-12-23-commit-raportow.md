@@ -11,3 +11,6 @@ Sprawdzono gałąź, stan repozytorium oraz `git diff --check`. Do commitu wybra
 
 ## Wynik
 Przygotowano zmiany do commitu i wysłania na bieżącą gałąź; wynik operacji jest widoczny w historii Git.
+
+## Uzupełnienie
+Na prośbę użytkownika dołączono również wcześniej pominięty dziennik z 22 grudnia i przygotowano kolejny commit do wysłania.

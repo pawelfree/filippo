@@ -7,9 +7,8 @@
   const dialogItems = document.getElementById('photo-job-dialog-items')!;
   const dialogEmpty = document.getElementById('photo-job-dialog-empty')!;
   const labels: Record<string, string> = { starting: 'Rozpoczynanie', queued: 'W kolejce', running: 'Rozpoznawanie', ready: 'Gotowe', failed: 'Błąd' };
-  let busy = false, previous = '', openedJobId = '', selectedStatus = 'all';
+  let busy = false, previous = '', openedJobId = '', selectedStatus = 'all', detailRequest = 0;
   let allJobs: any[] = [];
-  const reportOverview = (entries: any[] | null) => document.dispatchEvent(new CustomEvent('filippo:admin-job-status', { detail: { source: 'photos', jobs: entries?.map(item => ({ status: item.status })) ?? null } }));
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = ''): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); node.textContent = value; return node; };
   function render(entries: any[]) {
     const focusedTab = [...tabs.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
@@ -40,18 +39,14 @@
         link.dataset.photoJobDetails = id; link.setAttribute('aria-haspopup', 'dialog');
         link.setAttribute('aria-label', `Pokaż słowa i wyrażenia zadania ${id}`);
         link.addEventListener('click', (event) => {
-          event.preventDefault(); openedJobId = id; dialogItems.replaceChildren();
-          const words = Array.isArray(job.result?.recognized) ? job.result.recognized : [];
-          for (const word of words) dialogItems.append(el('li', String(word)));
-          dialogEmpty.hidden = words.length > 0;
-          dialog.showModal();
+          event.preventDefault(); openedJobId = id; const requestId = ++detailRequest; dialogItems.replaceChildren();
+          dialogEmpty.hidden = false; dialogEmpty.textContent = 'Wczytywanie…'; dialog.showModal();
+          void detail(id).then(data => { if (openedJobId !== id || requestId !== detailRequest || !dialog.open) return; const words = Array.isArray(data.items) ? data.items : []; for (const word of words) dialogItems.append(el('li', String(word))); dialogEmpty.textContent = 'Brak rozpoznanych słów i wyrażeń.'; dialogEmpty.hidden = words.length > 0; }).catch(() => { if (openedJobId === id && requestId === detailRequest && dialog.open) dialogEmpty.textContent = 'Nie udało się odczytać szczegółów.'; });
         });
         idCell.append(link);
       }
-      const result = job.result ? `Rozpoznano: ${job.result.recognized.length}; nowe: ${job.result.added}; istniejące: ${job.result.existing}; nieczytelne: ${job.result.unrecognized}.` : '';
       const info = el('td');
-      const message = [job.fileName ? `Zdjęcie: ${job.fileName}.` : '', result, job.errorMessage].filter(Boolean).join(' ');
-      if (message) info.append((window as any).reportInfoButton(message, `photo:${id}`));
+      info.append((window as any).reportInfoButton(async () => (await detail(id)).message, `photo:${id}`));
       row.append(idCell, el('td', new Date(job.createdAt).toLocaleString('pl-PL')), el('td', labels[job.status] || job.status), info, el('td')); body.append(row);
     }
     if (!visible.length) { const row = document.createElement('tr'); const cell = el('td', 'Brak zadań w tym stanie.'); cell.colSpan = 5; row.append(cell); body.append(row); }
@@ -60,26 +55,27 @@
     else if (focusedJobId) [...jobs.querySelectorAll<HTMLAnchorElement>('a[data-photo-job-details]')].find((link) => link.dataset.photoJobDetails === focusedJobId)?.focus();
     else if (focusedInfo) [...jobs.querySelectorAll<HTMLButtonElement>('[data-report-info]')].find(button => button.dataset.reportInfo === focusedInfo)?.focus();
   }
+  async function detail(id: string) { const response = await fetch(`/api/administration/report-overview/photo/${encodeURIComponent(id)}`); if (!response.ok) throw new Error('Błąd odczytu'); return response.json(); }
   async function load() {
     if (busy) return;
     busy = true; refresh.disabled = true;
     try {
-      const response = await fetch('/api/lexical-senses/photo-jobs');
+      const response = await fetch('/api/administration/report-overview/photo-jobs');
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Nie udało się odczytać zadań zdjęć.');
       const entries = await response.json();
       if (!Array.isArray(entries)) throw new Error('Niepoprawna odpowiedź serwera.');
       const data = JSON.stringify(entries);
       if (data !== previous || !jobs.hasChildNodes()) { previous = data; allJobs = entries; render(entries); }
-      error.hidden = true; reportOverview(entries);
-    } catch (cause) { reportOverview(null); error.textContent = (cause as Error).message; error.hidden = false; }
+      error.hidden = true;
+      document.getElementById('photo-history')!.dispatchEvent(new CustomEvent('filippo:report-result', { detail: { active: entries.some((item: any) => ['starting', 'queued', 'running', 'waiting', 'stopping'].includes(item.status)) } }));
+    } catch (cause) { error.textContent = (cause as Error).message; error.hidden = false; }
     finally { busy = false; refresh.disabled = false; }
   }
   dialog.addEventListener('close', () => {
+    detailRequest++;
     const opener = [...jobs.querySelectorAll<HTMLAnchorElement>('a[data-photo-job-details]')].find((link) => link.dataset.photoJobDetails === openedJobId);
     (opener || refresh).focus();
   });
   refresh.addEventListener('click', () => { void load(); });
-  window.setInterval(() => { if (!document.hidden) void load(); }, 10_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
-  void load();
+  document.getElementById('photo-history')!.addEventListener('filippo:report-load', () => { void load(); });
 })();

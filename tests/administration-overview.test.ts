@@ -4,80 +4,77 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
-async function setup(fetcher: (path: string, init?: RequestInit) => Promise<any>) {
-  const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
+const json = (body: unknown) => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => body });
+
+async function setup(fetcher: (path: string) => Promise<any>, url = 'http://localhost/cloze-generation.html?view=reports') {
+  const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url, runScripts: 'outside-only', pretendToBeVisual: true });
   (dom.window as any).fetch = fetcher;
-  for (const script of ['report-info', 'administration-overview', 'cloze-generation', 'exercise-verifications', 'lexical-generation-jobs', 'photo-jobs']) dom.window.eval(await readFile(`dist/browser/${script}.js`, 'utf8'));
-  for (let i = 0; i < 6; i++) await tick();
+  for (const script of ['administration-view', 'report-info', 'administration-overview', 'cloze-generation', 'exercise-verifications', 'lexical-generation-jobs', 'photo-jobs']) dom.window.eval(await readFile(`dist/browser/${script}.js`, 'utf8'));
+  for (let i = 0; i < 4; i++) await tick();
   return dom;
 }
-const json = (body: unknown) => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => body });
-const inventory = { total: 0, accepted: 0, ids: [], repaired: [], invalid: [], findings: [] };
-const when = '2026-12-17T10:00:00Z';
 
-test('overview combines existing data by task type without extra requests', async () => {
+test('summary loads once without loading closed histories or the verification inventory', async () => {
   const calls: string[] = [];
   const dom = await setup(async path => {
     calls.push(path);
-    if (path === '/api/study/overview') return json({ blockedCount: 6 });
-    if (path === '/api/cloze/generation-jobs') return json([{ status: 'waiting', createdAt: when }, { status: 'partial', createdAt: when }]);
-    if (path === '/api/lexical-senses/generation-jobs') return json([{ id: 'm1', status: 'running', createdAt: when }, { id: 'm2', status: 'failed', createdAt: when }]);
-    if (path === '/api/lexical-senses/photo-jobs') return json([{ id: 'p1', fileName: 'a', status: 'queued', createdAt: when }, { id: 'p2', fileName: 'b', status: 'ready', createdAt: when }]);
-    if (path.endsWith('/exercise-quality/job')) return json({ status: 'running' });
-    if (path.endsWith('/exercise-quality')) return json(inventory);
-    throw new Error(`unexpected ${path}`);
+    if (path === '/api/administration/report-overview') return json({ meanings: { active: 1, errors: 1 }, exercises: { active: 0, errors: 0 }, photos: null, verification: { active: 0, errors: 0 } });
+    throw new Error(path);
   });
   try {
-    const text = (name: string) => dom.window.document.getElementById(`admin-overview-${name}`)!.textContent;
-    assert.equal(text('meanings'), 'W toku: 1. Błędy: 1.');
-    assert.equal(text('exercises'), 'W toku: 1. Błędy: 1.');
-    assert.equal(text('photos'), 'W toku: 1. Błędy: 0.');
-    assert.equal(text('verification'), 'W toku: 1. Błędy: 0.');
-    assert.equal(calls.length, 6);
-    assert.match(dom.window.document.getElementById('exercise-availability-status')!.textContent!, /6/);
-    const links = [...dom.window.document.querySelectorAll('.admin-overview-card a')].map(a => a.getAttribute('href'));
-    assert.deepEqual(links, ['#lexical-history', '#cloze-history', '#photo-history', '/cloze-generation.html?view=settings#verification-heading']);
-    for (const id of ['verify-exercise-coverage', 'verify-exercise-quality', 'admin-reset-study', 'admin-reset-cloze-usage', 'lexical-job-refresh', 'cloze-history-refresh', 'photo-job-refresh']) assert.ok(dom.window.document.getElementById(id), id);
+    assert.deepEqual(calls, ['/api/administration/report-overview']);
+    assert.equal(dom.window.document.getElementById('admin-overview-meanings')!.textContent, 'W toku: 1. Błędy: 1.');
+    assert.equal(dom.window.document.getElementById('admin-overview-photos')!.textContent, 'Nie udało się odczytać stanu.');
+    assert.match(dom.window.document.getElementById('admin-overview-updated')!.textContent!, /Ostatni odczyt/);
+    assert.ok([...dom.window.document.querySelectorAll<HTMLDetailsElement>('[data-report-panel]')].every(panel => !panel.open));
+    (dom.window.document.getElementById('admin-overview-refresh') as HTMLButtonElement).click(); await tick();
+    assert.equal(calls.length, 2);
   } finally { dom.window.close(); }
 });
 
-test('overview reports unavailable data and recovers after refresh', async () => {
-  let photosAvailable = false;
+test('opening panels loads on demand, closes the previous panel and stops tracking', async () => {
+  const calls: string[] = [];
   const dom = await setup(async path => {
-    if (path === '/api/lexical-senses/photo-jobs') {
-      if (!photosAvailable) throw new Error('offline');
-      return json([{ id: 'p1', fileName: 'a', status: 'failed', createdAt: when }]);
-    }
-    if (path === '/api/cloze/generation-jobs' || path === '/api/lexical-senses/generation-jobs') return json([]);
-    if (path.endsWith('/exercise-quality/job')) return json({ status: 'idle' });
-    if (path.endsWith('/exercise-quality')) return json(inventory);
-    throw new Error(`unexpected ${path}`);
+    calls.push(path);
+    if (path.endsWith('report-overview')) return json({ meanings: { active: 0, errors: 0 }, exercises: { active: 0, errors: 0 }, photos: { active: 0, errors: 0 }, verification: { active: 0, errors: 0 } });
+    if (path.endsWith('generation-jobs') || path.endsWith('meaning-jobs')) return json([{ id: 'one', status: 'running', createdAt: '2026-12-23', items: [] }]);
+    if (path.endsWith('photo-jobs')) return json([]);
+    throw new Error(path);
   });
   try {
-    const node = dom.window.document.getElementById('admin-overview-photos')!;
-    assert.equal(node.textContent, 'Nie udało się odczytać stanu.');
-    photosAvailable = true;
-    (dom.window.document.getElementById('photo-job-refresh') as HTMLButtonElement).click();
-    for (let i = 0; i < 4; i++) await tick();
-    assert.equal(node.textContent, 'W toku: 0. Błędy: 1.');
+    const doc = dom.window.document;
+    const meanings = doc.querySelector<HTMLDetailsElement>('[data-report-panel="lexical-history"]')!;
+    const photos = doc.querySelector<HTMLDetailsElement>('[data-report-panel="photo-history"]')!;
+    meanings.open = true; await tick(); await tick();
+    assert.equal(calls.filter(path => path.endsWith('report-overview/meaning-jobs')).length, 1);
+    const track = meanings.querySelector<HTMLButtonElement>('[data-track-report]')!;
+    track.click(); await tick();
+    assert.equal(track.getAttribute('aria-pressed'), 'true');
+    photos.open = true; await tick(); await tick();
+    assert.equal(meanings.open, false);
+    assert.equal(track.getAttribute('aria-pressed'), 'false');
+    assert.equal(photos.open, true);
+    meanings.open = true; await tick(); await tick();
+    assert.equal(photos.open, false);
+    assert.equal(track.getAttribute('aria-pressed'), 'false');
+    assert.equal(calls.filter(path => path.endsWith('report-overview/meaning-jobs')).length, 3);
   } finally { dom.window.close(); }
 });
 
-test('exercise availability reports read failures and refreshes the count', async () => {
+test('availability loads on opening and exposes failures with manual retry', async () => {
   let available = false;
   const dom = await setup(async path => {
+    if (path.endsWith('report-overview')) return json({ meanings: { active: 0, errors: 0 }, exercises: { active: 0, errors: 0 }, photos: { active: 0, errors: 0 }, verification: { active: 0, errors: 0 } });
     if (path === '/api/study/overview') { if (!available) throw new Error('offline'); return json({ blockedCount: 7 }); }
-    if (path === '/api/cloze/generation-jobs' || path === '/api/lexical-senses/generation-jobs' || path === '/api/lexical-senses/photo-jobs') return json([]);
-    if (path.endsWith('/exercise-quality/job')) return json({ status: 'idle' });
-    if (path.endsWith('/exercise-quality')) return json(inventory);
-    throw new Error(`unexpected ${path}`);
+    throw new Error(path);
   });
   try {
+    const panel = dom.window.document.querySelector<HTMLDetailsElement>('[data-report-panel="exercise-availability"]')!;
+    panel.open = true; await tick(); await tick();
     const node = dom.window.document.getElementById('exercise-availability-status')!;
     assert.match(node.textContent!, /Nie udało/);
     available = true;
-    (dom.window.document.getElementById('exercise-availability-refresh') as HTMLButtonElement).click();
-    await tick();
+    (dom.window.document.getElementById('exercise-availability-refresh') as HTMLButtonElement).click(); await tick();
     assert.match(node.textContent!, /7/);
   } finally { dom.window.close(); }
 });

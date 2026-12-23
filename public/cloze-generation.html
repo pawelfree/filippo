@@ -42,50 +42,70 @@
           <article class="admin-overview-card"><h3><a href="#photo-history">Rozpoznawanie zdjęć</a></h3><p id="admin-overview-photos" role="status" aria-live="polite">Wczytywanie…</p></article>
           <article class="admin-overview-card"><h3><a href="/cloze-generation.html?view=settings#verification-heading">Weryfikacja ćwiczeń</a></h3><p id="admin-overview-verification" role="status" aria-live="polite">Wczytywanie…</p></article>
         </div>
-        <p class="admin-overview-scope">Przegląd obejmuje ostatnie 20 zadań znaczeń i ćwiczeń, do 100 zadań zdjęć oraz ostatnią automatyczną weryfikację.</p>
+        <div class="actions"><button id="admin-overview-refresh" type="button">Odśwież podsumowanie</button></div><p id="admin-overview-updated" role="status"></p>
+        <p class="admin-overview-scope">Błędy dotyczą zadań utworzonych w ostatnich 72 godzinach. Zadania w toku są liczone niezależnie od daty utworzenia.</p>
       </section>
       <section data-admin-view="reports" id="exercise-availability" class="lexical-panel" aria-labelledby="exercise-availability-heading">
-        <div class="section-heading"><span>Nauka</span><h2 id="exercise-availability-heading">Dostępność ćwiczeń</h2></div>
+        <details class="govuk-details report-panel" data-report-panel="exercise-availability">
+          <summary class="govuk-details__summary"><span class="govuk-details__summary-text" id="exercise-availability-heading">Dostępność ćwiczeń</span></summary>
+          <div class="govuk-details__text">
         <p id="exercise-availability-status" class="govuk-body" role="status" aria-live="polite">Wczytywanie…</p>
         <button id="exercise-availability-refresh" type="button">Odśwież stan</button>
+          </div>
+        </details>
       </section>
       <section data-admin-view="reports" id="lexical-history" class="lexical-panel" aria-labelledby="lexical-history-heading">
-        <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="lexical-history-heading">Generowanie znaczeń</h2></div>
+        <details class="govuk-details report-panel" data-report-panel="lexical-history">
+          <summary class="govuk-details__summary"><span class="govuk-details__summary-text" id="lexical-history-heading">Generowanie znaczeń</span></summary>
+          <div class="govuk-details__text">
+          <p class="govuk-body">Zadania utworzone w ciągu ostatnich 72 godzin.</p>
         <div id="lexical-job-error" class="error" role="alert" hidden></div>
         <div id="lexical-job-tabs" class="job-tabs" role="tablist"></div>
         <div id="lexical-jobs" class="cloze-jobs" aria-live="polite"></div>
-        <div class="actions"><button id="lexical-job-refresh" type="button">Odśwież stan</button></div>
+        <div class="actions"><button id="lexical-job-refresh" type="button">Odśwież stan</button> <button type="button" class="govuk-button govuk-button--secondary" data-track-report aria-pressed="false">Śledź postęp</button><span data-track-status role="status"></span></div>
         <dialog id="lexical-job-dialog" class="lexical-job-dialog" aria-labelledby="lexical-job-dialog-heading">
           <h3 id="lexical-job-dialog-heading" class="govuk-heading-m">Słowa i wyrażenia w zadaniu</h3>
           <ul id="lexical-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>
           <p id="lexical-job-dialog-empty" class="govuk-body" hidden>Brak słów i wyrażeń.</p>
           <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
         </dialog>
+          </div>
+        </details>
       </section>
       <section data-admin-view="reports" id="cloze-history" class="lexical-panel" aria-labelledby="cloze-history-heading">
-        <div class="section-heading"><span>Ostatnie 20 zleceń</span><h2 id="cloze-history-heading">Stan generowania ćwiczeń</h2></div>
+        <details class="govuk-details report-panel" data-report-panel="cloze-history">
+          <summary class="govuk-details__summary"><span class="govuk-details__summary-text" id="cloze-history-heading">Stan generowania ćwiczeń</span></summary>
+          <div class="govuk-details__text">
+          <p class="govuk-body">Zadania utworzone w ciągu ostatnich 72 godzin.</p>
         <div id="cloze-job-tabs" class="job-tabs" role="tablist"></div>
         <div id="cloze-jobs" class="cloze-jobs" aria-live="polite"></div>
-        <div class="actions"><button id="cloze-history-refresh" type="button">Odśwież stan</button></div>
+        <div class="actions"><button id="cloze-history-refresh" type="button">Odśwież stan</button> <button type="button" class="govuk-button govuk-button--secondary" data-track-report aria-pressed="false">Śledź postęp</button><span data-track-status role="status"></span></div>
         <dialog id="cloze-job-dialog" class="lexical-job-dialog" aria-labelledby="cloze-job-dialog-heading">
           <h3 id="cloze-job-dialog-heading" class="govuk-heading-m">Znaczenia w zadaniu</h3>
           <ul id="cloze-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>
           <p id="cloze-job-dialog-empty" class="govuk-body" hidden>Brak znaczeń.</p>
           <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
         </dialog>
+          </div>
+        </details>
       </section>
       <section data-admin-view="reports" id="photo-history" class="lexical-panel" aria-labelledby="photo-history-heading">
-        <div class="section-heading"><span>Ostatnie zadania</span><h2 id="photo-history-heading">Rozpoznawanie zdjęć</h2></div>
+        <details class="govuk-details report-panel" data-report-panel="photo-history">
+          <summary class="govuk-details__summary"><span class="govuk-details__summary-text" id="photo-history-heading">Rozpoznawanie zdjęć</span></summary>
+          <div class="govuk-details__text">
+          <p class="govuk-body">Zadania utworzone w ciągu ostatnich 72 godzin.</p>
         <div id="photo-job-tabs" class="job-tabs" role="tablist"></div>
         <div id="photo-job-error" class="error" role="alert" hidden></div>
         <div id="photo-jobs" class="cloze-jobs" aria-live="polite"></div>
-        <div class="actions"><button id="photo-job-refresh" type="button">Odśwież stan</button></div>
+        <div class="actions"><button id="photo-job-refresh" type="button">Odśwież stan</button> <button type="button" class="govuk-button govuk-button--secondary" data-track-report aria-pressed="false">Śledź postęp</button><span data-track-status role="status"></span></div>
         <dialog id="photo-job-dialog" class="lexical-job-dialog" aria-labelledby="photo-job-dialog-heading">
           <h3 id="photo-job-dialog-heading" class="govuk-heading-m">Słowa i wyrażenia w zadaniu</h3>
           <ul id="photo-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>
           <p id="photo-job-dialog-empty" class="govuk-body" hidden>Brak rozpoznanych słów i wyrażeń.</p>
           <form method="dialog"><button class="govuk-button" type="submit">Zamknij</button></form>
         </dialog>
+          </div>
+        </details>
       </section>
       <section data-admin-view="settings" class="lexical-panel" aria-labelledby="daily-settings-heading" hidden>
         <div class="section-heading"><span>Nowe znaczenia</span><h2 id="daily-settings-heading">Dzienna paczka</h2></div>

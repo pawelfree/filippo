@@ -20,7 +20,7 @@ test('only a linked retry removes the retry action', async () => {
       { id: 'unknown', status: 'failed', items: [], errorMessage: 'Błąd', createdAt: 'invalid' },
     ] });
     if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
-    dom.window.eval(script); await tick();
+    dom.window.eval(script); dom.window.document.getElementById('lexical-history')!.dispatchEvent(new dom.window.Event('filippo:report-load')); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
     const complete = rows.find((row) => row.cells[0]?.textContent === 'complete' && row.cells[2]?.textContent === 'Przerwane')!;
     assert.equal(complete.querySelector('[data-retry-job]'), null);
@@ -51,7 +51,7 @@ test('administration filters meaning generation jobs and retries failures', asyn
       ] };
     };
     if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
-    dom.window.eval(script); await tick();
+    dom.window.eval(script); dom.window.document.getElementById('lexical-history')!.dispatchEvent(new dom.window.Event('filippo:report-load')); await tick();
     assert.match(dom.window.document.getElementById('lexical-jobs')!.textContent!, /old.*Przerwane.*Pokaż/s);
     const retry = dom.window.document.querySelector<HTMLButtonElement>('#lexical-jobs button[data-retry-job]')!;
     retry.click(); await tick();
@@ -114,7 +114,7 @@ test('only the latest failed retry of a batch can be retried, regardless of iden
       { id: 'independent', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'Inny błąd', createdAt: '2026-12-10T09:00:00Z' },
     ] });
     if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
-    dom.window.eval(script); await tick();
+    dom.window.eval(script); dom.window.document.getElementById('lexical-history')!.dispatchEvent(new dom.window.Event('filippo:report-load')); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
     const original = rows.find((row) => row.querySelector('a')?.title === 'original')!;
     const independent = rows.find((row) => row.querySelector('a')?.title === 'independent')!;
@@ -133,14 +133,14 @@ test('after a retry fails, only that latest attempt offers a retry', async () =>
       { id: 'old', retryOfId: null, status: 'failed', items: ['casa'], errorMessage: 'starszy', createdAt: '2026-12-10T10:00:00Z' },
     ] });
     if (dom.window.document.getElementById('report-info-dialog')) dom.window.eval(await readFile('dist/browser/report-info.js', 'utf8'));
-    dom.window.eval(script); await tick();
+    dom.window.eval(script); dom.window.document.getElementById('lexical-history')!.dispatchEvent(new dom.window.Event('filippo:report-load')); await tick();
     const rows = [...dom.window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
     assert.ok(rows.find((row) => row.querySelector('a')?.title === 'later')!.querySelector('[data-retry-job]'));
     assert.equal(rows.find((row) => row.querySelector('a')?.title === 'old')!.querySelector('[data-retry-job]'), null);
   } finally { dom.window.close(); }
 });
 
-test('shows the 20 latest job IDs and opens the selected words without losing them on refresh', async () => {
+test('shows all recent job IDs and opens the selected words without losing them on refresh', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze-generation.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/lexical-generation-jobs.js'), 'utf8');
   const dom = new JSDOM(html, { url: 'http://localhost/cloze-generation.html', runScripts: 'outside-only' });
@@ -152,23 +152,23 @@ test('shows the 20 latest job IDs and opens the selected words without losing th
     const dialog = window.document.getElementById('lexical-job-dialog') as HTMLDialogElement;
     (dialog as any).showModal = () => dialog.setAttribute('open', '');
     (dialog as any).close = () => { dialog.removeAttribute('open'); dialog.dispatchEvent(new window.Event('close')); };
-    (window as any).fetch = async () => ({ ok: true, json: async () => Array.from({ length: 25 }, (_, i) => ({
+    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path.includes('/meaning/identifier-24') ? { items: ['słowo-24', 'drugie'] } : Array.from({ length: 25 }, (_, i) => ({
       id: `identifier-${String(i).padStart(2, '0')}`, items: [`słowo-${i}`, 'drugie'],
       createdAt: new Date(Date.UTC(2026, 11, 12, 0, i)).toISOString(), status: i === 24 && changed ? 'ready' : 'running',
     })) });
-    window.eval(script); await tick();
+    window.eval(script); window.document.getElementById('lexical-history')!.dispatchEvent(new window.Event('filippo:report-load')); await tick();
     const rows = [...window.document.querySelectorAll<HTMLTableRowElement>('#lexical-jobs tbody tr')];
-    assert.equal(rows.length, 20);
+    assert.equal(rows.length, 25);
     assert.equal(window.document.querySelector('#lexical-jobs th')!.textContent, 'Identyfikator zadania');
-    assert.equal(window.document.querySelector('#lexical-job-tabs button')!.textContent, 'Wszystkie (20)');
+    assert.equal(window.document.querySelector('#lexical-job-tabs button')!.textContent, 'Wszystkie (25)');
     const link = rows[0].querySelector<HTMLAnchorElement>('a')!;
     assert.equal(link.textContent, 'identifier...');
     assert.equal(link.title, 'identifier-24');
-    assert.equal(rows[19].querySelector('a')!.title, 'identifier-05');
-    link.click();
+    assert.equal(rows[24].querySelector('a')!.title, 'identifier-00');
+    link.click(); await tick();
     assert.equal(dialog.hasAttribute('open'), true);
     assert.deepEqual([...dialog.querySelectorAll('li')].map((li) => li.textContent), ['słowo-24', 'drugie']);
-    changed = true; periodic(); await tick();
+    changed = true; window.document.getElementById('lexical-history')!.dispatchEvent(new window.Event('filippo:report-load')); await tick();
     assert.equal(dialog.hasAttribute('open'), true);
     assert.deepEqual([...dialog.querySelectorAll('li')].map((li) => li.textContent), ['słowo-24', 'drugie']);
     (dialog as any).close();

@@ -66,6 +66,7 @@ import { ClozeController } from './cloze/cloze.controller';
 import { ClozeService } from './cloze/cloze.service';
 import { TodayController } from './today/today.controller';
 import { TodayService } from './today/today.service';
+import { ReportOverviewController } from './verification/report-overview.controller';
 import { ExerciseVerificationController } from './verification/exercise-verification.controller';
 import { ExerciseVerificationService } from './verification/exercise-verification.service';
 import { VerificationJobService } from './verification/verification-job.service';
@@ -101,5 +102,5 @@ export class ClozeModule {}
 @Module({ imports: [StudyModule, ClozeModule, MeaningCatalogModule], controllers: [TodayController], providers: [TodayService] })
 export class TodayModule {}
 
-@Module({ imports: [ExerciseCatalogModule], controllers: [ExerciseVerificationController], providers: [ExerciseVerificationService, VerificationJobService], exports: [VerificationJobService] })
+@Module({ imports: [ExerciseCatalogModule], controllers: [ExerciseVerificationController, ReportOverviewController], providers: [ExerciseVerificationService, VerificationJobService], exports: [VerificationJobService] })
 export class VerificationModule {}

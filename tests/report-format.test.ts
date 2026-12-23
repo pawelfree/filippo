@@ -16,11 +16,14 @@ test('all reports share columns and show information only in a dialog', async ()
     }
     const createdAt = '2026-12-18T10:00:00Z';
     win.fetch = async (path: string) => ({ ok: true, headers: { get: () => 'application/json' }, json: async () =>
+      path.includes('/photo/photo') ? { message: 'Zdjęcie: lista.jpg. błąd zdjęcia', items: [] } :
       path.includes('photo-jobs') ? [{ id: 'photo', status: 'failed', fileName: 'lista.jpg', createdAt, errorMessage: 'błąd zdjęcia' }, { id: 'photo-ok', status: 'ready', createdAt }] :
-      path.includes('lexical-senses') ? [{ id: 'meaning', status: 'failed', createdAt, items: ['casa'], errorMessage: 'błąd znaczenia' }, { id: 'meaning-ok', status: 'ready', createdAt }] :
+      path.includes('meaning-jobs') ? [{ id: 'meaning', status: 'failed', createdAt, items: ['casa'], errorMessage: 'błąd znaczenia' }, { id: 'meaning-ok', status: 'ready', createdAt }] :
       [{ id: 'exercise', status: 'failed', createdAt, items: ['casa — dom'], generation: { processed: 0, total: 1 }, failures: { s: 'błąd ćwiczenia' } }] });
     for (const script of ['report-info', 'lexical-generation-jobs', 'cloze-generation', 'photo-jobs']) win.eval(await readFile(`dist/browser/${script}.js`, 'utf8'));
     await tick(); await tick();
+    for (const id of ['lexical-history', 'cloze-history', 'photo-history']) win.document.getElementById(id).dispatchEvent(new win.Event('filippo:report-load'));
+    for (let i = 0; i < 4; i++) await tick();
     for (const id of ['lexical-jobs', 'cloze-jobs', 'photo-jobs']) {
       const table = win.document.querySelector(`#${id} table`);
       assert.deepEqual([...table.querySelectorAll('th')].map((node: any) => node.textContent), ['Identyfikator zadania', 'Utworzono', 'Stan', 'Informacja', '']);
@@ -30,7 +33,7 @@ test('all reports share columns and show information only in a dialog', async ()
         assert.doesNotMatch(info.textContent, /błąd|lista.jpg/i);
       }
     }
-    const button = win.document.querySelector('[data-report-info="photo:photo"]'); button.focus(); button.click();
+    const button = win.document.querySelector('[data-report-info="photo:photo"]'); button.focus(); button.click(); await tick();
     assert.match(win.document.querySelector('#report-info-message').textContent, /lista.jpg.*błąd zdjęcia/);
     win.document.querySelector('#report-info-dialog').close(); assert.equal(win.document.activeElement, button);
     button.click(); button.closest('tr').remove();

@@ -1,5 +1,9 @@
 # Lessons learned
 
+- Raporty ograniczaj zakresem utworzenia i pobieraj pełne treści dopiero przy otwarciu szczegółów; podsumowanie aktywnych procesów musi obejmować także starsze zadania. Testuj granicę czasu i surowy SQL na odizolowanym schemacie; zobacz [raporty 72 godzin](runs/2026-12-23-raporty-72-godziny.md).
+
+- Ukrycie sekcji administracji nie wyłącza jej skryptów: kontroluj inicjalizację i cykle odświeżania według aktywnego widoku oraz pobieraj ciężkie dane dopiero, gdy są potrzebne. Przy panelach śledzenie zatrzymuj także po zamknięciu przez otwarcie innego panelu; zobacz [raporty na żądanie](runs/2026-12-23-raporty-na-zadanie.md).
+
 - `leaseUntil` zadania znaczeń oznacza zarówno koniec aktywnej dzierżawy, jak i termin odroczonego odczytu. Przy limicie czasu sprawdzaj również `leaseToken`: odroczenie bez właściciela nie może chronić zadania przed zakończeniem. Testuj pełną ścieżkę oczekiwania i ponowienia; zobacz [naprawę](runs/2026-12-22-ponawianie-zawieszonych-znaczen.md).
 
 - Jednorazowy ekran celu dziennego wiąż z rzeczywistą odpowiedzią kończącą niepustą paczkę i zapisuj rozliczenie po stronie serwera. Ponowienie tego samego identyfikatora musi odzyskać ekran po błędzie sieci, a kolejne znaczenia nie mogą go wywołać; zobacz [ekran celu](runs/2026-12-21-ekran-dziennego-celu.md).

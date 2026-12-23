@@ -1,5 +1,6 @@
 (() => {
   const coverage = document.getElementById('verify-exercise-coverage') as HTMLButtonElement;
+  if (coverage.closest<HTMLElement>('[data-admin-view]')?.hidden) return;
   const quality = document.getElementById('verify-exercise-quality') as HTMLButtonElement;
   const stop = document.getElementById('stop-exercise-quality') as HTMLButtonElement;
   const result = document.getElementById('exercise-verification-result')!;

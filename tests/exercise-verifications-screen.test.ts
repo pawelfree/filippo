@@ -8,6 +8,7 @@ const finding = (id: string, attempts: number, valid = true) => ({ id, hash: `${
 
 async function screen() {
   const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url: 'http://localhost/', runScripts: 'outside-only' });
+  for (const section of dom.window.document.querySelectorAll<HTMLElement>('[data-admin-view="settings"]')) section.hidden = false;
   const script = await readFile('dist/browser/exercise-verifications.js', 'utf8');
   return { dom, script };
 }

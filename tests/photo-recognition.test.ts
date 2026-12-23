@@ -93,28 +93,47 @@ test('administration shows status, error and recognized words for photo jobs', a
   const dialog = win.document.querySelector('#photo-job-dialog');
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new win.Event('close')); };
-  win.fetch = async () => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => [
-    { id: 'one', fileName: 'strona.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'ready', result: { recognized: ['casa'], added: 1, existing: 0, unrecognized: 0 } },
-    { id: 'two', fileName: 'inna.jpg', createdAt: '2026-12-17T10:00:00Z', status: 'failed', errorMessage: 'Błąd rozpoznania', result: null },
-  ] });
-  win.eval(await readFile('dist/browser/report-info.js', 'utf8'));
-  win.eval(await readFile('dist/browser/photo-jobs.js', 'utf8'));
+  const calls: string[] = [];
+  win.fetch = async (path: string) => {
+    calls.push(path);
+    const body = path.endsWith('/report-overview')
+      ? { meanings: { active: 0, errors: 0 }, exercises: { active: 0, errors: 0 }, photos: { active: 0, errors: 1 }, verification: { active: 0, errors: 0 } }
+      : path.endsWith('/photo-jobs')
+        ? [{ id: 'one', createdAt: '2026-12-17T10:00:00Z', status: 'ready' }, { id: 'two', createdAt: '2026-12-17T10:00:00Z', status: 'failed' }]
+        : path.endsWith('/photo/one') ? { items: ['casa'], message: 'Zdjęcie: strona.jpg. Rozpoznano: 1.' }
+        : path.endsWith('/photo/two') ? { items: [], message: 'Zdjęcie: inna.jpg. Błąd rozpoznania' }
+        : null;
+    if (!body) throw new Error(`Nieoczekiwany adres ${path}`);
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => body };
+  };
+  for (const script of ['administration-view', 'report-info', 'administration-overview', 'photo-jobs']) win.eval(await readFile(`dist/browser/${script}.js`, 'utf8'));
+  assert.equal(calls.some(path => path.endsWith('/photo-jobs')), false);
+  const panel = win.document.querySelector('[data-report-panel="photo-history"]');
+  panel.open = true;
   for (let i = 0; i < 200 && !win.document.querySelector('a[data-photo-job-details="one"]'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   const text = win.document.querySelector('#photo-jobs').textContent;
   assert.match(text, /one/); assert.doesNotMatch(text, /strona.jpg/); assert.match(text, /Gotowe/); assert.doesNotMatch(text, /casa|Rozpoznane słowa i wyrażenia/); assert.doesNotMatch(text, /Błąd rozpoznania/);
-  const infoDialog = win.document.querySelector('#report-info-dialog'); infoDialog.showModal = () => { infoDialog.open = true; };
+  assert.equal(calls.some(path => path.includes('/photo/')), false);
+  const infoDialog = win.document.querySelector('#report-info-dialog');
+  infoDialog.showModal = () => { infoDialog.open = true; };
+  infoDialog.close = () => { infoDialog.open = false; infoDialog.dispatchEvent(new win.Event('close')); };
   win.document.querySelector('button[data-report-info="photo:one"]').click();
+  for (let i = 0; i < 200 && !win.document.querySelector('#report-info-message').textContent.includes('strona.jpg'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.match(win.document.querySelector('#report-info-message').textContent, /strona.jpg/);
+  infoDialog.close();
   win.document.querySelector('button[data-report-info="photo:two"]').click();
+  for (let i = 0; i < 200 && !win.document.querySelector('#report-info-message').textContent.includes('Błąd rozpoznania'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.match(win.document.querySelector('#report-info-message').textContent, /Błąd rozpoznania/);
+  infoDialog.close();
   const first = win.document.querySelector('a[data-photo-job-details="one"]');
-  assert.equal(first.textContent, 'one');
-  first.click();
+  assert.equal(first.textContent, 'one'); first.focus(); first.click();
   assert.equal(dialog.open, true);
+  for (let i = 0; i < 200 && !win.document.querySelector('#photo-job-dialog-items').textContent.includes('casa'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.match(win.document.querySelector('#photo-job-dialog-items').textContent, /casa/);
   dialog.close();
   assert.equal(win.document.activeElement, first);
   win.document.querySelector('a[data-photo-job-details="two"]').click();
+  for (let i = 0; i < 200 && win.document.querySelector('#photo-job-dialog-empty').textContent.includes('Wczytywanie'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(win.document.querySelector('#photo-job-dialog-empty').hidden, false);
   dom.window.close();
 });

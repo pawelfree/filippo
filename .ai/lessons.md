@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Po zmianie inicjalizacji widoku i kontraktu API sprawdź wszystkie testy korzystające z jego skryptu, również te nazwane według funkcji domenowej: test rozpoznawania zdjęć nadal oczekiwał automatycznego odczytu i starej odpowiedzi raportu. Uruchom pełny zestaw przed przekazaniem zmian; zobacz [naprawę](runs/2026-12-23-naprawa-testu-raportu-zdjec.md).
+
 - Raporty ograniczaj zakresem utworzenia i pobieraj pełne treści dopiero przy otwarciu szczegółów; podsumowanie aktywnych procesów musi obejmować także starsze zadania. Testuj granicę czasu i surowy SQL na odizolowanym schemacie; zobacz [raporty 72 godzin](runs/2026-12-23-raporty-72-godziny.md).
 
 - Ukrycie sekcji administracji nie wyłącza jej skryptów: kontroluj inicjalizację i cykle odświeżania według aktywnego widoku oraz pobieraj ciężkie dane dopiero, gdy są potrzebne. Przy panelach śledzenie zatrzymuj także po zamknięciu przez otwarcie innego panelu; zobacz [raporty na żądanie](runs/2026-12-23-raporty-na-zadanie.md).

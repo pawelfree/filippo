@@ -1,5 +1,9 @@
 # Lessons learned
 
+- Tabela decyzji z długą treścią i przyciskami może rozszerzyć cały widok na telefonie. Dla wąskich ekranów układaj pola pionowo z podpisami, zachowując nagłówki tabeli dla czytników i zawijanie długich tekstów; zobacz [poprawkę](runs/2026-12-24-mobilne-cwiczenia-wymagajace-uwagi.md).
+
+- Lista GOV.UK ma własny responsywny rozmiar czcionki, więc w karcie z tekstem dziedziczącym rozmiar może wyglądać na większą. Gdy treści mają być równe, ujednolić dziedziczenie na liście i sprawdzić pole formularza osobno; zobacz [poprawkę propozycji](runs/2026-12-24-rozmiar-czcionki-przykladow.md).
+
 - Po zmianie inicjalizacji widoku i kontraktu API sprawdź wszystkie testy korzystające z jego skryptu, również te nazwane według funkcji domenowej: test rozpoznawania zdjęć nadal oczekiwał automatycznego odczytu i starej odpowiedzi raportu. Uruchom pełny zestaw przed przekazaniem zmian; zobacz [naprawę](runs/2026-12-23-naprawa-testu-raportu-zdjec.md).
 
 - Raporty ograniczaj zakresem utworzenia i pobieraj pełne treści dopiero przy otwarciu szczegółów; podsumowanie aktywnych procesów musi obejmować także starsze zadania. Testuj granicę czasu i surowy SQL na odizolowanym schemacie; zobacz [raporty 72 godzin](runs/2026-12-23-raporty-72-godziny.md).

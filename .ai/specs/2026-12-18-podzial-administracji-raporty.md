@@ -21,3 +21,5 @@ Brak. [Dziennik](../runs/2026-12-18-podzial-administracji-raporty.md), [dotychcz
 ## Postęp — 2026-12-18
 
 Wdrożono dwa adresowalne widoki administracji, podmenu na wszystkich stronach i trzy ujednolicone raporty ze wspólnym oknem informacji. Zachowano listy i funkcje, a listę znaczeń zadania ćwiczeń pobiera jeden zbiorczy odczyt. Testy obejmują filtry, okna, przywracanie fokusu, podział i starsze odnośniki. Formularz i menu sprawdzono w Chromium przy szerokości 400 px, także z przykładowym raportem i otwartym dialogiem. Wizualna kontrola ciemnego motywu oraz rzeczywistego iPhone’a pozostaje otwarta; styl korzysta ze wspólnych tokenów obu motywów.
+
+2026-12-24: tabelę ćwiczeń wymagających uwagi dostosowano do wąskiego ekranu przez pionowe ułożenie pól. Kontrola wizualna na telefonie pozostaje otwarta; szczegóły w [dzienniku](../runs/2026-12-24-mobilne-cwiczenia-wymagajace-uwagi.md).

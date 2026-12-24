@@ -81,12 +81,12 @@
       const body = element('tbody'); body.className = 'govuk-table__body';
       for (const item of findings) {
         const row = element('tr'); row.className = 'govuk-table__row';
-        const cell = (content = '') => { const td = element('td', content); td.className = 'govuk-table__cell'; row.append(td); return td; };
-        cell(`${item.lexicalItem} — ${item.definition}`);
-        const exercise = cell(`${(item.sentences_it || []).join(' / ')} — ${item.sentence_pl || ''}`);
+        const cell = (label: string, content = '') => { const td = element('td'); td.className = 'govuk-table__cell'; const title = element('span', label); title.className = 'exercise-verification-cell-label'; title.setAttribute('aria-hidden', 'true'); td.append(title, document.createTextNode(content)); row.append(td); return td; };
+        cell('Słowo i znaczenie', `${item.lexicalItem} — ${item.definition}`);
+        const exercise = cell('Ćwiczenie', `${(item.sentences_it || []).join(' / ')} — ${item.sentence_pl || ''}`);
         if (item.previous) exercise.append(element('p', `Przed poprawą: ${oldSentences(item.previous)}`));
-        cell(item.explanation);
-        const actions = cell();
+        cell('Uwaga', item.explanation);
+        const actions = cell('Decyzja');
         const actionGroup = element('div'); actionGroup.className = 'exercise-verification-actions'; actions.append(actionGroup);
         const button = (label: string, action: string, disabled = false) => {
           const node = element('button', label);

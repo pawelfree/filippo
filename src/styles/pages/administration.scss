@@ -24,9 +24,28 @@
 .admin-overview-card a { color: theme.colour("link"); }
 .admin-overview-card p { margin: 0; color: theme.colour("text"); }
 .admin-overview-scope { margin-bottom: 0; }
+.exercise-verification-cell-label { display: none; }
 @include govuk.govuk-media-query($until: desktop) {
   .admin-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @include govuk.govuk-media-query($until: tablet) {
   .admin-overview-grid { grid-template-columns: 1fr; }
+  #exercise-unresolved .govuk-table__head { @include govuk.govuk-visually-hidden; }
+  #exercise-unresolved .govuk-table,
+  #exercise-unresolved .govuk-table__body,
+  #exercise-unresolved .govuk-table__row,
+  #exercise-unresolved .govuk-table__cell { display: block; width: 100%; }
+  #exercise-unresolved .govuk-table__row {
+    border-bottom: govuk.$govuk-border-width-form-element solid theme.colour("border");
+    padding: govuk.govuk-spacing(3) 0;
+  }
+  #exercise-unresolved .govuk-table__cell {
+    border: 0;
+    padding: govuk.govuk-spacing(2) 0;
+    overflow-wrap: anywhere;
+  }
+  .exercise-verification-cell-label {
+    display: block;
+    font-weight: govuk.$govuk-font-weight-bold;
+  }
 }

@@ -76,6 +76,9 @@ test('only unresolved exercises are listed in a separate section', async () => {
     assert.match(unresolved.textContent!, /failed/);
     assert.doesNotMatch(unresolved.textContent!, /pending|successful/);
     assert.doesNotMatch(result.textContent!, /zaakceptowan|successful/i);
+    const row = unresolved.querySelector('tbody tr')!;
+    assert.deepEqual([...row.querySelectorAll('.exercise-verification-cell-label')].map((label) => label.textContent), ['Słowo i znaczenie', 'Ćwiczenie', 'Uwaga', 'Decyzja']);
+    assert.deepEqual([...row.querySelectorAll('button')].map((button) => button.textContent), ['Jest dobrze', 'Usuń ćwiczenie']);
   } finally { dom.window.close(); }
 });
 

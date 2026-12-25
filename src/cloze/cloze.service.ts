@@ -138,6 +138,13 @@ export class ClozeService implements ClozeAssignmentPort {
     await publishPending(this.prisma);
     return this.get(id);
   }
+  async startBackgroundGeneration(): Promise<{ queued: true }> {
+    await this.prisma.$transaction(async tx => {
+      await enqueueTask(tx, 'exercise-scan', `manual:${randomUUID()}`, `manual-${Date.now()}`);
+    });
+    await publishPending(this.prisma);
+    return { queued: true };
+  }
   async generationJobs() {
     const [jobs, batches] = await Promise.all([
       this.prisma.exerciseGenerationJob.findMany({ where: { status: { not: 'archived_failed' } }, orderBy: { createdAt: 'desc' }, take: 20 }),

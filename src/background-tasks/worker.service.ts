@@ -14,6 +14,7 @@ import { EXERCISE_INPUT, type ExerciseInputPort } from '../exercise-generation-i
 import { VerificationJobService } from '../verification/verification-job.service';
 import { hasUnverifiedExercises } from '../exercise-catalog/verification-eligibility';
 import { STUDY_AVAILABILITY, type StudyAvailabilityPort } from '../study/study-availability.port';
+import { randomUUID } from 'node:crypto';
 
 
 @Injectable()
@@ -62,7 +63,8 @@ export class BackgroundTaskWorker {
     else if (entry.kind === 'verification') await this.verifications.run(entry.jobId);
     let scanCandidates: Array<{ id: string; error: string | null }> = [];
     const scanWindow = Number(/^scan-(\d+)$/.exec(entry.stage)?.[1] || Math.floor(Date.now() / (30 * 60_000)));
-    const scanStartedAt = new Date(scanWindow * 30 * 60_000);
+    const manualStart = /^manual-(\d+)$/.exec(entry.stage);
+    const scanStartedAt = new Date(manualStart ? Number(manualStart[1]) : scanWindow * 30 * 60_000);
     if (entry.kind === 'exercise-scan') {
       const [batches, jobs] = await Promise.all([
         this.db.backgroundExerciseBatch.findMany({ where: { OR: [{ status: { in: ['queued', 'running', 'waiting'] } }, { status: { in: ['failed', 'partial'] }, createdAt: { gte: scanStartedAt } }] }, select: { lexicalSenseIdsJson: true } }),
@@ -113,7 +115,7 @@ export class BackgroundTaskWorker {
       // Meaning jobs also use leaseUntil to delay polling, without an owner token.
       const activeLease = job.status === 'running' && !!job.leaseUntil && job.leaseUntil.getTime() > Date.now() && (entry.kind !== 'meaning' || !!job.leaseToken);
       const firstAttempt = await tx.taskOutbox.findFirst({ where: { kind: entry.kind, jobId: entry.jobId, stage: entry.stage }, orderBy: { generation: 'asc' }, select: { createdAt: true } });
-      if (!activeLease && (entry.generation >= 90 || Date.now() - (firstAttempt?.createdAt.getTime() ?? entry.createdAt.getTime()) >= 30 * 60_000)) {
+      if (!activeLease && !(entry.kind === 'exercise-batch' && job.status === 'queued') && (entry.generation >= 90 || Date.now() - (firstAttempt?.createdAt.getTime() ?? entry.createdAt.getTime()) >= 30 * 60_000)) {
         if (entry.kind === 'meaning') await tx.lexicalSenseGenerationJob.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running'] }, OR: [{ leaseToken: null }, { leaseUntil: { lte: new Date() } }] }, data: { status: 'failed', errorCode: 'retry_exhausted', errorMessage: 'Generowanie trwało ponad 30 minut. Możesz ponowić zadanie.', leaseToken: null, leaseUntil: null, completedAt: new Date() } });
         else if (entry.kind === 'photo') await tx.photoRecognitionJob.updateMany({ where: { id: entry.jobId, status: { in: ['queued', 'running'] } }, data: { status: 'failed', errorMessage: 'Nie udało się przetworzyć zdjęcia.', leaseToken: null, leaseUntil: null, completedAt: new Date() } });
         else if (entry.kind === 'exercise') {
@@ -126,7 +128,8 @@ export class BackgroundTaskWorker {
       }
       const interval = Math.min(120_000, 15_000 * 2 ** Math.min(entry.generation, 3));
       const next = new Date(Math.max(Date.now() + interval, job.leaseUntil?.getTime() ?? 0));
-      await enqueueTask(tx, entry.kind as 'meaning' | 'photo' | 'exercise' | 'exercise-batch', entry.jobId, entry.stage, entry.generation + 1, next);
+      const queuedBatch = entry.kind === 'exercise-batch' && job.status === 'queued';
+      await enqueueTask(tx, entry.kind as 'meaning' | 'photo' | 'exercise' | 'exercise-batch', entry.jobId, queuedBatch ? `queue-${randomUUID()}` : entry.stage, queuedBatch ? 0 : entry.generation + 1, next);
         });
         break;
       } catch (error) {

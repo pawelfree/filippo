@@ -45,6 +45,24 @@ function services(prisma: PrismaClient, generator: any) {
 
 
 import { CloudExerciseBatchService } from '../src/background-tasks/exercise-batch.service';
+import { BackgroundResponsePending } from '../src/exercise-generation/exercise-generator.port';
+
+test('concurrent workers admit at most two batches until a response finishes', async () => database(async (prisma) => {
+  const batches = await Promise.all(Array.from({ length: 5 }, (_, i) => prisma.backgroundExerciseBatch.create({ data: { status: 'queued', total: 1, lexicalSenseIdsJson: JSON.stringify([`sense-${i}`]) } })));
+  const seen: string[] = [];
+  const generator = { generate: async (ids: string[], options: any) => { seen.push(ids[0]); await options.onResponseId(`response-${ids[0]}`); throw new BackgroundResponsePending(); } };
+  const service = new CloudExerciseBatchService(prisma as never, generator as never, {} as never);
+  await Promise.all(batches.map(batch => service.run(batch.id)));
+  assert.equal(seen.length, 2);
+  assert.equal(await prisma.backgroundExerciseBatch.count({ where: { status: 'waiting' } }), 2);
+  assert.equal(await prisma.backgroundExerciseBatch.count({ where: { status: 'queued' } }), 3);
+  const done = await prisma.backgroundExerciseBatch.findFirstOrThrow({ where: { status: 'waiting' } });
+  await prisma.backgroundExerciseBatch.update({ where: { id: done.id }, data: { status: 'ready' } });
+  const queued = await prisma.backgroundExerciseBatch.findFirstOrThrow({ where: { status: 'queued' } });
+  await service.run(queued.id);
+  assert.equal(seen.length, 3);
+  assert.equal(await prisma.backgroundExerciseBatch.count({ where: { status: 'waiting' } }), 2);
+}));
 
 test('learning chooses an already prepared meaning ahead of one waiting for generation', async () => database(async (prisma) => {
   const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'unready', definition: 'x' } });

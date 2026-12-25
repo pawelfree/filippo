@@ -40,3 +40,22 @@ test('meaning generation reports model_not_found as a configuration problem', as
   assert.match(openAiFailure(404, { error: { code: 'model_not_found' } }).message, /OPENAI_MODEL/);
   assert.doesNotMatch(openAiFailure(404, { error: { code: 'other' } }).message, /OPENAI_MODEL/);
 });
+
+test('only a confirmed request rate limit allows a fresh exercise submission to be retried', async () => {
+  const previous = { key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL, fetch: globalThis.fetch };
+  process.env.OPENAI_API_KEY = 'test-key'; process.env.OPENAI_MODEL = 'test-model';
+  try {
+    const { ExerciseGenerator } = await import('../src/exercise-generation/openai-exercise-generator');
+    const { BackgroundStartRateLimited } = await import('../src/exercise-generation/exercise-generator.port');
+    const context = new PrismaGenerationContext({ grammarObservation: { findMany: async () => [] } } as never);
+    const exercise = new ExerciseGenerator({ prepare: async () => ({ lexical_senses: [] }) } as never, context, new ExerciseContentValidator());
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: { code: 'rate_limit_exceeded' } }), { status: 429, headers: { 'Retry-After': '60' } })) as typeof fetch;
+    await assert.rejects(() => exercise.generate(['sense']), (error: unknown) => error instanceof BackgroundStartRateLimited && error.retryAfterMs === 60_000);
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: { code: 'insufficient_quota' } }), { status: 429 })) as typeof fetch;
+    await assert.rejects(() => exercise.generate(['sense']), (error: unknown) => !(error instanceof BackgroundStartRateLimited) && error instanceof Error && /limit/.test(error.message));
+  } finally {
+    globalThis.fetch = previous.fetch;
+    if (previous.key === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = previous.key;
+    if (previous.model === undefined) delete process.env.OPENAI_MODEL; else process.env.OPENAI_MODEL = previous.model;
+  }
+});

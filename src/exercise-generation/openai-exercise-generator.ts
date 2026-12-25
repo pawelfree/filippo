@@ -12,7 +12,7 @@ import type { GenerationContextPort } from './generation-context.port';
 import type { Exercise, GenerationResult } from './exercise.types';
 import { structuredExerciseSchema, decodeStructuredResult } from './structured-output';
 import { splitMultiwordGaps } from './split-multiword-gaps';
-import { BackgroundResponsePending, BackgroundResponseRetryable, BackgroundResponseUnavailable, type ExerciseGenerationResume } from './exercise-generator.port';
+import { BackgroundResponsePending, BackgroundResponseRetryable, BackgroundResponseUnavailable, BackgroundStartRateLimited, type ExerciseGenerationResume } from './exercise-generator.port';
 import { retryAfterMs } from '../background-tasks/retry-after';
 export type { Exercise, GenerationResult } from './exercise.types';
 
@@ -78,12 +78,13 @@ export class ExerciseGenerator {
         if (isResume && response.status === 404) throw new BackgroundResponseUnavailable('Nie można odzyskać wcześniejszego zlecenia OpenAI.');
         const code = typeof body?.error?.code === 'string' ? body.error.code : undefined;
         if (isResume && (response.status >= 500 || (response.status === 429 && (code === 'rate_limit_exceeded' || code === undefined)))) throw new BackgroundResponseRetryable('OpenAI chwilowo nie udostępnia wyniku.', retryAfterMs(response.headers.get('retry-after')));
+        if (!isResume && response.status === 429 && code === 'rate_limit_exceeded') throw new BackgroundStartRateLimited(retryAfterMs(response.headers.get('retry-after')));
         console.error('[Cloze generation API failure]', { lexicalSenseIds: ids, status: response.status, code });
         throw openAiGenerationFailure(response.status, body);
       }
       return body;
     };
-    const raw: { id?: string; status?: string; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> } = resume?.responseId
+    const raw: { id?: string; status?: string; error?: { code?: string }; incomplete_details?: { reason?: string }; output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> } = resume?.responseId
       ? await request(`${url}/${encodeURIComponent(resume.responseId)}`, { headers, signal: AbortSignal.timeout(30_000) }, true)
       : await request(url, {
         method: 'POST', headers,
@@ -96,6 +97,7 @@ export class ExerciseGenerator {
       throw new BackgroundResponsePending();
     }
     if (raw.status === 'incomplete') throw new BackgroundResponseUnavailable(raw.incomplete_details?.reason === 'max_output_tokens' ? 'OpenAI przerwało generowanie po osiągnięciu limitu długości odpowiedzi.' : 'OpenAI zwróciło niepełną odpowiedź.');
+    if (raw.status === 'failed' && raw.error?.code === 'rate_limit_exceeded') throw new BackgroundStartRateLimited(undefined, true);
     if (raw.status !== 'completed') throw new BackgroundResponseUnavailable(`OpenAI zakończyło generowanie stanem: ${raw.status || 'nieznany'}.`);
     console.info('[Cloze generation response]', { lexicalSenseIds: ids, status: raw.status, responseId: raw.id });
     if (raw.output?.some((item) => item.content?.some((part) => part.type === 'refusal'))) throw new BackgroundResponseUnavailable('OpenAI odmówiło wygenerowania ćwiczeń.');

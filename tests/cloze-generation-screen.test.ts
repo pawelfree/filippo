@@ -4,6 +4,21 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
+test('manual generation sends a scan request and reports acceptance and failure', async () => {
+  const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url: 'http://localhost/', runScripts: 'outside-only' });
+  try {
+    const win = dom.window as any; let fail = false; const calls: string[] = [];
+    win.fetch = async (path: string, options?: RequestInit) => { calls.push(`${options?.method || 'GET'} ${path}`); return { ok: !fail, json: async () => [] }; };
+    win.eval(await readFile('dist/browser/cloze-generation.js', 'utf8'));
+    const button = win.document.getElementById('cloze-start-generation'); button.click(); await tick();
+    assert.ok(calls.includes('POST /api/cloze/generation-jobs/scan'));
+    assert.match(win.document.getElementById('cloze-start-status').textContent, /Zlecono/);
+    fail = true; button.click(); await tick();
+    assert.match(win.document.getElementById('cloze-start-status').textContent, /Nie udało/);
+    assert.equal(button.disabled, false);
+  } finally { dom.window.close(); }
+});
+
 test('exercise list fetches details only when opened and keeps filters and focus', async () => {
   const dom = new JSDOM(await readFile('public/cloze-generation.html', 'utf8'), { url: 'http://localhost/', runScripts: 'outside-only' });
   try {

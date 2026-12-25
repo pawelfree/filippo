@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Limit równoległych generowań w tle musi obejmować także odpowiedzi oczekujące w OpenAI i być współdzielony przez instancje workera. Kolejka czekająca na miejsce nie powinna zużywać limitu czasu generowania; potwierdzony 429 można ponowić, lecz niejednoznacznego wysłania nie. Zobacz [zmianę kolejki](runs/2026-12-25-kolejka-cwiczen-reczny-start.md).
+
 - Tabela decyzji z długą treścią i przyciskami może rozszerzyć cały widok na telefonie. Dla wąskich ekranów układaj pola pionowo z podpisami, zachowując nagłówki tabeli dla czytników i zawijanie długich tekstów; zobacz [poprawkę](runs/2026-12-24-mobilne-cwiczenia-wymagajace-uwagi.md).
 
 - Lista GOV.UK ma własny responsywny rozmiar czcionki, więc w karcie z tekstem dziedziczącym rozmiar może wyglądać na większą. Gdy treści mają być równe, ujednolić dziedziczenie na liście i sprawdzić pole formularza osobno; zobacz [poprawkę propozycji](runs/2026-12-24-rozmiar-czcionki-przykladow.md).

@@ -216,6 +216,59 @@ test('exercise scan isolates invalid inputs and schedules valid batches only onc
   }
 });
 
+test('simultaneous manual scans retry older failures without duplicating a batch', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const { ClozeService } = await import('../src/cloze/cloze.service');
+    const sense = await db.lexicalSense.create({ data: { lexicalItem: 'casa', definition: 'dom' } });
+    await db.backgroundExerciseBatch.create({ data: { status: 'failed', total: 1, lexicalSenseIdsJson: JSON.stringify([sense.id]), createdAt: new Date(Date.now() - 60_000) } });
+    const service = new ClozeService(db as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    await Promise.all([service.startBackgroundGeneration(), service.startBackgroundGeneration()]);
+    const entries = await db.taskOutbox.findMany({ where: { kind: 'exercise-scan' } });
+    assert.equal(entries.length, 2);
+    const worker = new BackgroundTaskWorker(db as any, {} as any, {} as any, {} as any, {} as any, { prepare: async () => ({}) } as any, {} as any);
+    await Promise.all(entries.map(entry => worker.execute(entry.id)));
+    const queued = await db.backgroundExerciseBatch.findMany({ where: { status: 'queued' } });
+    assert.equal(queued.length, 1); assert.deepEqual(JSON.parse(queued[0].lexicalSenseIdsJson), [sense.id]);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});
+
+test('a batch waiting for a free slot is not expired by the generation timeout', async () => {
+  await createTestDatabase(); const db = new PrismaClient();
+  const keys = ['GOOGLE_CLOUD_PROJECT', 'TASKS_REGION', 'TASKS_QUEUE', 'TASKS_WORKER_URL', 'TASKS_INVOKER_SERVICE_ACCOUNT'] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, { GOOGLE_CLOUD_PROJECT: 'project', TASKS_REGION: 'europe-west1', TASKS_QUEUE: 'queue', TASKS_WORKER_URL: 'https://worker.example', TASKS_INVOKER_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com' });
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).startsWith('http://metadata.') ? new Response(JSON.stringify({ access_token: 'test' })) : new Response('{}');
+  try {
+    const { BackgroundTaskWorker } = await import('../src/background-tasks/worker.service');
+    const { CloudExerciseBatchService } = await import('../src/background-tasks/exercise-batch.service');
+    await Promise.all([0, 1].map(i => db.backgroundExerciseBatch.create({ data: { status: 'waiting', responseId: `response-${i}`, total: 0, lexicalSenseIdsJson: '[]' } })));
+    const queued = await db.backgroundExerciseBatch.create({ data: { status: 'queued', total: 0, lexicalSenseIdsJson: '[]' } });
+    const entry = await db.taskOutbox.create({ data: { kind: 'exercise-batch', jobId: queued.id, stage: 'run', status: 'published', createdAt: new Date(Date.now() - 45 * 60_000) } });
+    let calls = 0;
+    const batches = new CloudExerciseBatchService(db as never, { generate: async () => { calls++; } } as never, {} as never);
+    const worker = new BackgroundTaskWorker(db as any, {} as any, {} as any, batches, {} as any, {} as any, {} as any);
+    await worker.execute(entry.id);
+    assert.equal(calls, 0); assert.equal((await db.backgroundExerciseBatch.findUniqueOrThrow({ where: { id: queued.id } })).status, 'queued');
+    assert.equal(await db.taskOutbox.count({ where: { jobId: queued.id, status: 'published' } }), 1);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    await db.$disconnect(); await cleanupTestDatabase();
+  }
+});
+
 test('Retry-After accepts seconds or a date and bounds invalid or extreme values', async () => {
   const { retryAfterMs } = await import('../src/background-tasks/retry-after');
   const now = Date.parse('2026-12-17T00:00:00Z');

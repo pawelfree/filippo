@@ -79,7 +79,8 @@
           <p class="govuk-body">Zadania utworzone w ciągu ostatnich 72 godzin.</p>
         <div id="cloze-job-tabs" class="job-tabs" role="tablist"></div>
         <div id="cloze-jobs" class="cloze-jobs" aria-live="polite"></div>
-        <div class="actions"><button id="cloze-history-refresh" type="button">Odśwież stan</button> <button type="button" class="govuk-button govuk-button--secondary" data-track-report aria-pressed="false">Śledź postęp</button><span data-track-status role="status"></span></div>
+        <div class="actions"><button id="cloze-start-generation" type="button">Przygotuj brakujące ćwiczenia</button><button id="cloze-history-refresh" type="button">Odśwież stan</button> <button type="button" class="govuk-button govuk-button--secondary" data-track-report aria-pressed="false">Śledź postęp</button><span data-track-status role="status"></span></div>
+        <p id="cloze-start-status" role="status" aria-live="polite"></p>
         <dialog id="cloze-job-dialog" class="lexical-job-dialog" aria-labelledby="cloze-job-dialog-heading">
           <h3 id="cloze-job-dialog-heading" class="govuk-heading-m">Znaczenia w zadaniu</h3>
           <ul id="cloze-job-dialog-items" class="govuk-list govuk-list--bullet"></ul>

@@ -7,6 +7,8 @@ const dialogEmpty = document.getElementById('cloze-job-dialog-empty')!;
 let openedJobId = '';
 let detailRequest = 0;
 const historyRefresh = document.getElementById("cloze-history-refresh") as HTMLButtonElement;
+const startGeneration = document.getElementById('cloze-start-generation') as HTMLButtonElement;
+const startStatus = document.getElementById('cloze-start-status')!;
 let allJobs: any[] = [];
 let selectedHistoryStatus = "all";
 let historyBusy = false;
@@ -65,7 +67,8 @@ function renderHistory() {
     const failedLabels = [...failedMeanings].map((id) => details.failureLabels?.[id] || id);
     const failedSlots = failures.filter(([key]) => /:\d+$/.test(key));
     const withoutExercise = failures.filter(([key]) => !key.includes(':')).map(([id]) => details.failureLabels?.[id] || id);
-    if (details.status === 'partial' && failures.length) {
+    if (['queued', 'running', 'waiting'].includes(details.status) && details.failures?.generation) noteText = details.failures.generation;
+    else if (details.status === 'partial' && failures.length) {
       const parts: string[] = [];
       if (Number.isInteger(details.generation?.total) && details.generation.processed === details.generation.total) parts.push(`Ćwiczenia dostępne dla ${Math.max(0, details.generation.total - withoutExercise.length)} z ${details.generation.total} znaczeń.`);
       const form = new Intl.PluralRules('pl').select(failedSlots.length);
@@ -115,5 +118,15 @@ dialog.addEventListener('close', () => {
   (opener || historyRefresh).focus();
 });
 historyRefresh.addEventListener("click", () => { void loadHistory(true); });
+startGeneration.addEventListener('click', () => { void (async () => {
+  startGeneration.disabled = true; startStatus.textContent = 'Zlecanie przygotowania…';
+  try {
+    const response = await fetch('/api/cloze/generation-jobs/scan', { method: 'POST' });
+    if (!response.ok) throw new Error('Nie udało się zlecić przygotowania ćwiczeń.');
+    startStatus.textContent = 'Zlecono wyszukanie brakujących ćwiczeń. Przygotowanie może potrwać i działa po zamknięciu strony.';
+    void loadHistory(true);
+  } catch { startStatus.textContent = 'Nie udało się zlecić przygotowania ćwiczeń. Spróbuj ponownie.'; }
+  finally { startGeneration.disabled = false; }
+})(); });
 document.getElementById('cloze-history')!.addEventListener('filippo:report-load', () => { void loadHistory(); });
 })();

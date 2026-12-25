@@ -9,6 +9,7 @@ export interface ExerciseGenerationResume {
 export class BackgroundResponseUnavailable extends Error { readonly status = 502; }
 export class BackgroundResponsePending extends Error {}
 export class BackgroundResponseRetryable extends Error { constructor(message: string, readonly retryAfterMs?: number) { super(message); } }
+export class BackgroundStartRateLimited extends Error { constructor(readonly retryAfterMs?: number, readonly terminalResponse = false) { super('OpenAI chwilowo ogranicza liczbę żądań.'); } }
 export interface ExerciseGeneratorPort {
   generate(ids: string[], resume?: ExerciseGenerationResume): Promise<GenerationResult>;
 }

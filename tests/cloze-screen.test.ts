@@ -37,6 +37,7 @@ test('copy buttons are available only when the solution is displayed', async () 
     assert.equal(word.previousElementSibling?.id, 'cloze-prompt');
     assert.equal(sentence.parentElement?.id, 'cloze-prompt');
     submit(); assert.equal(word.hidden, true);
+    submit();
     fill(['una mano', 'mia']);
     assert.equal(word.hidden, true); assert.equal(sentence.hidden, true);
     submit();
@@ -398,6 +399,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
     assert.equal(window.document.querySelectorAll('#cloze-solution [role="tooltip"]').length, 0);
     inputs[0].value = 'una mano'; inputs[1].value = 'tue';
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     const correction = [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')];
     assert.deepEqual([...window.document.querySelectorAll('.cloze-expected')].map((node) => node.textContent), ['una mano', 'mia']);
     correction[0].value = 'una mano'; correction[1].value = 'mia';
@@ -539,6 +541,7 @@ test('wrong answer shows the solution and Again before the next meaning', async 
     (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     (window.document.querySelector('#cloze-prompt input') as HTMLInputElement).value = 'errore';
+    (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(window.document.getElementById('cloze-polish')!.textContent, 'Krótka przerwa.');
@@ -816,6 +819,72 @@ for (const mode of ['new', 'review'] as const) {
     });
   }
 }
+
+test('a wrong answer warns before correction regardless of its length', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  for (const value of ['cax', 'casx', 'casax']) {
+    const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+    try {
+      const { window } = dom;
+      const card = { kind: 'new', exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+      (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
+      window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+      (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+      const form = window.document.getElementById('cloze-answer-form') as HTMLFormElement;
+      const submit = () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      input.value = value; input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      const mistakes = JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).mistakes;
+      submit();
+      assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).stage, 'typing', value);
+      assert.equal(window.document.querySelectorAll('.cloze-wrong').length, value.length);
+      assert.match(window.document.getElementById('cloze-status')!.textContent!, /niepełna|błędna/);
+      assert.equal(window.localStorage.getItem('filippo.cloze.pending'), null);
+      if (value.length >= 4) assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).mistakes, mistakes);
+      if (value === 'casx') {
+        const resumed = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+        try {
+          resumed.window.localStorage.setItem('filippo.cloze.assignment', 's');
+          resumed.window.localStorage.setItem('filippo.cloze.draft', window.localStorage.getItem('filippo.cloze.draft')!);
+          (resumed.window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : { id: 's', status: 'ready', failures: {}, current: card } });
+          resumed.window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+          assert.match(resumed.window.document.getElementById('cloze-status')!.textContent!, /błędna/);
+          assert.match(resumed.window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!.getAttribute('aria-description')!, /błędna/);
+          assert.equal(resumed.window.document.querySelectorAll('.cloze-wrong').length, 4);
+        } finally { resumed.window.close(); }
+      }
+      submit();
+      assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).stage, 'correction');
+      assert.equal(window.document.querySelector('.cloze-expected')!.textContent, 'casa');
+    } finally { dom.window.close(); }
+  }
+});
+
+test('editing a full-length wrong answer resets the warning and allows a correction', async () => {
+  const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');
+  const script = (await readFile(join(process.cwd(), 'dist/browser/cloze-answer-evaluation.js'), 'utf8')) + '\n' + (await readFile(join(process.cwd(), 'dist/browser/cloze.js'), 'utf8'));
+  const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
+  try {
+    const { window } = dom;
+    const card = { kind: 'new', exercise: { sentence_pl: 'Dom.', answer_keys: { a: { fragments: { g: 'casa' } } }, prompt: [{ gap_id: 'g' }] } };
+    (window as any).fetch = async (path: string) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' ? { id: 's', status: 'ready', failures: {}, current: card } : [] });
+    window.eval(script); await new Promise((resolve) => setTimeout(resolve, 0));
+    (window.document.getElementById('cloze-start-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await new Promise((resolve) => setTimeout(resolve, 0));
+    const input = window.document.querySelector<HTMLInputElement>('#cloze-prompt input')!;
+    const form = window.document.getElementById('cloze-answer-form') as HTMLFormElement;
+    const type = (value: string) => { input.value = value; input.dispatchEvent(new window.Event('input', { bubbles: true })); };
+    const submit = () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    type('casx'); submit(); type('cas'); type('casy');
+    assert.equal(window.document.getElementById('cloze-status')!.textContent, '');
+    submit(); assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).stage, 'typing');
+    assert.match(window.document.getElementById('cloze-status')!.textContent!, /błędna/);
+    type('cas'); type('casa'); submit();
+    assert.equal(JSON.parse(window.localStorage.getItem('filippo.cloze.draft')!).stage, 'rating');
+    assert.equal(window.document.querySelector('#cloze-ratings [data-rating="2"]')!.getAttribute('aria-pressed'), 'true');
+  } finally { dom.window.close(); }
+});
 
 test('incomplete answer warns before rating, recolors on edit and warns again if still incomplete', async () => {
   const html = await readFile(join(process.cwd(), 'public/cloze.html'), 'utf8');

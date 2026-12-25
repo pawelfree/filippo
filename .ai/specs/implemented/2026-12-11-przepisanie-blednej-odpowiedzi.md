@@ -4,6 +4,7 @@ Status: implemented
 Created: 2026-12-11
 Implemented: 2026-12-11 — wdrożono etap przepisywania i zachowanie pierwotnego wyniku.
 Updated: 2026-12-18 — usunięto komunikat o błędnej odpowiedzi, pozostawiając szary wzór i przepisywanie.
+Updated: 2026-12-25 — również pełny błędny wpis wymaga ostrzeżenia przed przepisywaniem; zobacz [zmianę](2026-12-25-ostrzezenie-blednej-odpowiedzi.md).
 
 ## Problem i zachowanie
 

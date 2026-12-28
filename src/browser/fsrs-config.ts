@@ -43,5 +43,36 @@
     } catch (e) { fail(e instanceof Error ? e.message : 'Nie udało się zapisać ustawień.'); }
     finally { button.disabled = false; }
   });
+  const optimize = document.querySelector<HTMLButtonElement>('#fsrs-optimize')!;
+  const apply = document.querySelector<HTMLButtonElement>('#fsrs-optimize-apply')!;
+  const result = document.querySelector<HTMLElement>('#fsrs-optimize-result')!;
+  const status = document.querySelector<HTMLElement>('#fsrs-optimize-status')!;
+  let proposal: { revision: number; weights: number[] } | null = null;
+  optimize.addEventListener('click', async () => {
+    optimize.disabled = true; apply.disabled = true; result.hidden = true; proposal = null;
+    status.textContent = 'Analizowanie historii…';
+    try {
+      const data = await responseData(await fetch('/api/fsrs/optimization/analyze', { method: 'POST' }));
+      proposal = { revision: data.revision, weights: data.weights };
+      document.querySelector<HTMLElement>('#fsrs-optimize-summary')!.textContent = `Historia: ${data.reviews} ocen dla ${data.cards} znaczeń. Dopasowanie: ${data.trainCount} powtórek; porównanie: ${data.testCount} późniejszych powtórek.`;
+      const delta = data.before - data.after;
+      const description = Math.abs(delta) < 0.0001 ? 'Wyniki są bardzo zbliżone.' : delta > 0 ? 'Proponowane parametry lepiej przewidywały odpowiedzi w części kontrolnej.' : 'Obecne parametry lepiej przewidywały odpowiedzi w części kontrolnej.';
+      document.querySelector<HTMLElement>('#fsrs-optimize-comparison')!.textContent = `${description} Błąd przewidywania (mniej znaczy lepiej): obecne ${data.before.toFixed(4)}, proponowane ${data.after.toFixed(4)}.`;
+      result.hidden = false; apply.disabled = false; status.textContent = '';
+    } catch (e) { status.textContent = e instanceof Error ? e.message : 'Nie udało się przeanalizować historii.'; }
+    finally { optimize.disabled = false; }
+  });
+  apply.addEventListener('click', async () => {
+    if (!proposal) return;
+    apply.disabled = true; optimize.disabled = true; status.textContent = 'Zapisywanie parametrów…';
+    try {
+      await responseData(await fetch('/api/fsrs/optimization/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(proposal) }));
+      const updated = await responseData(await fetch('/api/fsrs/config'));
+      field('weights').value = updated.effective.weights.join(', ');
+      version.textContent = `Model ${updated.modelVersion} · wersja ustawień ${updated.revision}`;
+      proposal = null; result.hidden = true; status.textContent = 'Zapisano proponowane parametry.';
+    } catch (e) { status.textContent = e instanceof Error ? e.message : 'Nie udało się zapisać parametrów.'; }
+    finally { apply.disabled = false; optimize.disabled = false; }
+  });
   void fetch('/api/fsrs/config').then(responseData).then(display).catch((e) => { version.textContent = ''; fail(e instanceof Error ? e.message : 'Nie udało się połączyć z serwerem.'); });
 })();

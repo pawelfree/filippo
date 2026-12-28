@@ -93,7 +93,7 @@ export class FsrsService {
     return { modelVersion: row.modelVersion, revision: row.revision, overrides: JSON.parse(row.overridesJson) as Overrides };
   }
 
-  async updateConfig(value: unknown): Promise<{ modelVersion: string; revision: number; overrides: Overrides }> {
+  async updateConfig(value: unknown, expectedRevision?: number): Promise<{ modelVersion: string; revision: number; overrides: Overrides }> {
     const overrides = validateOverrides(value);
     try { await DefaultScheduler({ version: modelVersion, ...overrides }); }
     catch { throw new BadRequestException('Niepoprawna konfiguracja FSRS.'); }
@@ -101,6 +101,7 @@ export class FsrsService {
     const row = await this.prisma.$transaction(async (tx) => {
       const current = await tx.fsrsConfigRevision.findFirst({ orderBy: { revision: 'desc' } });
       if (!current || current.modelVersion !== modelVersion) throw new ConflictException('Wersja modelu FSRS wymaga migracji.');
+      if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new ConflictException('Ustawienia zmieniły się od analizy. Uruchom ją ponownie.');
       return tx.fsrsConfigRevision.create({ data: { revision: current.revision + 1, modelVersion, overridesJson: JSON.stringify(overrides) } });
     });
     return { modelVersion, revision: row.revision, overrides };

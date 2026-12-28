@@ -51,3 +51,29 @@ test('an outdated server response explains why settings cannot be displayed', as
   assert.equal(dom.window.document.querySelector('form')!.hidden, true);
   dom.window.close();
 });
+
+test('optimization shows a comparison and applies only after explicit action', async () => {
+  const html = await readFile('public/fsrs-config.html', 'utf8');
+  const script = await readFile('dist/browser/fsrs-config.js', 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/fsrs-config.html', runScripts: 'outside-only' });
+  const effective = (await DefaultScheduler({ version: 'FSRS-7' })).config;
+  let applied: any;
+  dom.window.fetch = (async (url: any, options: any) => {
+    if (url.endsWith('/analyze')) return { ok: true, json: async () => ({ revision: 1, weights: effective.weights, reviews: 500, cards: 100, trainCount: 300, testCount: 80, before: 0.6, after: 0.5 }) } as Response;
+    if (url.endsWith('/apply')) { applied = JSON.parse(options.body); return { ok: true, json: async () => ({}) } as Response; }
+    return { ok: true, json: async () => ({ modelVersion: 'FSRS-7', revision: applied ? 2 : 1, effective }) } as Response;
+  }) as typeof fetch;
+  dom.window.eval(script);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  (dom.window.document.getElementById('desiredRetention') as HTMLInputElement).value = '0.95';
+  (dom.window.document.getElementById('fsrs-optimize') as HTMLButtonElement).click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.match(dom.window.document.getElementById('fsrs-optimize-comparison')!.textContent!, /lepiej przewidywały/);
+  assert.equal(applied, undefined);
+  (dom.window.document.getElementById('fsrs-optimize-apply') as HTMLButtonElement).click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(applied.revision, 1);
+  assert.equal((dom.window.document.getElementById('desiredRetention') as HTMLInputElement).value, '0.95');
+  assert.match(dom.window.document.getElementById('fsrs-optimize-status')!.textContent!, /Zapisano/);
+  dom.window.close();
+});

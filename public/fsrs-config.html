@@ -38,6 +38,18 @@
         </div></details>
         <button class="govuk-button" type="submit">Zapisz ustawienia</button>
       </form>
+      <section aria-labelledby="fsrs-optimize-heading">
+        <h3 id="fsrs-optimize-heading" class="govuk-heading-m">Optymalizacja parametrów</h3>
+        <p class="govuk-body">Dopasuj parametry do swojej historii i porównaj przewidywania przed zapisaniem zmian. Obliczenia mogą potrwać.</p>
+        <button id="fsrs-optimize" class="govuk-button govuk-button--secondary" type="button">Przeanalizuj historię</button>
+        <div id="fsrs-optimize-status" class="govuk-body" role="status" aria-live="polite"></div>
+        <div id="fsrs-optimize-result" hidden>
+          <p id="fsrs-optimize-summary" class="govuk-body"></p>
+          <p id="fsrs-optimize-comparison" class="govuk-body"></p>
+          <p class="govuk-hint">Porównanie wykorzystuje późniejsze powtórki, które nie służyły do dopasowania. Krótka historia może nie oddawać zapominania w długim okresie. Zapis dotyczy kolejnych ocen i nie zmienia istniejących terminów.</p>
+          <button id="fsrs-optimize-apply" class="govuk-button" type="button">Zastosuj proponowane parametry</button>
+        </div>
+      </section>
       <p><a class="govuk-link" href="/cloze-generation.html?view=settings">Wróć do administracji</a></p>
     </section>
   </main>

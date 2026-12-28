@@ -38,6 +38,7 @@ import { PrismaExerciseCatalog } from './exercise-catalog/prisma-exercise-catalo
 import { PrismaMeaningCatalog } from './meaning-catalog/prisma-meaning-catalog';
 import { FsrsService } from './fsrs/fsrs.service';
 import { FsrsConfigController } from './fsrs/fsrs-config.controller';
+import { FsrsOptimizerController, FsrsOptimizerService } from './fsrs/fsrs-optimizer.controller';
 import { REVIEW_SCHEDULER } from './review-scheduler/review-scheduler.port';
 import { FsrsReviewScheduler } from './review-scheduler/fsrs-review-scheduler';
 import { GRAMMAR_OBSERVATIONS } from './profile/grammar-profile.port';
@@ -83,7 +84,7 @@ export class MeaningGenerationModule {}
 export class VocabularyModule {}
 @Module({ imports: [MeaningCatalogModule], controllers: [ExerciseGenerationInputController], providers: [ExerciseGenerationInputService, { provide: EXERCISE_INPUT, useExisting: ExerciseGenerationInputService }], exports: [EXERCISE_INPUT] })
 export class ExerciseInputModule {}
-@Module({ imports: [MeaningCatalogModule], controllers: [FsrsConfigController], providers: [FsrsService, FsrsReviewScheduler, PrismaProgressReadModel, { provide: PROGRESS_READ_MODEL, useExisting: PrismaProgressReadModel }, FsrsStatisticsAdapter, FsrsSimulationAdapter, { provide: REVIEW_SCHEDULER, useExisting: FsrsReviewScheduler }, { provide: STATISTICS_ENGINE, useExisting: FsrsStatisticsAdapter }, { provide: SIMULATION_ENGINE, useExisting: FsrsSimulationAdapter }], exports: [REVIEW_SCHEDULER, STATISTICS_ENGINE, SIMULATION_ENGINE] })
+@Module({ imports: [MeaningCatalogModule], controllers: [FsrsConfigController, FsrsOptimizerController], providers: [FsrsService, FsrsOptimizerService, FsrsReviewScheduler, PrismaProgressReadModel, { provide: PROGRESS_READ_MODEL, useExisting: PrismaProgressReadModel }, FsrsStatisticsAdapter, FsrsSimulationAdapter, { provide: REVIEW_SCHEDULER, useExisting: FsrsReviewScheduler }, { provide: STATISTICS_ENGINE, useExisting: FsrsStatisticsAdapter }, { provide: SIMULATION_ENGINE, useExisting: FsrsSimulationAdapter }], exports: [REVIEW_SCHEDULER, STATISTICS_ENGINE, SIMULATION_ENGINE] })
 export class FsrsModule {}
 @Module({ imports: [TaxonomyModule, ProfileModule], providers: [PrismaExerciseCatalog, { provide: EXERCISE_CATALOG, useExisting: PrismaExerciseCatalog }, { provide: EXERCISE_VALIDATOR, useFactory: (taxonomy: GrammarTaxonomyPort, profile: GrammarProfilePort) => new ExerciseContentValidator(taxonomy.getAll(), profile.baseline()), inject: [GRAMMAR_TAXONOMY, GRAMMAR_PROFILE] }], exports: [EXERCISE_CATALOG, EXERCISE_VALIDATOR] })
 export class ExerciseCatalogModule {}

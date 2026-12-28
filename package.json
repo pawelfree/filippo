@@ -21,6 +21,7 @@
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/serve-static": "^5.0.0",
+    "@open-spaced-repetition/binding": "0.6.3",
     "@prisma/client": "^6.19.3",
     "ajv": "^8.0.0",
     "ajv-formats": "^3.0.0",

@@ -9,6 +9,7 @@ import { PrismaClient } from './helpers/neon-test-database';
 import { Rating } from 'ts-fsrs';
 import { FsrsService } from '../src/fsrs/fsrs.service';
 import { FsrsConfigController } from '../src/fsrs/fsrs-config.controller';
+import { FsrsOptimizerController } from '../src/fsrs/fsrs-optimizer.controller';
 import { makeFsrsService } from './helpers/fsrs-service';
 
 test('FSRS service persists reviews, restores cards, rejects conflicting and late events, and revisions config', async () => {
@@ -102,6 +103,15 @@ test('FSRS service persists reviews, restores cards, rejects conflicting and lat
     assert.ok(restored.card.lastReviewAt instanceof Date);
     assert.equal(restored.dueAt.getTime(), finalState.dueAt.getTime());
     assert.equal((await restarted.getConfig()).revision, 2);
+    assert.equal((await restarted.getReviews(first.id)).length, 4 + successes.length);
+    const optimizer = new FsrsOptimizerController({} as never, restarted);
+    const weights = (await new FsrsConfigController(restarted).get()).effective.weights;
+    await assert.rejects(() => optimizer.apply({ revision: 1, weights: [...weights] }), /zmieniły się/);
+    await optimizer.apply({ revision: 2, weights: [...weights] });
+    const updated = await restarted.getConfig();
+    assert.equal(updated.revision, 3);
+    assert.equal(updated.overrides.desiredRetention, 0.92);
+    assert.equal((await restarted.getState(first.id))!.dueAt.getTime(), finalState.dueAt.getTime());
     assert.equal((await restarted.getReviews(first.id)).length, 4 + successes.length);
   } finally {
     await prisma?.$disconnect(); await cleanupTestDatabase();

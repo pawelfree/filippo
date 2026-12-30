@@ -101,7 +101,7 @@ test('combined candidate query preserves review priority and skips unready meani
 
 test('answer and next assignment can be retried without duplicate progress or assignments', async () => database(async (prisma) => {
   for (const word of ['uno', 'due']) {
-    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: word, definition: word } });
+    const sense = await prisma.lexicalSense.create({ data: { lexicalItem: word, definition: word, detailsJson: JSON.stringify({ glosses_pl: [word + '-odpowiednik'] }) } });
     await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   }
   await approveFixtures(prisma);
@@ -109,6 +109,8 @@ test('answer and next assignment can be retried without duplicate progress or as
   const first = await service.create('new');
   assert.ok(['uno', 'due'].includes(first.current!.lexicalItem));
   assert.equal((await service.get(first.id)).current?.lexicalItem, first.current!.lexicalItem);
+  assert.deepEqual(first.current!.glossesPl, [first.current!.lexicalItem + '-odpowiednik']);
+  assert.deepEqual((await service.get(first.id)).current?.glossesPl, first.current!.glossesPl);
   const payload = { eventId: randomUUID(), responses: { word: 'tregua' }, rating: Rating.Good, mistakeCount: 0, advance: true, advanceMode: 'all' };
   const simultaneous = await Promise.allSettled([service.answer(first.id, payload), service.answer(first.id, payload)]);
   const completed = simultaneous.filter((item): item is PromiseFulfilledResult<Awaited<ReturnType<typeof service.answer>>> => item.status === 'fulfilled');
@@ -244,16 +246,18 @@ test('combined cloze write matches the standard scheduler for an existing FSRS c
 }));
 
 test('assignment returns the Polish definition belonging to its exact meaning', async () => database(async (prisma) => {
-  const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'cessate il fuoco', detailsJson: JSON.stringify({ definition_pl: 'zawieszenie broni' }) } });
-  const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: JSON.stringify({ definition_pl: 'chwila wytchnienia' }) } });
+  const first = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'cessate il fuoco', detailsJson: JSON.stringify({ definition_pl: 'zawieszenie broni', glosses_pl: ['rozejm'] }) } });
+  const second = await prisma.lexicalSense.create({ data: { lexicalItem: 'tregua', definition: 'pausa', detailsJson: JSON.stringify({ definition_pl: 'chwila wytchnienia', glosses_pl: [' wytchnienie ', '', 42, 'przerwa'] }) } });
   const row = await prisma.clozeExercise.create({ data: { lexicalSenseId: second.id, position: 1, contentJson: JSON.stringify(exercise(second.id, 1)) } });
   const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: second.id, exerciseId: row.id, kind: 'new', status: 'ready' } });
   await approveFixtures(prisma);
   const { service } = services(prisma, {});
   assert.equal((await service.get(assignment.id)).current?.meaningPl, 'chwila wytchnienia');
   assert.equal((await service.get(assignment.id)).current?.lexicalItem, 'tregua');
+  assert.deepEqual((await service.get(assignment.id)).current?.glossesPl, ['wytchnienie', 'przerwa']);
   await prisma.lexicalSense.update({ where: { id: second.id }, data: { detailsJson: '{}' } });
   assert.equal((await service.get(assignment.id)).current?.meaningPl, null);
+  assert.deepEqual((await service.get(assignment.id)).current?.glossesPl, []);
   assert.notEqual(first.id, second.id);
 }));
 

@@ -17,7 +17,7 @@ test('copy buttons are available only when the solution is displayed', async () 
   const dom = new JSDOM(html, { url: 'http://localhost/cloze.html', runScripts: 'outside-only' });
   try {
     const { window } = dom;
-    const card = { position: 0, lexicalItem: 'dare una mano', meaningPl: 'ukryta podpowiedź', exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ text: 'È ' }, { gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' per ' }, { gap_id: 'g3' }, { text: '.' }] } };
+    const card = { position: 0, lexicalItem: 'dare una mano', meaningPl: 'ukryta podpowiedź', glossesPl: ['pomóc', '<b>wsparcie</b>'], exercise: { sentence_pl: 'Przykład.', answer_keys: { a: { fragments: { g1: 'una', g2: 'mano', g3: 'mia' } } }, prompt: [{ text: 'È ' }, { gap_id: 'g1' }, { gap_id: 'g2' }, { text: ' per ' }, { gap_id: 'g3' }, { text: '.' }] } };
     (window as any).fetch = async (path: string, options?: RequestInit) => ({ ok: true, json: async () => path === '/api/study/overview' ? { dueCount: 0, newCount: 1 } : path === '/api/cloze/assignments' && !options?.method ? [] : { id: 's', status: 'ready', failures: {}, current: card, finished: false } });
     const copied: string[] = [];
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
@@ -29,6 +29,7 @@ test('copy buttons are available only when the solution is displayed', async () 
     const fill = (values: string[]) => [...window.document.querySelectorAll<HTMLInputElement>('#cloze-prompt input')].forEach((input, i) => { input.value = values[i]; input.dispatchEvent(new window.Event('input', { bubbles: true })); });
     const submit = () => (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(word.hidden, true);
+    assert.equal(window.document.getElementById('cloze-feedback')!.hidden, true);
     fill(['una mano', '']); assert.equal(word.hidden, true);
     fill(['una mano', 'tue']); assert.equal(word.hidden, true);
     assert.equal(sentence.hidden, true);
@@ -43,6 +44,9 @@ test('copy buttons are available only when the solution is displayed', async () 
     submit();
     assert.equal(word.hidden, false);
     assert.equal(word.parentElement?.id, 'cloze-solution');
+    assert.equal(window.document.getElementById('cloze-feedback')!.hidden, false);
+    assert.equal(window.document.getElementById('cloze-polish-equivalents')!.textContent, 'pomóc, <b>wsparcie</b>');
+    assert.equal(window.document.querySelector('#cloze-polish-equivalents b'), null);
     assert.equal(word.nextSibling?.textContent, 'dare una mano – ukryta podpowiedź');
     word.click(); await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(copied.at(-1), 'dare una mano');
@@ -406,6 +410,7 @@ test('cloze keeps nonadjacent gaps separate and rejects an incorrect answer', as
     (window.document.getElementById('cloze-answer-form') as HTMLFormElement).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(window.document.getElementById('cloze-rating'), null);
     assert.equal(sentenceText(window.document), 'una mano mia – pomoc <b>udzielana komuś</b>');
+    assert.equal(window.document.getElementById('cloze-polish-equivalents')!.textContent, 'Brak zapisanych odpowiedników.');
     assert.equal(window.document.querySelector('#cloze-solution b'), null);
     assert.equal(window.document.querySelector('#cloze-solution [role="tooltip"]'), null);
   } finally { dom.window.close(); }

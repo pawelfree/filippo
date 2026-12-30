@@ -26,6 +26,7 @@ const completion = document.getElementById('cloze-completion')!;
 const discardPending = document.getElementById('cloze-discard-pending') as HTMLButtonElement;
 const feedbackPanel = document.getElementById('cloze-feedback')!;
 const solution = document.getElementById('cloze-solution')!;
+const equivalents = document.getElementById('cloze-polish-equivalents')!;
 const copyWord = document.getElementById('cloze-copy-word') as HTMLButtonElement;
 const copySentence = document.getElementById('cloze-copy-sentence') as HTMLButtonElement;
 const copyStatus = document.getElementById('cloze-copy-status')!;
@@ -384,6 +385,8 @@ function showRating() {
   const meaning = typeof current.meaningPl === 'string' && current.meaningPl.trim()
     ? current.meaningPl.trim() : 'Brak polskiego wyjaśnienia tego znaczenia.';
   solution.replaceChildren(copyWord, document.createTextNode(`${expression} – ${meaning}`));
+  const glosses = Array.isArray(current.glossesPl) ? current.glossesPl.filter((value: unknown) => typeof value === 'string' && value.trim()).map((value: string) => value.trim()) : [];
+  equivalents.textContent = glosses.length ? glosses.join(', ') : 'Brak zapisanych odpowiedników.';
   for (const button of [...ratings.querySelectorAll<HTMLButtonElement>('button'), ...mobileRatings.querySelectorAll<HTMLButtonElement>('button')]) {
     const value = Number(button.dataset.rating);
     button.hidden = !!draft.originalIncorrect && value !== 1;

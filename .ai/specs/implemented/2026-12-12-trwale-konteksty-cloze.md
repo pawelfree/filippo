@@ -4,6 +4,8 @@ Status: implemented
 Implemented: 2026-12-12 — testy rotacji, resetu, dostępności i uzupełniania puli przeszły; uruchomiono lokalnie.
 Created: 2026-12-12
 
+Zmiana 2027-01-01: zasadę liczenia dni i resetu po Again zastępuje [nowa specyfikacja](2027-01-01-reset-rotacji-cwiczen.md).
+
 ## Problem
 Zmienianie zdania co dzień może utrudniać naukę. Użytkownik chce przechodzić do nowego kontekstu po utrwaleniu dotychczasowego.
 

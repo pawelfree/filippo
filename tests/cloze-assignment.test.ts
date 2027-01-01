@@ -432,7 +432,38 @@ test('a historical job does not reuse an exhausted exercise', async () => databa
   assert.equal((await prisma.clozeAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).status, 'failed');
 }));
 
-test('context stays until three successful first answers on separate days, then changes and reset starts a new cycle', async () => database(async (prisma) => {
+test('Again resets the exercise progress, including a later attempt on a successful day', async () => database(async (prisma) => {
+  const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'kot' } });
+  const first = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
+  const second = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 2, contentJson: JSON.stringify(exercise(sense.id, 2)) } });
+  const base = Date.now() - 10 * 86400000;
+  const day = (offset: number, minute = 0) => new Date(base + offset * 86400000 + minute * 60000);
+  await prisma.clozeExerciseUsage.create({ data: { exerciseId: first.id, usedAt: day(0) } });
+  const attempt = async (when: Date, rating: number, correct = true) => {
+    const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: first.id, kind: 'due', status: 'answered', createdAt: when } });
+    await prisma.clozeAttempt.create({ data: { eventId: randomUUID(), assignmentId: assignment.id, lexicalSenseId: sense.id, exerciseId: first.id, responseJson: '{}', correct, rating, reviewedAt: when } });
+  };
+  await attempt(day(0), Rating.Good);
+  await attempt(day(1), Rating.Good);
+  await attempt(day(1, 1), Rating.Again);
+  await approveFixtures(prisma);
+  const { study, service } = services(prisma, {});
+  assert.equal((await study.nextClozeCandidate('new', day(2))).candidate!.last?.successfulDays, 0);
+  assert.equal((await service.create('new')).current?.exerciseId, first.id);
+  await attempt(day(2), Rating.Hard, false);
+  await attempt(day(2, 1), Rating.Good);
+  await attempt(day(3), Rating.Good);
+  assert.equal((await study.nextClozeCandidate('new', day(4))).candidate!.last?.successfulDays, 2);
+  await attempt(day(4), Rating.Easy);
+  assert.equal((await study.nextClozeCandidate('new', day(4, 1))).candidate!.last?.successfulDays, 3);
+  assert.equal((await service.create('new')).current?.exerciseId, second.id);
+  await prisma.clozeExercise.delete({ where: { id: second.id } });
+  assert.equal((await study.clozeOverview()).newCount, 0, 'an exhausted pool is unavailable after three days');
+  await attempt(new Date(Date.now() - 60000), Rating.Again);
+  assert.equal((await study.clozeOverview()).newCount, 1, 'Again makes the current exercise available again');
+}));
+
+test('context stays until three successful days, then changes and reset starts a new cycle', async () => database(async (prisma) => {
   const sense = await prisma.lexicalSense.create({ data: { lexicalItem: 'gatto', definition: 'kot' } });
   const first = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 1, contentJson: JSON.stringify(exercise(sense.id, 1)) } });
   const second = await prisma.clozeExercise.create({ data: { lexicalSenseId: sense.id, position: 2, contentJson: JSON.stringify(exercise(sense.id, 2)) } });
@@ -441,7 +472,7 @@ test('context stays until three successful first answers on separate days, then 
   await prisma.clozeExerciseUsage.create({ data: { exerciseId: first.id, usedAt: day(0) } });
   const attempt = async (when: Date, correct: boolean) => {
     const assignment = await prisma.clozeAssignment.create({ data: { lexicalSenseId: sense.id, exerciseId: first.id, kind: 'due', status: 'answered', createdAt: when } });
-    await prisma.clozeAttempt.create({ data: { eventId: randomUUID(), assignmentId: assignment.id, lexicalSenseId: sense.id, exerciseId: first.id, responseJson: '{}', correct, rating: 3, reviewedAt: when } });
+    await prisma.clozeAttempt.create({ data: { eventId: randomUUID(), assignmentId: assignment.id, lexicalSenseId: sense.id, exerciseId: first.id, responseJson: '{}', correct, rating: correct ? Rating.Good : Rating.Again, reviewedAt: when } });
   };
   await attempt(day(0), true);
   await attempt(day(1), false);
@@ -450,7 +481,7 @@ test('context stays until three successful first answers on separate days, then 
   await approveFixtures(prisma);
   const { study, service } = services(prisma, {});
   let candidate = (await study.nextClozeCandidate('new', day(2, 2))).candidate!;
-  assert.equal(candidate.last?.successfulDays, 2, 'a later correct answer does not repair the first incorrect answer of a day');
+  assert.equal(candidate.last?.successfulDays, 2, 'positive ratings after Again count on distinct days');
   await attempt(day(3), true);
   candidate = (await study.nextClozeCandidate('new', day(3, 2))).candidate!;
   assert.equal(candidate.last?.successfulDays, 3);

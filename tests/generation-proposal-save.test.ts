@@ -66,6 +66,35 @@ test('proposal card shows evidence warnings and an inline save failure', async (
   } finally { dom.window.close(); }
 });
 
+test('similarity confirmation appears alongside the card actions and saves only when confirmed', async () => {
+  const html = await readFile(join(process.cwd(), 'public/generation-proposals.html'), 'utf8');
+  const script = await readFile(join(process.cwd(), 'dist/browser/generation-proposals.js'), 'utf8');
+  const dom = new JSDOM(html, { url: 'http://localhost/generation-proposals.html', runScripts: 'outside-only' });
+  try {
+    const window = dom.window;
+    const requests: Array<{ confirmedDistinct: boolean }> = [];
+    (window as any).fetch = async (path: string, options?: RequestInit) => {
+      if (options?.method === 'POST') {
+        const body = JSON.parse(String(options.body)); requests.push(body);
+        return { ok: true, status: 200, json: async () => body.confirmedDistinct ? { status: 'saved' } : { status: 'review_required', existing: [{ part_of_speech: 'noun', definition_it: 'altro', definition_pl: 'inne' }] } };
+      }
+      return { ok: true, status: 200, json: async () => path.endsWith('/generation-jobs') || requests.length > 1 ? [] : [{ ...proposal, id: 'one' }] };
+    };
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    window.eval(script); await settle();
+    const card = window.document.querySelector('#proposals .sense-card')!;
+    const buttons = [...card.querySelectorAll<HTMLButtonElement>('.stored-icon-actions button')];
+    assert.equal(buttons[2].hidden, true);
+    buttons[0].click(); await settle();
+    assert.equal(buttons[2].textContent, 'Zapisz mimo podobieństwa');
+    assert.equal(buttons[2].hidden, false);
+    assert.doesNotMatch(card.textContent!, /Pozostaw bez zmian/);
+    assert.match(card.querySelector('[role="alert"]')!.textContent!, /Podobne znaczenie w bazie/);
+    buttons[2].click(); await settle();
+    assert.deepEqual(requests.map((request) => request.confirmedDistinct), [false, true]);
+  } finally { dom.window.close(); }
+});
+
 test('proposal cards show their own equivalents and all examples without changing editable definitions', async () => {
   const html = await readFile(join(process.cwd(), 'public/generation-proposals.html'), 'utf8');
   const script = await readFile(join(process.cwd(), 'dist/browser/generation-proposals.js'), 'utf8');

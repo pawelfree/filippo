@@ -169,6 +169,13 @@
   gap: govuk.govuk-spacing(1);
   flex-shrink: 0;
 }
+#proposals .stored-card-header {
+  flex-wrap: wrap;
+}
+#proposals .stored-icon-actions {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
 .lexical-panel button.stored-icon-button {
   width: govuk.govuk-spacing(7);
   min-height: govuk.govuk-spacing(7);

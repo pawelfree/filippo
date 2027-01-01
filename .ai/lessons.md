@@ -1,5 +1,7 @@
 # Lessons learned
 
+- Rotacja ćwiczeń musi liczyć oceny FSRS, a nie poprawność tekstu: Again może zostać wybrane również po poprawnym wpisie. Po resecie sprawdzaj wszystkie próby dnia i stosuj tę samą regułę przy doborze oraz obliczaniu dostępności; zobacz [zmianę rotacji](specs/implemented/2027-01-01-reset-rotacji-cwiczen.md).
+
 - W cloze długość wpisu nie określa jego poprawności: ostrzeżenie przed przejściem do poprawy musi obejmować także błędne odpowiedzi o pełnej długości. Sprawdzaj pierwsze i ponowne zatwierdzenie, edycję i wznowienie; zobacz [poprawkę](runs/2026-12-25-poprawka-enter-bledna-odpowiedz.md).
 
 - Limit równoległych generowań w tle musi obejmować także odpowiedzi oczekujące w OpenAI i być współdzielony przez instancje workera. Kolejka czekająca na miejsce nie powinna zużywać limitu czasu generowania; potwierdzony 429 można ponowić, lecz niejednoznacznego wysłania nie. Zobacz [zmianę kolejki](runs/2026-12-25-kolejka-cwiczen-reczny-start.md).

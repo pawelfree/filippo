@@ -43,13 +43,14 @@ export class PrismaStudyAvailability implements StudyAvailabilityPort {
   }
 
   private successfulDays(exerciseId: Prisma.Sql, usedAt: Prisma.Sql, now: Date, table: (name: string) => Prisma.Sql) {
-    return Prisma.sql`(SELECT count(*)::int FROM (
-      SELECT DISTINCT ON ((a."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date)
-        a.correct
+    return Prisma.sql`(SELECT count(DISTINCT (a."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date)::int
       FROM ${table('ClozeAttempt')} a
       WHERE a."exerciseId" = ${exerciseId} AND a."reviewedAt" >= ${usedAt} AND a."reviewedAt" <= ${now}
-      ORDER BY (a."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Warsaw')::date, a."reviewedAt", a."eventId"
-    ) first_attempt WHERE first_attempt.correct)`;
+        AND a.rating IN (2, 3, 4)
+        AND NOT EXISTS (SELECT 1 FROM ${table('ClozeAttempt')} reset_attempt
+          WHERE reset_attempt."exerciseId" = a."exerciseId" AND reset_attempt."reviewedAt" >= ${usedAt}
+            AND reset_attempt."reviewedAt" <= ${now} AND reset_attempt.rating = 1
+            AND (reset_attempt."reviewedAt", reset_attempt."eventId") > (a."reviewedAt", a."eventId")))`;
   }
 
   private availableExercise(senseId: Prisma.Sql, now: Date, table: (name: string) => Prisma.Sql) {
